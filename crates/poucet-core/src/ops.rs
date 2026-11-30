@@ -117,7 +117,7 @@ pub struct Rope {
 
 impl Rope {
     pub fn new(head_dim: usize, max_pos: usize, base: f32) -> Self {
-        assert!(head_dim % 2 == 0, "RoPE needs an even head size");
+        assert!(head_dim.is_multiple_of(2), "RoPE needs an even head size");
         let half = head_dim / 2;
         let inv: Vec<f32> = (0..half)
             .map(|i| 1.0 / math::powf(base, (2 * i) as f32 / head_dim as f32))

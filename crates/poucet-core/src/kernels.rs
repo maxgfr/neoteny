@@ -51,7 +51,12 @@ pub mod lane4 {
         let n = a.len().min(b.len());
         let n4 = n / 4 * 4;
         let mut acc = [0.0f32; 4];
-        for (ca, cb) in a[..n4].chunks_exact(4).zip(b[..n4].chunks_exact(4)) {
+        for (ca, cb) in a[..n4]
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(b[..n4].as_chunks::<4>().0)
+        {
             for l in 0..4 {
                 acc[l] += ca[l] * cb[l];
             }
@@ -81,6 +86,11 @@ mod lanes {
     #[inline(always)]
     pub fn load(s: &[f32]) -> V {
         let c: &[f32; 4] = s[..4].try_into().unwrap();
+        load4(c)
+    }
+
+    #[inline(always)]
+    pub fn load4(c: &[f32; 4]) -> V {
         f32x4(c[0], c[1], c[2], c[3])
     }
 
@@ -105,9 +115,59 @@ mod lanes {
     }
 }
 
-#[cfg(not(all(target_arch = "wasm32", target_feature = "simd128")))]
+#[cfg(target_arch = "aarch64")]
 mod lanes {
-    //! Portable lanes; LLVM maps them onto NEON / SSE registers natively.
+    //! NEON: one `float32x4_t` per partial-sum vector (`fmul` then `fadd`, never `fmla`).
+    //!
+    //! Unsafe is used here, and only here: NEON intrinsics are `unsafe fn`s in stable Rust even
+    //! though NEON is always present on aarch64. Without them LLVM leaves the 4-lane loop scalar
+    //! (measured: 12 GFLOP/s against the NEON version's figure in docs/M0-engine.md). Every
+    //! intrinsic below is a pure register operation on values; no pointer is dereferenced.
+    #![allow(unsafe_code)]
+    use core::arch::aarch64::*;
+
+    pub type V = float32x4_t;
+
+    #[inline(always)]
+    pub fn zero() -> V {
+        // SAFETY: NEON is a baseline feature of every aarch64 target.
+        unsafe { vdupq_n_f32(0.0) }
+    }
+
+    #[inline(always)]
+    pub fn load(s: &[f32]) -> V {
+        let c: &[f32; 4] = s[..4].try_into().unwrap();
+        load4(c)
+    }
+
+    #[inline(always)]
+    pub fn load4(c: &[f32; 4]) -> V {
+        // SAFETY: `c` is a reference to 4 initialised floats, exactly what `vld1q_f32` reads.
+        unsafe { vld1q_f32(c.as_ptr()) }
+    }
+
+    #[inline(always)]
+    pub fn madd(acc: V, a: V, b: V) -> V {
+        // SAFETY: register arithmetic; NEON is baseline on aarch64.
+        unsafe { vaddq_f32(acc, vmulq_f32(a, b)) }
+    }
+
+    #[inline(always)]
+    pub fn hsum(v: V) -> f32 {
+        // SAFETY: register lane reads; NEON is baseline on aarch64.
+        unsafe {
+            (vgetq_lane_f32::<0>(v) + vgetq_lane_f32::<1>(v))
+                + (vgetq_lane_f32::<2>(v) + vgetq_lane_f32::<3>(v))
+        }
+    }
+}
+
+#[cfg(not(any(
+    all(target_arch = "wasm32", target_feature = "simd128"),
+    target_arch = "aarch64"
+)))]
+mod lanes {
+    //! Portable lanes (x86_64 and wasm without SIMD).
     pub type V = [f32; 4];
 
     #[inline(always)]
@@ -118,6 +178,11 @@ mod lanes {
     #[inline(always)]
     pub fn load(s: &[f32]) -> V {
         s[..4].try_into().unwrap()
+    }
+
+    #[inline(always)]
+    pub fn load4(c: &[f32; 4]) -> V {
+        *c
     }
 
     #[inline(always)]
@@ -163,17 +228,19 @@ pub fn dot(a: &[f32], b: &[f32]) -> f32 {
 #[inline(always)]
 fn tile<const R: usize, const C: usize>(x: [&[f32]; R], w: [&[f32]; C], k: usize) -> [[f32; C]; R] {
     let k4 = k / 4 * 4;
+    let m = k4 / 4;
+    // rows as arrays of 4 floats, all of length m (checked once so the loop has no bounds checks)
+    let xc: [&[[f32; 4]]; R] = core::array::from_fn(|r| &x[r][..k4].as_chunks::<4>().0[..m]);
+    let wc: [&[[f32; 4]]; C] = core::array::from_fn(|c| &w[c][..k4].as_chunks::<4>().0[..m]);
     let mut acc = [[zero(); C]; R];
-    let mut i = 0;
-    while i < k4 {
-        let xv: [V; R] = core::array::from_fn(|r| load(&x[r][i..]));
-        let wv: [V; C] = core::array::from_fn(|c| load(&w[c][i..]));
+    for j in 0..m {
+        let xv: [V; R] = core::array::from_fn(|r| load4(&xc[r][j]));
+        let wv: [V; C] = core::array::from_fn(|c| load4(&wc[c][j]));
         for r in 0..R {
             for c in 0..C {
                 acc[r][c] = madd(acc[r][c], xv[r], wv[c]);
             }
         }
-        i += 4;
     }
     let mut out = [[0.0f32; C]; R];
     for r in 0..R {

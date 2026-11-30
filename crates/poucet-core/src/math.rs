@@ -7,7 +7,10 @@
 //! followed by the minimax polynomials of the Cephes single-precision library (Moshier, public
 //! domain algorithms). Accuracy is about 1-2 ulp, far inside the PyTorch parity tolerances.
 
-const LOG2E: f32 = 1.442_695_04;
+// The Cephes coefficients are kept exactly as published (they round to the same f32).
+#![allow(clippy::excessive_precision)]
+
+const LOG2E: f32 = std::f32::consts::LOG2_E;
 /// ln 2 split in two parts (Cephes `C1`, `C2`): `C1` has few significant bits so `k * C1` is exact.
 const LN2_HI: f32 = 0.693_359_375;
 const LN2_LO: f32 = -2.121_944_4e-4;
