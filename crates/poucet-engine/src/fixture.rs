@@ -38,7 +38,7 @@ impl FixtureSpec {
             block_count: 4,
             reader_block_count: 2,
             heads: 2,
-            ff: 256,
+            ff: 192,
             vocab: 512,
             context: 64,
             seed: 20261130,
@@ -77,7 +77,7 @@ impl FixtureSpec {
         s.block_count = 8;
         s.reader_block_count = 4;
         s.heads = 8;
-        s.ff = 2048;
+        s.ff = 1408;
         s.vocab = 8192;
         s.context = 256;
         s.matrix_type = GgmlType::Q8_0;
@@ -100,7 +100,7 @@ impl FixtureSpec {
         s.block_count = 6;
         s.reader_block_count = 3;
         s.heads = 4;
-        s.ff = 1024;
+        s.ff = 704;
         s
     }
 }
@@ -333,7 +333,7 @@ fn build_raw(
         .add_kv("poucet.feed_forward_length", ff as u32)
         .add_kv("poucet.attention.layer_norm_rms_epsilon", 1e-5f32)
         .add_kv("poucet.rope.freq_base", 10000.0f32)
-        .add_kv("poucet.activation", "gelu_tanh")
+        .add_kv("poucet.activation", "swiglu")
         .add_kv("poucet.tie_embeddings", true)
         .add_kv("poucet.port.address_dim", a as u32)
         .add_kv("poucet.port.key_dim", a as u32)
@@ -349,7 +349,7 @@ fn build_raw(
     }
     w.add_kv(
         "poucet.habit.targets",
-        OwnedValue::strings(&["mlp.up", "mlp.down"]),
+        OwnedValue::strings(&["mlp.gate", "mlp.up", "mlp.down"]),
     )
     .add_kv("poucet.habit.rank", 16u32)
     .add_kv("poucet.habit.alpha", 16.0f32)
@@ -397,6 +397,14 @@ fn build_raw(
             );
         }
         norm(&mut w, &format!("blk.{i}.mlp_norm.weight"));
+        mat(
+            &mut w,
+            &format!("blk.{i}.mlp.gate.weight"),
+            ff,
+            d,
+            inv(d),
+            mt,
+        );
         mat(&mut w, &format!("blk.{i}.mlp.up.weight"), ff, d, inv(d), mt);
         mat(
             &mut w,
@@ -431,7 +439,8 @@ fn build_raw(
     w.to_bytes().expect("fixture GGUF")
 }
 
-/// A random LoRA habit file for `spec`'s base (targets `mlp.up`, `mlp.down` of the habit blocks).
+/// A random LoRA habit file for `spec`'s base (targets `mlp.gate`, `mlp.up`, `mlp.down` of the
+/// habit blocks).
 pub fn build_habit(
     spec: &FixtureSpec,
     base_sha256_hex: &str,
@@ -460,7 +469,7 @@ pub fn build_habit(
         )
         .add_kv("poucet.habit.prereg_sha256", "");
     for i in spec.reader_block_count..spec.block_count {
-        for (t, out, inp) in [("mlp.up", ff, d), ("mlp.down", d, ff)] {
+        for (t, out, inp) in [("mlp.gate", ff, d), ("mlp.up", ff, d), ("mlp.down", d, ff)] {
             let a = normal_vec(&mut rng, rank * inp, 0.05);
             let b = normal_vec(&mut rng, out * rank, 0.05);
             w.add_tensor_f32(

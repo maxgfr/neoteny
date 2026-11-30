@@ -48,14 +48,15 @@ fn the_api_round_trips_a_day() {
     assert!(get(&first, "surprise").as_f64().unwrap() > 0.0);
     assert!(Array::is_array(&get(&first, "credited")));
 
-    // generation with a callback that stops after 3 tokens
+    // generation with a callback that stops after 3 tokens (the prompt is one after which the
+    // random fixture does not emit EOS within 3 tokens; a fixture change may require another)
     let cb = Function::new_with_args(
         "t",
         "globalThis.__n = (globalThis.__n || 0) + 1; return globalThis.__n < 3;",
     );
     let rep: JsValue = p
         .generate(
-            &fact[..8],
+            &fact[..12],
             opts(&[
                 ("maxTokens", 10.into()),
                 ("temperature", 0.into()),
