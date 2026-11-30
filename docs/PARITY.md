@@ -42,7 +42,13 @@ failures); CI runs it on both fixtures.
 | (P7, reported) | relaxed SIMD, opt-in, against the SPEC bound 5e-4, not gated | within: 6.0e-5 | outside: 3.77e-3 (one int8 key entry flipped by the fused multiply-add) |
 | P8, P9 | habit files; CPU vs MPS/CUDA | not run (habit files come with the night; P9 needs a GPU) | |
 
-X86_PLACEHOLDER
+**On x86-64 (CI, ubuntu-latest), every gate passes too.** PyTorch rounds differently there, so
+the numbers that involve it move: f32 P2 2.72e-5, P3 100%, P4 one key flip (pebble 67), \|ΔE\|
+6.1e-5 over 52 pebbles whose keys agree and 1.46e-3 over the other 44 (reported); q8_0 P2 2.38e-5,
+P3 4,799/4,800 (99.98%), P4 three key flips, \|ΔE\| 9.2e-5 over 56 pebbles and 2.87e-3 over 40
+(reported); P5 2.0% and 1.6% (reported), 0 forced decisions changed. X0, P1, P6, P7 and the
+relaxed-SIMD report are unchanged. The engine's own numbers (native, WebAssembly) are the same bits
+on both platforms.
 
 ### P4 in detail
 
