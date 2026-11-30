@@ -43,6 +43,11 @@ pub struct BenchResult {
     pub gen_open_tok_s: f64,
     /// Generation time per token with 2,048 live pebbles over the time without memory, minus 1.
     pub gen_port_overhead: f64,
+    /// Mean time of one port read at 2,048 live pebbles (address scan, top-4, conflicts, fine
+    /// scores, mixture, open-book distribution), microseconds.
+    pub port_read_us: f64,
+    /// `port_read_us` over the time of a generated token without memory.
+    pub port_read_share: f64,
     pub forward_tok_s: f64,
     pub feed_tok_s: f64,
     /// Feeding (read, leave-one-out, ledger, writes, eviction) at 2,048 live pebbles over the bare
@@ -67,6 +72,8 @@ impl BenchResult {
                 "gen_port_overhead",
                 &format!("{:.4}", self.gen_port_overhead),
             )
+            .raw("port_read_us", &format!("{:.1}", self.port_read_us))
+            .raw("port_read_share", &format!("{:.4}", self.port_read_share))
             .raw("forward_tok_s", &format!("{:.2}", self.forward_tok_s))
             .raw("feed_tok_s", &format!("{:.2}", self.feed_tok_s))
             .raw(
@@ -191,11 +198,14 @@ pub fn run(base: &[u8], opts: &BenchOptions, now: &dyn Fn() -> f64) -> Result<Be
         let dt = now() - t;
         n as f64 / (dt / 1000.0)
     };
-    // warm-up, then the best of `REPS` runs of each measurement
-    const REPS: usize = 5;
-    let best = |f: &mut dyn FnMut() -> f64| (0..REPS).map(|_| f()).fold(0.0f64, f64::max);
-    let _ = gen(&mut e, false);
-    r.gen_closed_tok_s = best(&mut || gen(&mut e, false));
+    // Each overhead is measured on interleaved pairs (without, with) so that a machine whose load
+    // drifts affects both sides of a pair alike; the reported overhead is the median of the pair
+    // ratios and the reported speeds are the best runs.
+    const PAIRS: usize = 7;
+    let median = |mut v: Vec<f64>| {
+        v.sort_by(f64::total_cmp);
+        v[v.len() / 2]
+    };
 
     // events of a text, tokenised once
     let mut text = String::new();
@@ -213,33 +223,55 @@ pub fn run(base: &[u8], opts: &BenchOptions, now: &dyn Fn() -> f64) -> Result<Be
         })
         .collect();
     let n_tok: usize = events.iter().map(Vec::len).sum();
-    // the bare forward pass over the same events
-    r.forward_tok_s = best(&mut || {
+
+    e.fill_random_pebbles(opts.live_pebbles, 0, opts.seed);
+    let _ = gen(&mut e, false); // warm-up
+    let _ = gen(&mut e, true);
+    let mut ratios = Vec::new();
+    for _ in 0..PAIRS {
+        // memory off never reads the store, so the same engine serves both sides
+        let c = gen(&mut e, false);
+        let o = gen(&mut e, true);
+        r.gen_closed_tok_s = r.gen_closed_tok_s.max(c);
+        r.gen_open_tok_s = r.gen_open_tok_s.max(o);
+        ratios.push(c / o - 1.0);
+    }
+    r.gen_port_overhead = median(ratios);
+    // the read alone, timed in isolation
+    let mut reads = Vec::new();
+    for _ in 0..PAIRS {
+        let t = now();
+        for _ in 0..100 {
+            let _ = e.open_probs();
+        }
+        reads.push((now() - t) * 10.0);
+    }
+    r.port_read_us = median(reads);
+    r.port_read_share = r.port_read_us / (1e6 / r.gen_closed_tok_s);
+
+    // the bare forward pass over the events, against the day over the same events (read,
+    // leave-one-out, ledger, writes, eviction) from the same full store each time
+    let snap = e.snapshot();
+    let mut ratios = Vec::new();
+    for _ in 0..PAIRS {
         e.reset_context();
         let t = now();
         for ev in &events {
             e.append(ev);
         }
-        n_tok as f64 / ((now() - t) / 1000.0)
-    });
-
-    e.fill_random_pebbles(opts.live_pebbles, 0, opts.seed);
-    r.gen_open_tok_s = best(&mut || gen(&mut e, true));
-    r.gen_port_overhead = r.gen_closed_tok_s / r.gen_open_tok_s - 1.0;
-
-    // the day over the same events (read, leave-one-out, ledger, writes, eviction), from the same
-    // full store each time
-    let snap = e.snapshot();
-    r.feed_tok_s = best(&mut || {
+        let f = n_tok as f64 / ((now() - t) / 1000.0);
         e.restore(&snap).expect("own snapshot");
         e.reset_context();
         let t = now();
         for ev in &events {
             e.event(ev, Origin::World, true);
         }
-        n_tok as f64 / ((now() - t) / 1000.0)
-    });
-    r.feed_port_ledger_overhead = r.forward_tok_s / r.feed_tok_s - 1.0;
+        let d = n_tok as f64 / ((now() - t) / 1000.0);
+        r.forward_tok_s = r.forward_tok_s.max(f);
+        r.feed_tok_s = r.feed_tok_s.max(d);
+        ratios.push(f / d - 1.0);
+    }
+    r.feed_port_ledger_overhead = median(ratios);
 
     r.write_ms = e.bench_write(&words.sentence(20), 50, now);
 
