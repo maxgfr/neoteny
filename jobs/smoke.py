@@ -133,12 +133,12 @@ def main() -> None:
             views.append(text_view(pid, data.tok.encode(t2), data.newline))
     rep["teach_seconds_per_pebble"] = round((time.monotonic() - td) / max(1, a.fold_pebbles), 4)
     td = time.monotonic()
-    day.reset_context()
+    day2 = Day(bare_copy(base), store.clone(), consts, data.tok, newline_id=data.newline)  # the fold keeps its own store
     nev = 0
     for f in builder.facts[a.fold_pebbles : a.fold_pebbles + a.day_events]:
         text, _, _ = builder._statement(f)
-        nev += len(day.feed(text + "\n"))
-    rep["day"] = {"events": nev, "seconds_per_event": round((time.monotonic() - td) / max(1, nev), 4), "live": len(store.live)}
+        nev += len(day2.feed(text + "\n"))
+    rep["day"] = {"events": nev, "seconds_per_event": round((time.monotonic() - td) / max(1, nev), 4), "live": len(day2.store.live)}
     ncfg = NightConfig(steps=a.fold_steps, human_len=a.seq_len, commit=False, release_mode="none")
     night = Night(base, data.tok, ncfg, consts, dev, data.newline)
     res, _ = night.run(1, store, views, [], HumanText(data.human_tokens("train"), data.newline), None,
