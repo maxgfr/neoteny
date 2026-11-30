@@ -92,7 +92,7 @@ def test_rope_rotates_pairs_half_apart():
 def test_fixture_param_count_and_keys(fixture_model):
     m = fixture_model
     n = sum(p.numel() for p in m.parameters())
-    assert n == FIXTURE.param_count()["total"]
+    assert n == FIXTURE.param_count()["total"] + 3  # + the three learned port scalars
     ids = torch.randint(8, 512, (3, 20))
     out = m(ids)
     assert out["logits"].shape == (3, 20, 512)
@@ -111,6 +111,7 @@ def test_fixture_param_count_and_keys(fixture_model):
 def test_poucet_param_counts_match_spec():
     from neoteny.config import POUCET_7, POUCET_30
 
-    # Amendment 1 (SwiGLU, intermediate 1408 / 704): 30.22M and 7.08M
-    assert POUCET_30.param_count()["total"] == 30_221_699
-    assert POUCET_7.param_count()["total"] == 7_081_859
+    # Amendment 1 (SwiGLU, intermediate 1408 / 704 / 192), counted as the engine does (docs/GGUF.md)
+    assert POUCET_30.param_count()["total"] == 30_221_696
+    assert POUCET_7.param_count()["total"] == 7_081_856
+    assert FIXTURE.param_count()["total"] == 287_744

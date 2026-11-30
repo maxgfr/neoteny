@@ -8,8 +8,9 @@ wherever the note touches the day, the port or the numerics (marked **parity**).
 
 1. **Fixture size.** §2.2 gives 0.25M parameters for the fixture, but with the declared key
    width of 128 (§2.9) the port alone is 41k. With the SwiGLU widths of Amendment 1
-   (docs/AMENDMENTS.md) the counts are 287,747 (fixture), 7,081,859 (Poucet-7) and 30,221,699
-   (Poucet-30), port and its three learned scalars included. The declared key width is kept.
+   (docs/AMENDMENTS.md) the counts are 287,744 (fixture), 7,081,856 (Poucet-7) and 30,221,696
+   (Poucet-30), port tensors included and the three learned scalars excluded (they are file
+   metadata), as the engine counts them. The declared key width is kept.
 2. **RoPE pairing (parity).** §2.2 does not say which dimensions are rotated together. The
    implementation uses the rotate-half convention (GPT-NeoX): dimension `i` is paired with
    `i + d_head/2`, frequency `base^(-2i/d_head)` for `i < d_head/2`, positions counted from 0 in

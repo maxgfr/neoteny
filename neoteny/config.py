@@ -58,7 +58,8 @@ class ModelConfig:
     def param_count(self) -> dict[str, int]:
         d, m = self.d, self.d_mlp
         block = 4 * d * d + 3 * d * m + 2 * d  # attention + SwiGLU (gate, up, down) + 2 norms
-        port = 5 * self.addr_dim * d + 3 * self.addr_dim + d + 3
+        # port tensors only; the three learned scalars (tau, lambda, b_0) are file metadata
+        port = 5 * self.addr_dim * d + 3 * self.addr_dim + d
         emb = self.vocab * d
         return {
             "blocks": self.n_blocks * block,

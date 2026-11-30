@@ -22,7 +22,7 @@ the port is late and linear in probability space, so it separates cleanly from t
 |---|---|---|
 | MLP (§2.2) | `down(gelu_tanh(up(x)))` | llama SwiGLU `down(silu(gate(x)) ⊙ up(x))`, no biases |
 | MLP width | 2,048 / 1,024 / 256 | `intermediate_size` 1,408 (Poucet-30), 704 (Poucet-7), 192 (fixture), multiples of 32 for Q8_0 |
-| Parameters | 29.70M / 6.98M / 0.25M | 30,221,699 / 7,081,859 / 287,747 (port and the three learned scalars included) |
+| Parameters | 29.70M / 6.98M / 0.25M | 30,221,696 / 7,081,856 / 287,744 (port tensors included; the three learned scalars are file metadata), as in docs/GGUF.md |
 | Export | GGUF (§8) | in addition, an HF export: `config.json` (`model_type: llama`, `LlamaForCausalLM`, tied embeddings, no biases, `hidden_act: silu`, `max_position_embeddings: 256`, `rope_theta: 10000`, `rms_norm_eps: 1e-5`), `model.safetensors` with HF llama tensor names, `tokenizer.json`; the port in `port.safetensors` + `poucet_port.json` |
 | Parity | §10 | new check: the exported backbone loaded with `transformers.LlamaForCausalLM` gives the logits of `neoteny/model.py` within 1e-5 (CPU fp32); `hidden_states[n_reader]` equals the port's input |
 | GGUF tensors (§8.1) | `blk.{i}.mlp.{up,down}` | `blk.{i}.mlp.{gate,up,down}.weight`; `general.architecture` stays `poucet` |
@@ -37,3 +37,10 @@ RMSNorm as `(x · inv) · g`), `neoteny/config.py` (widths and counts), `neoteny
 (export and reload), `tests/test_export_hf.py` (transformers parity: max abs diff ≤ 1e-5 at fixture
 size, measured below 1e-5). K0c runs trained with the GELU MLP before this amendment are void for
 the plan and were rerun with SwiGLU (docs/M0.md).
+
+**Not in this branch.** The Python GGUF and PBS exporters (`neoteny/export/gguf.py`, `pbs.py`) are
+not written yet. When they are, they must follow `docs/GGUF.md` on main for byte identity with the
+engine (gate X0): `poucet.activation = "swiglu"`, MLP tensors `blk.{i}.mlp.gate.weight`,
+`blk.{i}.mlp.up.weight`, `blk.{i}.mlp.down.weight` in that order within the canonical key and
+tensor order, no `general.alignment` key, habit adapters `habit.blk.{i}.mlp.{gate,up,down}.{A,B}`.
+`neoteny/export/hf.py` already uses the GGUF ↔ Hugging Face name mapping of docs/GGUF.md §2.3.
