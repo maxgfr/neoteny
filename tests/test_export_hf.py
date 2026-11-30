@@ -34,13 +34,30 @@ def test_transformers_llama_matches_poucet(tmp_path):
 
 def test_export_round_trip(tmp_path):
     torch.manual_seed(4)
-    m = Poucet(FIXTURE).float().eval()  # the cross-attention port (Amendment 4)
+    m = Poucet(FIXTURE).float().eval()  # the pointer port (default, Amendment 5)
     with torch.no_grad():
-        m.xread.lam.fill_(3.5)
-        m.xread.b0.fill_(6.25)
+        m.port.lam.fill_(3.5)
+        m.port.b0.fill_(6.25)
     export_hf(m, tmp_path)
     m2 = load_hf(tmp_path).eval()
     for (n1, p1), (n2, p2) in zip(m.state_dict().items(), m2.state_dict().items()):
         assert n1 == n2 and torch.equal(p1, p2), n1
     man = json.loads((tmp_path / "poucet_port.json").read_text())
     assert man["reader_layers"] == 2 and man["lambda"] == 3.5 and man["gates"]["mass_floor"] == 0.05
+
+
+def test_export_round_trip_cross_attention(tmp_path):
+    import dataclasses
+
+    torch.manual_seed(5)
+    m = Poucet(dataclasses.replace(FIXTURE, port_kind="xattn")).float().eval()  # Amendment 4
+    with torch.no_grad():
+        m.xread.lam.fill_(3.5)
+        m.xread.gate.fill_(0.25)
+    export_hf(m, tmp_path)
+    m2 = load_hf(tmp_path).eval()
+    assert m2.cfg.port_kind == "xattn"
+    for (n1, p1), (n2, p2) in zip(m.state_dict().items(), m2.state_dict().items()):
+        assert n1 == n2 and torch.equal(p1, p2), n1
+    man = json.loads((tmp_path / "poucet_port.json").read_text())
+    assert man["port_kind"] == "xattn" and man["lambda"] == 3.5 and man["gate"] == 0.25

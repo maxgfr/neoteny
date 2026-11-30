@@ -114,17 +114,17 @@ def test_poucet_param_counts_match_spec():
     import dataclasses
 
     # Amendment 1 (SwiGLU, intermediate 1408 / 704 / 192), counted as the engine does (docs/GGUF.md),
-    # with the pointer port of SPEC §2.3
-    ptr = lambda c: dataclasses.replace(c, port_kind="pointer")  # noqa: E731
-    assert ptr(POUCET_30).param_count()["total"] == 30_221_696
-    assert ptr(POUCET_7).param_count()["total"] == 7_081_856
-    assert ptr(FIXTURE).param_count()["total"] == 287_744
-    # Amendment 4: the cross-attention read (default) replaces the pointer's queries and keys
-    assert POUCET_30.param_count()["total"] == 30_370_176
-    assert POUCET_7.param_count()["total"] == 7_188_864
-    assert FIXTURE.param_count()["total"] == 363_648
+    # with the pointer port of SPEC §2.3 (the default, Amendment 5)
+    assert POUCET_30.param_count()["total"] == 30_221_696
+    assert POUCET_7.param_count()["total"] == 7_081_856
+    assert FIXTURE.param_count()["total"] == 287_744
+    # Amendment 4: the cross-attention read replaces the pointer's queries and keys
+    xat = lambda c: dataclasses.replace(c, port_kind="xattn")  # noqa: E731
+    assert xat(POUCET_30).param_count()["total"] == 30_370_176
+    assert xat(POUCET_7).param_count()["total"] == 7_188_864
+    assert xat(FIXTURE).param_count()["total"] == 363_648
 
 
 def test_xattn_param_count(xattn_model):
     n = sum(p.numel() for p in xattn_model.parameters())
-    assert n == FIXTURE.param_count()["total"] + 4  # + the four learned scalars of the read
+    assert n == xattn_model.cfg.param_count()["total"] + 4  # + the four learned scalars of the read

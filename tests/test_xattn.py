@@ -2,9 +2,13 @@
 
 import torch
 
-from neoteny.config import FIXTURE
+import dataclasses
+
+from neoteny.config import FIXTURE as _FIXTURE
 from neoteny.data.episodes import encode_store, select_read, xattn_read
 from neoteny.port import q8, xattn_loo_injection
+
+FIXTURE = dataclasses.replace(_FIXTURE, port_kind="xattn")
 
 
 def _setup(model, seed=0, T=24, P=6):

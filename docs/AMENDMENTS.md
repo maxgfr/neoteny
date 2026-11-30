@@ -317,3 +317,41 @@ pre-registered 2,000 steps the last two blocks have not learnt to turn it into t
 (open-book value loss 2.2–2.3 nats; EM still rising, 4–7% at step 1,500). Nothing was tuned. The
 next decision, for example a longer step budget for this port, which would be a protocol change,
 is left to the owner.
+
+## Amendment 5 — K0c verdict: the pointer stays the default port (2026-11-30)
+
+Source: issue maxgfr/neoteny#10, lead decision after the K0c run of Amendment 4. No job was run
+for this amendment.
+
+**Verdict.** K0c failed as written for both ports.
+- It is an M0 smoke check at Poucet-7 with 2,000 steps. It is not part of the hashed
+  pre-registration, which is hashed after M1.
+- **Pointer:** on the final data (`k0c/data-a3`, after Amendments 2 and 3) it reached 89.3%,
+  86.7% and 86.7% open EM.
+- **Cross-attention port of Amendment 4:** on the same data and protocol it reached 22.1%,
+  19.3% and 17.6%.
+- The closed-book side held in every run. Against the threshold of open EM ≥ 90% in ≥ 2 of 3
+  seeds, no run passed (docs/M0.md).
+
+**Decision.**
+- **The pointer port of SPEC §2.3 is the default again** (`port_kind = "pointer"` in the config,
+  jobs, export and day).
+  - It is the better reader by a wide margin on identical data (87–89% against 18–22%).
+  - Its residual errors are characterised (docs/M0.md, "K0c diagnosis after Amendment 3"):
+    span-boundary over-copy or early stop, about 6% of answers; a wrong first token, about 5–7%.
+  - It keeps the closed-form exact leave-one-out credit of §2.3, where the cross-attention port
+    needs two block passes per candidate.
+- **The cross-attention port stays in the code** behind `port_kind = "xattn"` as the measured
+  alternative, with its tests. Amendment 4 remains its specification. No longer step budget is
+  granted to it now.
+- **The binding reading gate stays G0 at the target size** (SPEC §4): Poucet-30, open EM ≥ 70%
+  of generated answers on held-out question frames, closed EM ≤ most-frequent-value baseline +
+  3 points.
+  - Its stop rule is unchanged, including its single exception, §7 risk 1.
+  - Amendments 2 and 3 (tokenization) apply to every later gestation.
+- **Candidate if G0 fails on boundary errors (not implemented):** a pointer-generator-style
+  hybrid, in which a read placed before the last blocks informs only the sentinel (the
+  stop/continue decision about the copied span) while the pointer keeps the copy.
+
+**Engine.** The engine follows the pointer port of §2.3 with the tokenizer of Amendments 2 and 3
+(docs/SPEC-NOTES.md, notes 48–50). Note 51 (the cross-attention read) becomes optional.

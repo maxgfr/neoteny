@@ -62,7 +62,7 @@ def main() -> None:
     ap.add_argument("--eval-facts", type=int, default=512)
     ap.add_argument("--max-minutes", type=float, default=52.0)
     ap.add_argument("--human-memmap", default=None)
-    ap.add_argument("--port", default=None, choices=["xattn", "pointer"], help="port kind (Amendment 4); default xattn")
+    ap.add_argument("--port", default=None, choices=["xattn", "pointer"], help="port kind (Amendments 4, 5); default pointer")
     args = ap.parse_args()
 
     import torch

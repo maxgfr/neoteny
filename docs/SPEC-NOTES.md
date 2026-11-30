@@ -272,8 +272,9 @@ wherever the note touches the day, the port or the numerics (marked **parity**).
     decoded text keeps the inserted spaces; the browser strips a leading space when it displays a
     line. The Amendment 3 data is in `hf://buckets/maxgfr/neoteny/k0c/data-a3/`, built like
     note 49 (`--out /mnt/k0c/data-a3 --no-publish`).
-51. **Amendment 4: the cross-attention read (default port, `port_kind = "xattn"`).** What the
-    engine (and the Python day, which for now refuses an xattn model) must add. Equations and
+51. **Amendment 4: the cross-attention read (optional; `port_kind = "xattn"`, not the default
+    since Amendment 5).** What the engine (and the Python day, which refuses an xattn model) would
+    add if this port is ever used. Equations and
     initial values are in docs/AMENDMENTS.md, Amendment 4.
     - **Model file.** New metadata:
       - `poucet.port.kind` (`xattn` or `pointer`);
@@ -320,3 +321,7 @@ wherever the note touches the day, the port or the numerics (marked **parity**).
       `log` of the read's softmax.
     - **Cost** (Amendment 4): per token, the read plus 2 block passes and the LM head for `p^o`;
       per event, for each pebble read, 2 block passes and the LM head over the event's tokens.
+52. **Amendment 5: the pointer is the default port.** The engine must implement the pointer of
+    SPEC §2.3 (unchanged), with the tokenizer of notes 48–50. A model file written without
+    `poucet.port.kind`, or with `pointer`, is a pointer model. A file with `xattn` may be refused
+    until note 51 is implemented; the refusal must say so.

@@ -9,13 +9,14 @@ from neoteny.model import Poucet
 
 @pytest.fixture
 def fixture_model():
-    """The pointer port (SPEC §2.3): the day reads with it (Amendment 4 keeps it selectable)."""
+    """The pointer port (SPEC §2.3), the default (Amendment 5)."""
     torch.manual_seed(0)
-    m = Poucet(dataclasses.replace(FIXTURE, port_kind="pointer")).float().eval()
+    m = Poucet(FIXTURE).float().eval()
     return m
 
 
 @pytest.fixture
 def xattn_model():
+    """The cross-attention port (Amendment 4), selectable with port_kind."""
     torch.manual_seed(0)
-    return Poucet(FIXTURE).float().eval()
+    return Poucet(dataclasses.replace(FIXTURE, port_kind="xattn")).float().eval()

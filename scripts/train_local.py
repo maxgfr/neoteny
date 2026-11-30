@@ -67,7 +67,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--size", default="poucet-7")
     ap.add_argument("--port", default=None, choices=["xattn", "pointer"],
-                    help="port kind (Amendment 4); default: the model config's (xattn)")
+                    help="port kind (Amendments 4, 5); default: the model config's (pointer)")
     ap.add_argument("--steps", type=int, default=2000)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument(

@@ -46,9 +46,10 @@ class ModelConfig:
     lambda_init: float = 5.0
     b0_init: float = 7.0
     init_std: float = 0.02
-    # port kind (Amendment 4): "xattn", the cross-attention read before the last two blocks (the
-    # fallback port of SPEC §7 risk 1, default), or "pointer", the sentinel pointer of SPEC §2.3
-    port_kind: str = "xattn"
+    # port kind: "pointer", the sentinel pointer of SPEC §2.3 (default, Amendment 5), or "xattn",
+    # the cross-attention read before the last two blocks (the fallback port of SPEC §7 risk 1,
+    # Amendment 4), kept as the measured alternative
+    port_kind: str = "pointer"
     xattn_heads: int = 4
     xattn_head_dim: int = 64
     xattn_latent: int = 128  # MLA latent per memory token, stored as q8
