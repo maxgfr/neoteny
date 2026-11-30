@@ -7,6 +7,18 @@ For each night n = 1..N (day d = n − 1):
 3. **Evaluation** on the evaluation nights (pilot: 1, 2, 4, 8, 10), every arm (§5.3).
 4. ``progress.json`` records n; a killed job restarts at n + 1 from the saved lineages.
 
+The day passes run on the CPU and the nights and evaluations on the GPU, so the two halves can run
+in different jobs (docs/M1.md: the days are about 74,000 CPU-bound events, far cheaper on a CPU
+flavor). `phase` selects what one call does:
+- ``all``: day, night and evaluation of every remaining night, in this process;
+- ``day``: the day pass of the next night only, then stop (``progress.json`` → ``day_done``);
+- ``night``: the night and evaluation of a night whose day pass is done, then stop.
+
+Alternating ``day`` and ``night`` calls runs the same code on the same files in the same order as
+``all``, so the lineages, selections, commits and habit files are the same (gate J0 checks it at
+fixture size). `jobs/pilot.py --night-flavor` drives the alternation: days in its own job, each
+night in a GPU job it launches and waits for.
+
 Lineage states are pickles under ``<out>/arms/<arm>/night_NNNN.pkl``; habit files
 ``habit-NNNN.gguf`` and night ledgers ``night_NNNN.json`` sit next to them.
 """
@@ -70,6 +82,7 @@ class PilotArgs:
     blimp_download: bool = True
     replay_cap: int | None = None
     base_quant: str = "q8_0"  # the canonical base of SPEC §8.1 ("none": the checkpoint as is)
+    phase: str = "all"  # all | day | night (see the module docstring)
 
 
 # ----------------------------------------------------------------- context (one per worker)
@@ -321,42 +334,58 @@ def run_pilot(a: PilotArgs, resume: bool = True) -> dict:
     load_blimp(Path(a.data) / "blimp" / "blimp.jsonl", download=a.blimp_download)  # download once, before the workers
     if a.base_quant != "none" and not a.ckpt.endswith(".gguf") and not (out / f"base.{a.base_quant}.gguf").exists():
         load_base(a.ckpt, load_data(a.data, a.tokenizer_name), gates_for_job(a.gates, a.gates_sha256), a.base_quant, a.out)
+    if a.phase not in ("all", "day", "night"):
+        raise ValueError(f"unknown phase {a.phase!r}")
     pool = _pool(a)
     try:
         for n in range(prog["done"] + 1, a.nights + 1):
             d = n - 1
             tn = Timer()
             # 1. day passes, shared by lineages in the same state
-            groups: dict[str, list[str]] = {}
-            for arm in a.arms:
-                groups.setdefault(A.day_key(load_lineage(a, arm, n - 1)), []).append(arm)
-            jobs = [(a, arms_[0], n - 1, d, str(out / "days" / f"day_{d:04d}" / f"{k}.pkl")) for k, arms_ in groups.items()]
-            logs = _map(pool, day_task, jobs)
-            for (k, arms_), log in zip(groups.items(), logs):
-                res = load_pickle(out / "days" / f"day_{d:04d}" / f"{k}.pkl")
-                for arm in arms_:
-                    lin = load_lineage(a, arm, n - 1)
-                    lin.store, lin.meta = copy.deepcopy(res["store"]), copy.deepcopy(res["meta"])
-                    merge(lin.credit, res["credit"])
-                    lin.days.append(res["log"])
-                    save_pickle(arm_dir(a, arm) / f"day_{d:04d}.pkl", lin)
+            if prog.get("day_done", prog["done"]) < n:
+                if a.phase == "night":
+                    raise SystemExit(f"night {n}: its day pass has not run (phase day first)")
+                groups: dict[str, list[str]] = {}
+                for arm in a.arms:
+                    groups.setdefault(A.day_key(load_lineage(a, arm, n - 1)), []).append(arm)
+                jobs = [(a, arms_[0], n - 1, d, str(out / "days" / f"day_{d:04d}" / f"{k}.pkl")) for k, arms_ in groups.items()]
+                logs = _map(pool, day_task, jobs)
+                for (k, arms_), log in zip(groups.items(), logs):
+                    res = load_pickle(out / "days" / f"day_{d:04d}" / f"{k}.pkl")
+                    for arm in arms_:
+                        lin = load_lineage(a, arm, n - 1)
+                        lin.store, lin.meta = copy.deepcopy(res["store"]), copy.deepcopy(res["meta"])
+                        merge(lin.credit, res["credit"])
+                        lin.days.append(res["log"])
+                        save_pickle(arm_dir(a, arm) / f"day_{d:04d}.pkl", lin)
+                prog["day_done"] = n
+                prog.setdefault("day_records", {})[str(n)] = {"day_groups": groups, "seconds": tn()}
+                write_json(prog_p, prog)
+                print(json.dumps({"day": d, "night": n, "groups": len(groups), "seconds": tn()}), flush=True)
+                if a.phase == "day":
+                    break
+            elif a.phase == "day":
+                break  # the day of the next night is done: its night comes next
             # 2. nights
             nres = _map(pool, night_task, [(a, arm, n, str(arm_dir(a, arm) / f"day_{d:04d}.pkl")) for arm in a.arms])
             # 3. evaluation
             eres = _map(pool, eval_task, [(a, arm, n) for arm in a.arms]) if n in a.eval_nights else []
             for arm in a.arms:
                 (arm_dir(a, arm) / f"day_{d:04d}.pkl").unlink(missing_ok=True)
-            rec = {"night": n, "day_groups": {k: v for k, v in groups.items()}, "nights": nres, "evals": eres,
-                   "seconds": tn()}
+            day_rec = prog.get("day_records", {}).get(str(n), {})
+            rec = {"night": n, "day_groups": day_rec.get("day_groups"), "day_seconds": day_rec.get("seconds"),
+                   "nights": nres, "evals": eres, "seconds": tn()}
             prog["done"] = n
             prog["nights"].append(rec)
             write_json(prog_p, prog)
-            print(json.dumps({"night": n, "groups": len(groups), "seconds": rec["seconds"],
+            print(json.dumps({"night": n, "seconds": rec["seconds"],
                               "committed": {r["arm"]: r.get("committed") for r in nres if r.get("trained", True)}}), flush=True)
             if kill_requested("night", n) and pool is not None:
                 pool.shutdown(wait=True, cancel_futures=True)
                 pool = None
             maybe_kill("night", n)
+            if a.phase == "night":
+                break
     finally:
         if pool is not None:
             pool.shutdown()

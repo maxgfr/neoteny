@@ -28,6 +28,7 @@ from neoteny.jobsutil import (Data, device_auto, env_info, gates_for_job, latest
                               save_torch, write_json)
 from neoteny.model import Poucet
 from neoteny.port import pooled
+from neoteny.prefetch import Prefetcher
 
 
 @dataclass
@@ -52,6 +53,7 @@ class GestationArgs:
     twin: bool = False
     max_minutes: float = 0.0
     keep_fractions: tuple = (0.25, 0.5, 0.75, 1.0)
+    prefetch: str = "auto"  # neoteny.prefetch: off | thread | process | auto (same batches in every mode)
 
 
 def make_builder(data: Data, a: GestationArgs, human: HumanText) -> EpisodeBuilder:
@@ -63,8 +65,18 @@ def keep_steps(a: GestationArgs) -> set[int]:
     return {max(1, int(round(f * a.steps))) for f in a.keep_fractions}
 
 
-def _rng_state(builder: EpisodeBuilder) -> dict:
-    return {"np": builder.rng.bit_generator.state, "torch": torch.get_rng_state()}
+def _rng_state(builder: EpisodeBuilder, np_state: dict | None = None) -> dict:
+    return {"np": np_state if np_state is not None else builder.rng.bit_generator.state, "torch": torch.get_rng_state()}
+
+
+def batch_args(a: GestationArgs) -> "callable":
+    """The arguments of `make_batch` at a step (the curriculum of SPEC §3.5)."""
+
+    def args_of(step: int) -> tuple:
+        size, force_p, sib = curriculum(step, a.steps, a.store_start, a.store_end, a.curriculum_frac)
+        return a.n_human, a.n_episode, size, force_p, sib
+
+    return args_of
 
 
 def _set_rng_state(builder: EpisodeBuilder, st: dict) -> None:
@@ -118,42 +130,48 @@ def gestate(model: Poucet, data: Data, a: GestationArgs, out: str | Path, device
     amp = torch.autocast("cuda", dtype=torch.bfloat16) if (a.bf16 and device.startswith("cuda")) else nullcontext()
     step = start
     stopped = False
-    for step in range(start, a.steps):
-        size, force_p, sib = curriculum(step, a.steps, a.store_start, a.store_end, a.curriculum_frac)
-        lr = lr_at(step, a.steps, a.lr_peak, a.lr_final, a.warmup)
-        for g in opt.param_groups:
-            g["lr"] = lr
-        if a.twin:
-            ids = torch.from_numpy(np.stack([human.window(builder.rng, a.seq_len + 1) for _ in range(a.n_human)])).to(device)
-            with amp:
-                res = twin_loss(model, ids)
-        else:
-            batch = builder.make_batch(a.n_human, a.n_episode, size, force_p, sib)
-            with amp:
-                res = gestation_losses(model, batch, w)
-        opt.zero_grad(set_to_none=True)
-        res["loss"].backward()
-        gn = torch.nn.utils.clip_grad_norm_(model.parameters(), a.grad_clip)
-        opt.step()
-        done = step + 1
-        if step % a.log_every == 0 or done == a.steps:
-            rec = {k: float(v.detach()) if torch.is_tensor(v) else v for k, v in res.items()}
-            rec.update(step=done, lr=lr, store=size, grad_norm=float(gn), seconds=round(time.monotonic() - t0, 1))
-            log.write(json.dumps(rec) + "\n")
-            log.flush()
-            print(" ".join(f"{k}={v:.4g}" if isinstance(v, float) else f"{k}={v}" for k, v in rec.items()), flush=True)
-        stopped = bool(a.max_minutes and (time.monotonic() - t0) > 60 * a.max_minutes)
-        if done % a.ckpt_every == 0 or done == a.steps or done in kept or stopped:
-            ck = {"model": model.state_dict(), "opt": opt.state_dict(), "rng": _rng_state(builder), "step": done,
-                  "cfg": model.cfg.__dict__, "args": a.__dict__}
-            save_torch(out / f"ckpt_{done}.pt", ck)
-            for p in out.glob("ckpt_*.pt"):  # keep the G0 checkpoints and the latest one
-                s = int(p.stem.split("_")[1])
-                if s != done and s not in kept:
-                    p.unlink(missing_ok=True)
-            maybe_kill("step", done)
-        if stopped:
-            break
+    pre = None if a.twin else Prefetcher(builder, batch_args(a), start, a.steps, a.prefetch)
+    try:
+        for step in range(start, a.steps):
+            size, force_p, sib = curriculum(step, a.steps, a.store_start, a.store_end, a.curriculum_frac)
+            lr = lr_at(step, a.steps, a.lr_peak, a.lr_final, a.warmup)
+            for g in opt.param_groups:
+                g["lr"] = lr
+            if a.twin:
+                ids = torch.from_numpy(np.stack([human.window(builder.rng, a.seq_len + 1) for _ in range(a.n_human)])).to(device)
+                np_state = None
+                with amp:
+                    res = twin_loss(model, ids)
+            else:
+                batch, np_state = pre.get(step)  # the builder's state after this batch, as the serial loop has it
+                with amp:
+                    res = gestation_losses(model, batch, w)
+            opt.zero_grad(set_to_none=True)
+            res["loss"].backward()
+            gn = torch.nn.utils.clip_grad_norm_(model.parameters(), a.grad_clip)
+            opt.step()
+            done = step + 1
+            if step % a.log_every == 0 or done == a.steps:
+                rec = {k: float(v.detach()) if torch.is_tensor(v) else v for k, v in res.items()}
+                rec.update(step=done, lr=lr, store=size, grad_norm=float(gn), seconds=round(time.monotonic() - t0, 1))
+                log.write(json.dumps(rec) + "\n")
+                log.flush()
+                print(" ".join(f"{k}={v:.4g}" if isinstance(v, float) else f"{k}={v}" for k, v in rec.items()), flush=True)
+            stopped = bool(a.max_minutes and (time.monotonic() - t0) > 60 * a.max_minutes)
+            if done % a.ckpt_every == 0 or done == a.steps or done in kept or stopped:
+                ck = {"model": model.state_dict(), "opt": opt.state_dict(), "rng": _rng_state(builder, np_state), "step": done,
+                      "cfg": model.cfg.__dict__, "args": a.__dict__}
+                save_torch(out / f"ckpt_{done}.pt", ck)
+                for p in out.glob("ckpt_*.pt"):  # keep the G0 checkpoints and the latest one
+                    s = int(p.stem.split("_")[1])
+                    if s != done and s not in kept:
+                        p.unlink(missing_ok=True)
+                maybe_kill("step", done)
+            if stopped:
+                break
+    finally:
+        if pre is not None:
+            pre.close()
     log.close()
     summary = {"steps_done": step + 1 if a.steps > start else start, "steps": a.steps, "resumed_from": resumed_from,
                "seconds": round(time.monotonic() - t0, 1), "stopped_on_time": stopped,
@@ -185,6 +203,8 @@ def cli_parser() -> argparse.ArgumentParser:
     ap.add_argument("--warmup", type=int, default=400)
     ap.add_argument("--bf16", action="store_true", help="bf16 autocast on CUDA (on by default when gestation.precision is bf16)")
     ap.add_argument("--max-minutes", type=float, default=0.0)
+    ap.add_argument("--prefetch", default="auto", choices=["off", "thread", "process", "auto"],
+                    help="build the next batches while the GPU runs the step (neoteny.prefetch; same batches)")
     ap.add_argument("--no-resume", action="store_true")
     ap.add_argument("--device", default=None)
     return ap
@@ -226,7 +246,7 @@ def cli_main(twin: bool = False, argv=None) -> dict:
                        store_start=a.store_start, store_end=a.store_end, warmup=a.warmup, lr_peak=g["lr_peak"],
                        lr_final=g["lr_final"], weight_decay=g["weight_decay"], betas=tuple(g["adam_betas"]),
                        grad_clip=g["grad_clip"], ckpt_every=a.ckpt_every, bf16=a.bf16 or g.get("precision") == "bf16", twin=twin, max_minutes=a.max_minutes,
-                       curriculum_frac=g["curriculum_fraction"])
+                       curriculum_frac=g["curriculum_fraction"], prefetch=a.prefetch)
     out = Path(a.out_root) / a.run / f"seed{a.seed}"
     torch.manual_seed(a.seed)
     model = Poucet(cfg)

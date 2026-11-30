@@ -63,6 +63,7 @@ from neoteny.habit import bare_copy  # noqa: E402
 from neoteny.jobsutil import device_auto, env_info, gates_for_job, load_data, write_json  # noqa: E402
 from neoteny.model import Poucet  # noqa: E402
 from neoteny.night import Night, NightConfig, SuiteItems, text_view  # noqa: E402
+from neoteny.prefetch import Prefetcher  # noqa: E402
 from neoteny.store import Store  # noqa: E402
 from neoteny.world.frames import render, split_question  # noqa: E402
 
@@ -87,19 +88,21 @@ def sync(dev: str) -> None:
 
 
 def gestation_phase(model, builder, opt, dev: str, precision: str, n_human: int, n_episode: int, store: int,
-                    seconds: float, rep: dict, warmup: int = 2) -> dict:
+                    seconds: float, rep: dict, warmup: int = 2, prefetch: str = "off") -> dict:
     """Steps at one precision for `seconds` (at least `warmup` + 3 steps); halves the batch on
-    out-of-memory. The batch is built on the CPU, then the step runs on the GPU (synchronised): the
-    two times are reported apart, since the build could overlap the step with a prefetching worker."""
+    out-of-memory. The batch comes from `neoteny.prefetch` (`off`: built in the loop), then the step
+    runs on the GPU (synchronised). `batch_seconds` is the time the loop waited for its batch."""
     amp = torch.autocast("cuda", dtype=torch.bfloat16) if (precision == "bf16" and cuda(dev)) else None
     ooms = []
     while True:
         reset_peak(dev)
         times, n, t0 = [], 0, time.monotonic()
+        nh, ne = n_human, n_episode
+        pre = Prefetcher(builder, lambda step: (nh, ne, store, 0.0, 0.5), 0, 10**9, prefetch)
         try:
             while time.monotonic() - t0 < seconds or n < warmup + 3:
                 ts = time.monotonic()
-                batch = builder.make_batch(n_human, n_episode, store, 0.0, 0.5)
+                batch, _ = pre.get(n)
                 tb = time.monotonic()
                 if amp:
                     with amp:
@@ -117,8 +120,10 @@ def gestation_phase(model, builder, opt, dev: str, precision: str, n_human: int,
                     rep["cold_start_seconds"] = round(te - T_PROCESS, 2)
                 n += 1
                 del res, batch
+            pre.close()
             break
         except torch.cuda.OutOfMemoryError:
+            pre.close()
             ooms.append({"n_human": n_human, "n_episode": n_episode, "peak_memory_gb": peak_gb(dev)})
             opt.zero_grad(set_to_none=True)
             torch.cuda.empty_cache()
@@ -130,7 +135,7 @@ def gestation_phase(model, builder, opt, dev: str, precision: str, n_human: int,
     sps = sum(t for t, _ in steady) / len(steady)
     bs = sum(b for _, b in steady) / len(steady)
     tok = (n_human + n_episode) * builder.T
-    return {"precision": precision, "n_human": n_human, "n_episode": n_episode, "steps": n, "warmup_steps": warmup,
+    return {"precision": precision, "prefetch": pre.mode, "n_human": n_human, "n_episode": n_episode, "steps": n, "warmup_steps": warmup,
             "seconds_per_step": round(sps, 4), "batch_seconds": round(bs, 4), "gpu_seconds_per_step": round(sps - bs, 4),
             "tokens_per_second": round(tok / sps, 1), "gpu_tokens_per_second": round(tok / max(1e-9, sps - bs), 1),
             "peak_memory_gb": peak_gb(dev), "oom": ooms}
@@ -151,6 +156,7 @@ def main() -> None:
     ap.add_argument("--seq-len", type=int, default=256)
     ap.add_argument("--store-size", type=int, default=512)
     ap.add_argument("--precisions", default="bf16,fp32", help="gestation precisions, each for an equal share of the time")
+    ap.add_argument("--prefetch-modes", default="off", help="batch prefetch modes (neoteny.prefetch), measured in turn")
     ap.add_argument("--warmup-steps", type=int, default=2, help="untimed steps per precision")
     ap.add_argument("--eval-facts", type=int, default=512)
     ap.add_argument("--probe-items", type=int, default=456, help="closed-book probes (G1 reads 256 facts + 200 canon)")
@@ -181,12 +187,16 @@ def main() -> None:
     if cuda(dev):
         rep["gpu_memory_gb"] = round(torch.cuda.get_device_properties(0).total_memory / 2**30, 2)
     precisions = [p for p in a.precisions.split(",") if p]
-    share = budget * 0.4 / max(1, len(precisions))
+    modes = [m for m in a.prefetch_modes.split(",") if m]
+    share = budget * 0.4 / max(1, len(precisions) * len(modes))
     rep["gestation_by_precision"] = {}
     for prec in precisions:
-        r = gestation_phase(model, builder, opt, dev, prec, a.n_human, a.n_episode, a.store_size, share, rep, a.warmup_steps)
-        rep["gestation_by_precision"][prec] = r
-        print("GESTATION", json.dumps(r), flush=True)
+        for mode in modes:
+            r = gestation_phase(model, builder, opt, dev, prec, a.n_human, a.n_episode, a.store_size, share, rep, a.warmup_steps,
+                                mode)
+            key = prec if mode == "off" else f"{prec}+prefetch-{mode}"
+            rep["gestation_by_precision"][key] = r
+            print("GESTATION", key, json.dumps(r), flush=True)
     ok = [r for r in rep["gestation_by_precision"].values() if "tokens_per_second" in r]
     rep["gestation"] = ok[0] if ok else None  # the first precision that ran (bf16 on CUDA by default)
     opt = None
