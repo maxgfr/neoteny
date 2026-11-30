@@ -55,15 +55,17 @@ jobs:
       # .cargo/config.toml sets SIMD128 and wasm-bindgen-test-runner (Node) for this target;
       # tests/replay_golden.rs makes the WebAssembly replay equal the native one bit for bit
       - run: cargo test --release --target wasm32-unknown-unknown -p poucet-core -p poucet-engine -p poucet-web
-      - run: scripts/build_wasm.sh
+      # the relaxed-SIMD build is opt-in and outside the parity guarantee (Amendment 6); it is built
+      # here only so that the parity job can report it
+      - run: scripts/build_wasm.sh --with-relaxed
       - uses: actions/upload-artifact@v4
         with:
           name: poucet-wasm
           path: |
-            target/wasm-pkg/*.wasm
+            target/wasm-pkg/poucet_web_bg.wasm
             target/wasm-pkg/*.js
             target/wasm-pkg/*.d.ts
-      # the Node builds (SIMD128 and relaxed SIMD) for the parity job
+      # the Node builds (SIMD128, and relaxed SIMD for the report) for the parity job
       - uses: actions/upload-artifact@v4
         with:
           name: poucet-wasm-node
@@ -101,10 +103,10 @@ jobs:
         with:
           name: poucet-wasm-node
           path: target/wasm-pkg
-      # X0, P1-P3, P6 and P7 (SIMD128) must pass; P4, P5 and P7-relaxed fail at fixture scale
-      # for the reasons given in docs/PARITY.md and are reported, not gated, until the owner decides
-      - run: scripts/parity.sh --type f32 --wasm-pkg target/wasm-pkg --known-failures P4,P5,P7-relaxed
-      - run: scripts/parity.sh --type q8_0 --wasm-pkg target/wasm-pkg --known-failures P4,P5,P7-relaxed
+      # every gate binds as SPEC §10 with Amendment 6: P4 on decisions (E on pebbles whose keys
+      # agree), P5's rate reported at fixture scale, P7 on the SIMD128 build
+      - run: scripts/parity.sh --type f32 --wasm-pkg target/wasm-pkg
+      - run: scripts/parity.sh --type q8_0 --wasm-pkg target/wasm-pkg
       - if: always()
         uses: actions/upload-artifact@v4
         with:

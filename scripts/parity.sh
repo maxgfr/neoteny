@@ -1,33 +1,32 @@
 #!/usr/bin/env bash
 # Parity gate of SPEC §10 at fixture scale: PyTorch against the native engine against WebAssembly.
 #
-#   scripts/parity.sh [--type f32|q8_0] [--out DIR] [--wasm-pkg DIR] [--known-failures P4,P5]
+#   scripts/parity.sh [--type f32|q8_0] [--out DIR] [--wasm-pkg DIR]
 #
 # Builds the fixture base (`poucet fixture --type T`), a scripted stream and a fixed store of 2,048
 # pebbles with the engine, generates the inputs (neoteny/parity/dump.py inputs), then dumps:
 #   torch/    PyTorch on CPU fp32, the reference     python -m neoteny.parity.dump run
 #   native/   the engine                             poucet parity dump
 #   wasm/     the engine in WebAssembly (SIMD128)    node scripts/parity_wasm.mjs (poucet-web)
-#   wasm-relaxed/  the relaxed-SIMD build            idem
+#   wasm-relaxed/  the opt-in relaxed-SIMD build      idem (reported by P7, not gated; skipped
+#                                                    when the package has no node-relaxed build)
 # for P1, P2, P4, P5 (a/), P3 (read/) and P6 (b/: stream B on the state WebAssembly saved after
 # stream A), runs gate X0 (neoteny/parity/dump.py x0, then `poucet rewrite`), and checks every
 # gate with neoteny/parity/compare.py (exit status 1 on a failure). Formats: docs/PARITY.md.
-# Without --wasm-pkg the WebAssembly packages are built with scripts/build_wasm.sh. With
-# --known-failures the exit status is 0 when only those gates fail (CI: the failures reported in
-# docs/PARITY.md, so that a regression of any other gate turns the job red).
+# Without --wasm-pkg the WebAssembly packages are built with scripts/build_wasm.sh --with-relaxed.
+# What each gate binds follows SPEC §10 with Amendment 6 (docs/AMENDMENTS.md); at fixture scale
+# P5's near-threshold rate is reported only.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 type=f32
 out=target/parity
 pkg=""
-known=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --type) type=$2; shift 2 ;;
     --out) out=$2; shift 2 ;;
     --wasm-pkg) pkg=$2; shift 2 ;;
-    --known-failures) known=$2; shift 2 ;;
     *) echo "unknown argument $1" >&2; exit 2 ;;
   esac
 done
@@ -39,7 +38,7 @@ cargo build --release -p poucet-cli >&2
 cli=target/release/poucet
 py=(uv run --frozen python -m)
 if [[ -z "$pkg" ]]; then
-  scripts/build_wasm.sh >&2
+  scripts/build_wasm.sh --with-relaxed >&2
   pkg=target/wasm-pkg
 fi
 
@@ -62,7 +61,9 @@ dump() { # <impl> <dir> <args...>
 }
 
 m=(--model "$d/fixture.gguf")
-for impl in torch native wasm wasm-relaxed; do
+impls=(torch native wasm)
+[[ -d "$pkg/node-relaxed" ]] && impls+=(wasm-relaxed)
+for impl in "${impls[@]}"; do
   # P1, P2, P4, P5: the strings, the sequences and stream A from an empty store
   dump $impl "$d/$impl/a" "${m[@]}" --strings "$in/strings.jsonl" --tokens "$in/sequences.txt" \
     --stream "$in/stream-a.jsonl"
@@ -89,4 +90,4 @@ $cli rewrite --model "$x/py-model.q8_0.gguf" --out-model "$x/py-model.q8_0.rust.
 dump torch "$d/torch/p1py" --model "$x/py-model.f32.gguf" --strings "$in/strings.jsonl"
 dump native "$d/native/p1py" --model "$x/py-model.f32.gguf" --strings "$in/strings.jsonl"
 
-"${py[@]}" neoteny.parity.compare --dir "$d" --report "$d/report.json" --known-failures "$known"
+"${py[@]}" neoteny.parity.compare --dir "$d" --report "$d/report.json" --scale fixture

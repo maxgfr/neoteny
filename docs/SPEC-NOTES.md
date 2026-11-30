@@ -355,4 +355,5 @@ wherever the note touches the day, the port or the numerics (marked **parity**).
     f32 run, `E` off by 5.0e-3 on the pebble whose key flipped. A flip happens when `127·k + 0.5`
     lands within float32 noise of an integer, so no reduction order removes it; only a looser
     `E` bound, or a bound on pebbles whose keys are identical, would make the two rules agree.
-    Left to the owner; the gate is reported as written.
+    Resolved by Amendment 6 (docs/AMENDMENTS.md): P4 binds on decisions, and the `E` bound
+    applies to pebbles whose keys agree.

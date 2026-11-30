@@ -14,7 +14,8 @@ says nothing about what the model knows, only about the cost of running it.
 | `poucet-cli` | `poucet run`, `replay`, `parity dump`, `bench`, `fixture`, `stream`, `info`, `rewrite`, `store` |
 | `poucet-web` | the `Poucet` class of SPEC §9.4 (wasm-bindgen), plus `bench`, `replayDigest`, `dumpLogits`, `parityDump`, `relaxedSimd` |
 
-Scripts: `scripts/build_wasm.sh` (SIMD128 and relaxed-SIMD artefacts, one JS glue, Node builds),
+Scripts: `scripts/build_wasm.sh` (the SIMD128 artefact, plus the opt-in relaxed-SIMD one with
+`--with-relaxed` since Amendment 6; one JS glue, Node builds),
 `scripts/bench.sh` (this report's numbers), `scripts/parity.sh` (the parity gate of §10 across
 PyTorch, native and WebAssembly; results in docs/PARITY.md). Formats: docs/GGUF.md, docs/STORE.md, docs/PARITY.md. Decisions on
 ambiguous points: docs/SPEC-NOTES-ENGINE.md.

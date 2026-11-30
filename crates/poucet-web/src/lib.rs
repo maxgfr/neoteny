@@ -13,6 +13,11 @@
 //! const bytes = p.snapshot();                              // store.pbs
 //! ```
 //!
+//! The page loads `poucet_web_bg.wasm`, the SIMD128 build, the only one under the parity
+//! guarantee (gate P7, Amendment 6). `scripts/build_wasm.sh --with-relaxed` also writes
+//! `poucet_web_relaxed_bg.wasm` (relaxed SIMD, same glue), an opt-in outside that guarantee that
+//! the page never picks by default; `relaxedSimd()` tells which module is running.
+//!
 //! Every text goes through `String.prototype.normalize("NFC")` before tokenisation (the NFC
 //! normaliser of SPEC §3.4). `onToken` returns `false` to stop the generation. Pebble ids are
 //! `bigint`s. Errors are thrown as `Error`s.
