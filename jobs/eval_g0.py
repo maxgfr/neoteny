@@ -14,9 +14,9 @@
 G0c, G0k, and the language probes (BLiMP, human perplexity). One result file per checkpoint, so a
 relaunched job skips the checkpoints already read.
 
-    uv run scripts/launch.py jobs/eval_g0.py --ref <commit> -- --run g0 --ckpts 3200,6400,9600,12800
+    uv run scripts/launch.py jobs/eval_g0.py --ref <commit> -- --run g0 --gates-sha256 <sha>   # checkpoints at 25/50/75/100% of gestation.steps
     # fixture dry run:
-    uv run python jobs/eval_g0.py --data runs/j0/data --tokenizer-name tokenizer-fixture --out-root runs/j0/out --run gest \\
+    uv run python jobs/eval_g0.py --data runs/j0/data --tokenizer-name tokenizer-fixture --out-root runs/j0/out --gates-sha256 unregistered --run gest \\
         --ckpts 4,8 --store-size 32 --n-facts 16 --blimp 50 --ppl-tokens 2048
 """
 
@@ -41,7 +41,7 @@ def main() -> None:
     ap.add_argument("--out-root", default="/mnt/runs")
     ap.add_argument("--run", required=True)
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--ckpts", default="3200,6400,9600,12800")
+    ap.add_argument("--ckpts", default=None, help="default: 25/50/75/100% of gestation.steps")
     ap.add_argument("--gates", default=None)
     ap.add_argument("--gates-sha256", default=None)
     ap.add_argument("--store-size", type=int, default=2048)
@@ -60,7 +60,14 @@ def main() -> None:
     pairs = sample_pairs(blimp_all, a.blimp, 0) if a.blimp else blimp_all
     ppl_toks = np.asarray(data.human_tokens("dev"), dtype=np.int64)[: a.ppl_tokens]
     results = {}
-    for step in [int(s) for s in a.ckpts.split(",") if s]:
+    if a.ckpts is None:
+        from neoteny.gestation import gestation_steps
+
+        n = gestation_steps(g, None)
+        ckpts = sorted({max(1, int(round(f * n))) for f in (0.25, 0.5, 0.75, 1.0)})
+    else:
+        ckpts = [int(s) for s in a.ckpts.split(",") if s]
+    for step in ckpts:
         dst = run / f"g0_{step}.json"
         if dst.exists():
             results[step] = json.loads(dst.read_text())
@@ -69,7 +76,7 @@ def main() -> None:
         t = Timer()
         model, ck = load_model_ckpt(run / f"ckpt_{step}.pt", dev)
         builder = dev_builder(data, model.cfg.context, seed=a.seed)
-        r = {"step": step, "env": env_info(), "gates_sha256": g.sha256}
+        r = {"step": step, "env": env_info(), "gates_sha256": g.sha256, "gates_registered": g.registered}
         r["g0"] = g0(model, builder, a.n_facts, a.store_size)
         r["k0b"] = k0b(model, builder, a.n_facts, a.store_size)
         r["g0c"] = g0c(model, data, a.canon)

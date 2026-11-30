@@ -17,6 +17,7 @@ import io
 import json
 import os
 import pickle
+import shutil
 import sys
 import time
 from dataclasses import dataclass, field
@@ -25,7 +26,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from neoteny.config import MODEL_CONFIGS, DayConstants, Gates, load_gates
+from neoteny.config import MODEL_CONFIGS, UNREGISTERED, DayConstants, Gates, check_registered, load_gates
 
 KILL_ENV = "NEOTENY_KILL_AFTER"
 KILL_CODE = 99
@@ -35,10 +36,24 @@ KILL_CODE = 99
 
 
 def gates_for_job(path: str | None, sha256: str | None) -> Gates:
-    """gates.yaml (or a derived copy); refuses a file whose sha256 differs from `sha256` (§5.7)."""
+    """gates.yaml (or a derived copy) for a job (SPEC §5.7). The job refuses to start unless its
+    command line names the file's sha256 (`--gates-sha256`), and the file is the hashed
+    prereg/gates.yaml of prereg/HASHES or a copy that only fills derived and tuned values.
+    `--gates-sha256 unregistered` runs outside the pre-registration (smoke checks before the hash,
+    dry runs); the outputs then record `gates_sha256` with `registered: false`."""
     g = load_gates(path) if path else load_gates()
-    if sha256 and g.sha256 != sha256:
+    if not sha256:
+        raise SystemExit(f"--gates-sha256 is required: the sha256 of {g.path} ({g.sha256}), "
+                         f"or '{UNREGISTERED}' for a run outside the pre-registration")
+    if sha256 == UNREGISTERED:
+        print(f"gates {g.path} (sha256 {g.sha256}): unregistered run, outside the pre-registration", flush=True)
+        return g
+    if g.sha256 != sha256:
         raise SystemExit(f"gates file {g.path} has sha256 {g.sha256}, the job was launched for {sha256}")
+    try:
+        check_registered(g)
+    except ValueError as e:
+        raise SystemExit(f"gates file refused: {e}") from e
     return g
 
 
@@ -186,6 +201,26 @@ class Data:
     worlds: dict = field(default_factory=dict)
     human: dict = field(default_factory=dict)  # split -> np.memmap uint16
     human_idx: dict = field(default_factory=dict)
+    local: Path | None = None  # local copy of the memmaps (see `load_data`)
+    copy_seconds: dict = field(default_factory=dict)
+
+    def _memmap_file(self, name: str) -> Path:
+        """`memmap/<name>`, copied once to local disk when `local` is set: gestation reads random
+        windows of human_train.bin (465 MB), and on the bucket mount each cold read is a network
+        round trip (M1 measured 10-40 s per batch of 256 sequences before the copy)."""
+        src = self.root / "memmap" / name
+        if self.local is None or not src.exists():
+            return src
+        dst = self.local / name
+        if not dst.exists() or dst.stat().st_size != src.stat().st_size:
+            t0 = time.monotonic()
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            tmp = dst.with_name(f"{dst.name}.{os.getpid()}.tmp")
+            shutil.copyfile(src, tmp)
+            os.replace(tmp, dst)
+            self.copy_seconds[name] = round(time.monotonic() - t0, 2)
+            print(f"copied {src} to {dst} in {self.copy_seconds[name]} s", flush=True)
+        return dst
 
     def world(self, name: str):
         if name not in self.worlds:
@@ -210,8 +245,8 @@ class Data:
 
     def human_tokens(self, split: str) -> np.ndarray:
         if split not in self.human:
-            self.human[split] = np.memmap(self.root / "memmap" / f"human_{split}.bin", dtype=np.uint16, mode="r")
-            ip = self.root / "memmap" / f"human_{split}.idx"
+            self.human[split] = np.memmap(self._memmap_file(f"human_{split}.bin"), dtype=np.uint16, mode="r")
+            ip = self._memmap_file(f"human_{split}.idx")
             self.human_idx[split] = np.fromfile(ip, dtype=np.int64) if ip.exists() else None
         return self.human[split]
 
@@ -238,14 +273,23 @@ def control_views(data: Data, items: dict[str, dict], world_name: str) -> dict[s
     return {d["item"]: d for d in pool}
 
 
+LOCAL_DATA_ENV = "NEOTENY_LOCAL_DATA"
+
+
 def load_data(root: str | Path, tokenizer: str = "tokenizer", world_seed: int = 20261130) -> Data:
+    """Data under `root`. Memmaps under the bucket mount (`/mnt`) are copied to local disk on first
+    use (`$NEOTENY_LOCAL_DATA`, default /tmp/neoteny-data; set it to `off` to read in place)."""
     from neoteny.tokenizer import PoucetTokenizer
     from neoteny.world.frames import load_frames
     from neoteny.world.schema import load_world_schema
 
     root = Path(root)
     tok = PoucetTokenizer.from_file(root / tokenizer / "tokenizer.json")
-    return Data(root, tok, tok.encode("\n")[0], load_world_schema(root / "world"), load_frames(seed=world_seed))
+    env = os.environ.get(LOCAL_DATA_ENV)
+    local = None
+    if env != "off" and (env or str(root.resolve()).startswith("/mnt/")):
+        local = Path(env or "/tmp/neoteny-data") / hashlib.sha256(str(root.resolve()).encode()).hexdigest()[:12]
+    return Data(root, tok, tok.encode("\n")[0], load_world_schema(root / "world"), load_frames(seed=world_seed), local=local)
 
 
 def model_config(size: str):

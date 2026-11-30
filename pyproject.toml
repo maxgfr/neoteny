@@ -27,6 +27,7 @@ packages = ["neoteny"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "prereg/gates.yaml" = "neoteny/_prereg/gates.yaml"
+"prereg/HASHES" = "neoteny/_prereg/HASHES"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

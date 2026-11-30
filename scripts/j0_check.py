@@ -63,6 +63,27 @@ def main() -> None:
                      "habit_max_abs_diff": d}
     check("pilot_resume_matches_reference", all(v["selected"] and v["committed"] and v["habit_max_abs_diff"] < 1e-3
                                                  for v in same.values()), arms=same)
+    # split pilot (days and nights in separate processes) against the same reference: identical
+    split = {}
+    for arm in ("A", "Bprime", "mass", "F-lex"):
+        r = {}
+        for n in (1, 2, 3):
+            if arm != "F-lex":
+                n1 = json.loads((out / f"pilot_split/arms/{arm}/night_{n:04d}.json").read_text())
+                n2 = json.loads((out / f"pilot_ref/arms/{arm}/night_{n:04d}.json").read_text())
+                for k in ("selected", "committed", "scale", "folded", "released"):
+                    r[f"{k}_{n}"] = n1[k] == n2[k]
+                _, t1 = read_gguf(out / f"pilot_split/arms/{arm}/habit-{n:04d}.gguf")
+                _, t2 = read_gguf(out / f"pilot_ref/arms/{arm}/habit-{n:04d}.gguf")
+                r[f"habit_{n}"] = max(float(abs(decode_tensor(*t1[k]) - decode_tensor(*t2[k])).max()) for k in t1) == 0.0
+        for n in (1, 3):
+            e1 = json.loads((out / f"pilot_split/arms/{arm}/eval_{n:04d}.json").read_text())
+            e2 = json.loads((out / f"pilot_ref/arms/{arm}/eval_{n:04d}.json").read_text())
+            r[f"eval_{n}"] = e1["classes"] == e2["classes"]
+        split[arm] = r
+    ps = json.loads((out / "pilot_split/progress.json").read_text())
+    check("pilot_split_matches_reference", ps["done"] == 3 and all(all(v.values()) for v in split.values()),
+          arms={k: [n for n, ok in v.items() if not ok] for k, v in split.items()})
     pc = json.loads((out / "pilot_control/progress.json").read_text())
     check("pilot_control_stream", pc["done"] == 2)
     ok = all(c["pass"] for c in checks.values())

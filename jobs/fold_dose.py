@@ -25,9 +25,9 @@ within 0.8× of the best EM; it is written into gates.final.yaml (the tuned cons
 steps, adapter capacity). One result file per configuration, so a relaunched job resumes.
 
     uv run scripts/launch.py jobs/fold_dose.py --ref <commit> -- --run g1 --grid prereg \\
-        --ckpt /mnt/runs/g0/seed0/ckpt_12800.pt --gates /mnt/runs/thr/gates.derived.yaml
+        --ckpt /mnt/runs/g0/seed0/ckpt_<steps>.pt --gates /mnt/runs/thr/gates.derived.yaml --gates-sha256 <sha of that file>
     # fixture dry run:
-    uv run python jobs/fold_dose.py --data runs/j0/data --tokenizer-name tokenizer-fixture --out-root runs/j0/out --run g1 \\
+    uv run python jobs/fold_dose.py --data runs/j0/data --tokenizer-name tokenizer-fixture --out-root runs/j0/out --gates-sha256 unregistered --run g1 \\
         --ckpt runs/j0/out/gest/seed0/ckpt_8.pt --gates runs/j0/out/thr/gates.derived.yaml --grid fixture --n-facts 8
 """
 
@@ -56,6 +56,8 @@ from neoteny.world.frames import render, split_question
 
 GRIDS = {
     "prereg": {"views": [2, 4, 8, 24], "steps": [100, 400], "capacity": ["rank16", "rank64", "full"]},
+    # G1-mini (issue #4): a reduced grid on the Poucet-7 K0c checkpoints, outside the pre-registration
+    "mini": {"views": [4, 24], "steps": [100, 400], "capacity": ["rank16", "full"]},
     "fixture": {"views": [2], "steps": [2], "capacity": ["rank16", "rank64", "full"]},
 }
 CAP_ORDER = {"rank16": 0, "rank64": 1, "full": 2}
@@ -170,7 +172,7 @@ def main() -> None:
     ok = [r for r in results if r["after"]["closed_em"] >= g["g1_closed_em"] and r["keep_ok"]]
     near = [r for r in results if r["after"]["closed_em"] >= g["g1_choice_ratio"] * best and r["keep_ok"]]
     choice = min(near, key=lambda r: (r["steps"], CAP_ORDER[r["capacity"]], r["views"])) if near else None
-    summary = {"env": env_info(), "gates_sha256": g.sha256, "ckpt": a.ckpt, "base": str(base_file), "base_sha256": base_sha,
+    summary = {"env": env_info(), "gates_sha256": g.sha256, "gates_registered": g.registered, "ckpt": a.ckpt, "base": str(base_file), "base_sha256": base_sha,
                "grid": a.grid, "n_facts": len(pids),
                "before": before, "trivial_em": trivial, "best_closed_em": best, "g1_pass": bool(ok),
                "choice": choice["config"] if choice else None, "results": [{k: v for k, v in r.items() if k != "losses"} for r in results]}

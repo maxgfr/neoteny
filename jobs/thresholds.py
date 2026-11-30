@@ -5,8 +5,8 @@
 # ]
 #
 # [tool.hf-jobs]
-# flavor  = "a10g-small"
-# timeout = "20m"
+# flavor  = "cpu-upgrade"
+# timeout = "45m"
 # volumes = ["hf://buckets/maxgfr/neoteny:/mnt"]
 # secrets = ["HF_TOKEN"]
 # ///
@@ -26,9 +26,9 @@ gates.yaml with the derived values filled in) next to thresholds.json (every dis
 | live_cap, reserve_cap | 3 × mean daily admissions (day pass 2), and 4 × live_cap |
 | T_c, θ_m, θ_h | temperature scaling of the first answer token, then maximum macro-F1 of the three-way readout, on dev probes |
 
-    uv run scripts/launch.py jobs/thresholds.py --ref <commit> -- --run g0 --ckpt /mnt/runs/g0/seed0/ckpt_12800.pt
+    uv run scripts/launch.py jobs/thresholds.py --ref <commit> -- --run thr --ckpt /mnt/runs/g0/seed0/ckpt_<steps>.pt --gates-sha256 <sha>
     # fixture dry run:
-    uv run python jobs/thresholds.py --data runs/j0/data --tokenizer-name tokenizer-fixture --out-root runs/j0/out --run thr \\
+    uv run python jobs/thresholds.py --data runs/j0/data --tokenizer-name tokenizer-fixture --out-root runs/j0/out --gates-sha256 unregistered --run thr \\
         --ckpt runs/j0/out/gest/seed0/ckpt_8.pt --n-facts 32 --store-size 32 --pairs 32 --days 2
 """
 
@@ -116,7 +116,7 @@ def main() -> None:
     model = model.to(dev)
     cfg = model.cfg
     builder = dev_builder(data, cfg.context, seed=a.seed)
-    rep: dict = {"env": env_info(), "ckpt": a.ckpt, "base": str(base_file), "base_sha256": base_sha, "gates_sha256": g.sha256}
+    rep: dict = {"env": env_info(), "ckpt": a.ckpt, "base": str(base_file), "base_sha256": base_sha, "gates_sha256": g.sha256, "gates_registered": g.registered}
 
     # τ_open: queries of group k read against the store of group k+1, which holds none of their facts
     per = max(1, min(a.n_facts // 2, a.store_size // 4))

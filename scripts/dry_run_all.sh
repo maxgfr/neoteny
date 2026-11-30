@@ -15,7 +15,7 @@ OUT=$ROOT/out
 rm -rf "$ROOT"
 mkdir -p "$OUT"
 LOG=$OUT/j0.log
-C="--data $DATA --tokenizer-name tokenizer-fixture --out-root $OUT"
+C="--data $DATA --tokenizer-name tokenizer-fixture --out-root $OUT --gates-sha256 unregistered"
 T0=$(date +%s)
 
 step() { echo "== $*" | tee -a "$LOG"; }
@@ -67,6 +67,8 @@ killed night:1 $PY jobs/pilot.py $PIL --run pilot --procs 4 --arms all
 run $PY jobs/pilot.py $PIL --run pilot --procs 4 --arms all
 step "pilot.py, reference run without a kill (A, B', mass, F-lex; one process)"
 run $PY jobs/pilot.py $PIL --run pilot_ref --procs 1 --arms "A,B',mass,F-lex"
+step "pilot.py split: days in this process, each night (and its evaluation) in its own process, as M5 runs them"
+run $PY jobs/pilot.py $PIL --run pilot_split --procs 1 --arms "A,B',mass,F-lex" --night-runner local --night-procs 1
 
 step "pilot.py on the control stream (A and B')"
 run $PY jobs/pilot.py $PIL --run pilot_control --procs 2 --arms "A,B'" --stream dev_control --nights 2 --eval-nights 2

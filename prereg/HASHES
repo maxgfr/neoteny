@@ -1,0 +1,4 @@
+# sha256 of the pre-registered files (SPEC §5.7), `sha256sum` format; written when the
+# pre-registration is hashed and tagged. Jobs check the gates file they run on against it.
+6c6bebd7805495ab9b155a573245a209c18e3ecb51aae39f59c7d8b947c2d2cf  prereg/gates.yaml
+53b43afb888292f7e255172b75534528ac49b725dbe250320d66fe9f8149f2a6  prereg/PREREG.md
