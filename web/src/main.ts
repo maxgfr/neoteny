@@ -63,6 +63,7 @@ function startWorker(): void {
 const RUNTIME_KEY = "poucet.runtime";
 const DEVICE_KEY = "poucet.device";
 const STARTED_KEY = "poucet.started";
+const EXPLORATORY_KEY = "poucet.exploratory";
 
 function settings(): { runtime: Runtime; device: Device } {
   const runtime = (params.get("runtime") ?? localStorage.getItem(RUNTIME_KEY) ?? "webslm") as Runtime;
@@ -311,6 +312,19 @@ function renderVisit(info: ReadyInfo): void {
   b.hidden = false;
 }
 
+function renderExploratory(info: ReadyInfo): void {
+  const x = info.exploratory;
+  $("exploratory").hidden = !x.available;
+  $<HTMLInputElement>("exploratory-toggle").checked = x.applied;
+  const msg = $("exploratory-msg");
+  msg.textContent = x.error
+    ? t("life.nights.exploratory.failed", { error: x.error })
+    : x.applied
+      ? t("life.nights.exploratory.applied", { night: x.night ?? "?" })
+      : "";
+  document.body.dataset.exploratory = x.applied ? "applied" : x.available ? "available" : "none";
+}
+
 function renderFooter(info: ReadyInfo): void {
   const m = $("foot-model");
   const sha = info.baseSha256.slice(0, 12);
@@ -329,6 +343,7 @@ const PHASES: Record<Progress["phase"], Key> = {
   backbone: "load.backbone",
   engine: "load.engine",
   store: "load.store",
+  habit: "load.habit",
 };
 
 async function start(): Promise<void> {
@@ -344,6 +359,7 @@ async function start(): Promise<void> {
     device: s.device,
     gates: testGates(),
     clockOffset: Number(params.get("clockOffset") ?? 0),
+    exploratory: localStorage.getItem(EXPLORATORY_KEY) === "1",
   };
   try {
     ready = await request<ReadyInfo>(
@@ -379,6 +395,7 @@ async function start(): Promise<void> {
   $("app").hidden = false;
   renderVisit(ready);
   renderFooter(ready);
+  renderExploratory(ready);
   await refresh();
   document.body.dataset.ready = "true";
   $<HTMLTextAreaElement>("line").focus();
@@ -397,6 +414,7 @@ function wire(): void {
     if (ready) {
       renderVisit(ready);
       renderFooter(ready);
+      renderExploratory(ready);
       void refresh();
     }
   });
@@ -453,6 +471,10 @@ function wire(): void {
     if (!confirm(t("life.reset.confirm"))) return;
     await request({ type: "resetStore" });
     await refresh();
+  });
+  $<HTMLInputElement>("exploratory-toggle").addEventListener("change", (ev) => {
+    localStorage.setItem(EXPLORATORY_KEY, (ev.target as HTMLInputElement).checked ? "1" : "0");
+    location.reload();
   });
   const dlg = $<HTMLDialogElement>("settings");
   $("open-settings").addEventListener("click", () => {

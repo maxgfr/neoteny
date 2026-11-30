@@ -26,6 +26,8 @@ export interface Backbone {
   fork(from: Lane, to: Lane): Promise<void>;
   /** Time spent in the backbone since the last call, in milliseconds. */
   takeTime(): number;
+  /** Merge a PEFT LoRA adapter (a habit, Amendment 1) into the backbone's weights. */
+  applyAdapter(files: Record<string, Uint8Array>): Promise<void>;
 }
 
 /** The reference engine runs its own backbone: nothing to compute or queue. */
@@ -38,6 +40,9 @@ export class EngineBackbone implements Backbone {
   async fork(): Promise<void> {}
   takeTime(): number {
     return 0;
+  }
+  async applyAdapter(): Promise<void> {
+    throw new Error("the reference engine applies habit files, not PEFT adapters");
   }
 }
 
@@ -123,6 +128,13 @@ export class WebslmBackbone implements Backbone {
     const x = this.#ms;
     this.#ms = 0;
     return x;
+  }
+
+  async applyAdapter(files: Record<string, Uint8Array>): Promise<void> {
+    await this.model.applyAdapter({ files });
+    // sessions start over after a change of weights
+    for (const s of this.#sessions.values()) await s.dispose();
+    this.#sessions.clear();
   }
 }
 

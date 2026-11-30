@@ -667,19 +667,35 @@ impl Poucet {
     #[wasm_bindgen(js_name = applyHabit)]
     pub fn apply_habit(&mut self, habit: &[u8]) -> Result<Object, JsError> {
         let r = self.e.apply_habit(habit).map_err(err)?;
-        let o = Object::new();
-        set(&o, "night", r.night as f64);
-        set(&o, "committed", r.committed);
-        set(&o, "scale", r.scale as f64);
-        set(&o, "rank", r.rank as f64);
-        set(&o, "matrices", r.matrices.len() as f64);
-        set(&o, "folded", bigs(&r.folded));
-        set(&o, "released", bigs(&r.released));
-        set(&o, "unknownIds", bigs(&r.unknown_ids));
-        set(&o, "sha256", r.sha256.as_str());
-        Ok(o)
+        Ok(habit_obj(&r))
     }
 
+    /// Apply the weights of a habit file only, leaving the store as it is (its folded and released
+    /// ids name the pebbles of the store it was made from). With an external backbone this only
+    /// records the file: the adapter itself is merged by the backbone (a PEFT LoRA in webslm).
+    #[wasm_bindgen(js_name = applyHabitWeights)]
+    pub fn apply_habit_weights(&mut self, habit: &[u8]) -> Result<Object, JsError> {
+        let r = self.e.apply_habit_with(habit, false).map_err(err)?;
+        Ok(habit_obj(&r))
+    }
+}
+
+fn habit_obj(r: &poucet_engine::HabitReport) -> Object {
+    let o = Object::new();
+    set(&o, "night", r.night as f64);
+    set(&o, "committed", r.committed);
+    set(&o, "scale", r.scale as f64);
+    set(&o, "rank", r.rank as f64);
+    set(&o, "matrices", r.matrices.len() as f64);
+    set(&o, "folded", bigs(&r.folded));
+    set(&o, "released", bigs(&r.released));
+    set(&o, "unknownIds", bigs(&r.unknown_ids));
+    set(&o, "sha256", r.sha256.as_str());
+    o
+}
+
+#[wasm_bindgen]
+impl Poucet {
     /// The day file for the night: the same bytes as `snapshot()`.
     #[wasm_bindgen(js_name = exportDay)]
     pub fn export_day(&self) -> Vec<u8> {

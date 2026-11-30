@@ -10,6 +10,7 @@ import type {
   Answer,
   BenchResult,
   EventReport,
+  ExploratoryInfo,
   InitOptions,
   PebbleView,
   ReadyInfo,
@@ -101,7 +102,7 @@ async function feed(text: string, origin: "user" | "world"): Promise<EventReport
   const out: EventReport[] = [];
   for (const chunk of p.planFeed(text) as Uint32Array[]) {
     await run(p.planAppend(chunk) as PlannedSegment[], "main");
-    out.push(toEvent(p.feedEvent(chunk, { origin, learn: true })));
+    out.push(toEvent(p.feedEvent(chunk, { origin, learn: true }) as Record<string, unknown>));
   }
   scheduleSave();
   return out;
@@ -308,6 +309,59 @@ async function restoreStore(): Promise<VisitReport> {
   };
 }
 
+// ------------------------------------------------------------------ exploratory night
+
+const EXPLORATORY = "exploratory/m3b";
+
+/**
+ * The model repository may hold an exploratory, non-pre-registered habit (issue #22) under
+ * exploratory/m3b/: a PEFT LoRA (adapter_config.json, adapter_model.safetensors) for webslm, and
+ * a habit GGUF for the reference engine. Only its weights are applied: the pebble ids a habit file
+ * names belong to the store it was made from, not to this browser's store.
+ */
+async function exploratory(apply: boolean, reqId: number): Promise<ExploratoryInfo> {
+  const m = manifest!.model;
+  const info: ExploratoryInfo = { available: false, applied: false, files: [] };
+  try {
+    const rev = await fetch(`https://huggingface.co/api/models/${m.repo}/revision/main`);
+    if (!rev.ok) return info;
+    const sha = ((await rev.json()) as { sha: string }).sha;
+    const res = await fetch(`https://huggingface.co/api/models/${m.repo}/tree/${sha}/${EXPLORATORY}`);
+    if (!res.ok) return info;
+    const files = ((await res.json()) as { path: string; type: string }[])
+      .filter((x) => x.type === "file")
+      .map((x) => x.path.slice(EXPLORATORY.length + 1));
+    const peft = files.includes("adapter_config.json") && files.includes("adapter_model.safetensors");
+    const gguf = files.find((f) => f.endsWith(".gguf"));
+    info.files = files;
+    info.revision = sha;
+    info.available = bb!.external ? peft : gguf !== undefined;
+    if (!apply || !info.available) return info;
+    post({ kind: "progress", id: reqId, progress: { phase: "habit" } });
+    const get = async (f: string) => {
+      const r = await fetch(`https://huggingface.co/${m.repo}/resolve/${sha}/${EXPLORATORY}/${f}`);
+      if (!r.ok) throw new Error(`${f}: HTTP ${r.status}`);
+      return new Uint8Array(await r.arrayBuffer());
+    };
+    const p = engine();
+    if (gguf) {
+      const rep = p.applyHabitWeights(await get(gguf)) as Record<string, unknown>;
+      info.night = rep.night as number;
+    }
+    if (bb!.external) {
+      await bb!.applyAdapter({
+        "adapter_config.json": await get("adapter_config.json"),
+        "adapter_model.safetensors": await get("adapter_model.safetensors"),
+      });
+      await resetContext("main");
+    }
+    info.applied = true;
+  } catch (e) {
+    info.error = e instanceof Error ? e.message : String(e);
+  }
+  return info;
+}
+
 // ------------------------------------------------------------------ start
 
 async function init(o: InitOptions, reqId: number): Promise<ReadyInfo> {
@@ -340,6 +394,7 @@ async function init(o: InitOptions, reqId: number): Promise<ReadyInfo> {
   emptyStore = poucet.snapshot();
   post({ kind: "progress", id: reqId, progress: { phase: "store" } });
   const visit = await restoreStore();
+  const expl = await exploratory(!!o.exploratory, reqId);
   tick();
   const files = bb.files.map((f) => {
     const expected = m.backbone.files[f.file];
@@ -356,6 +411,7 @@ async function init(o: InitOptions, reqId: number): Promise<ReadyInfo> {
     visit,
     store: summary(),
     gates: gates as Record<string, number | boolean>,
+    exploratory: expl,
   };
 }
 
@@ -440,6 +496,13 @@ async function handle(req: Request, id: number): Promise<unknown> {
       return summary();
     case "bench":
       return bench(req.tokens, req.memory);
+    case "tokenize":
+      return Array.from(engine().tokenize(req.text));
+    case "fillRandom":
+      // benchmarks only (gate W4 at a full live store); never saved
+      if (saveTimer) clearTimeout(saveTimer);
+      engine().fillRandomPebbles(req.live, 0, 1);
+      return summary();
   }
 }
 

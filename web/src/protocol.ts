@@ -12,6 +12,18 @@ export interface InitOptions {
   gates?: Record<string, number | boolean>;
   /** Seconds added to the wall clock (tests: advance days). */
   clockOffset?: number;
+  /** Apply the exploratory habit of the model repository, when there is one. */
+  exploratory?: boolean;
+}
+
+export interface ExploratoryInfo {
+  /** An exploratory, non-pre-registered habit exists in the model repository. */
+  available: boolean;
+  applied: boolean;
+  revision?: string;
+  files: string[];
+  night?: number;
+  error?: string;
 }
 
 export interface Source {
@@ -108,6 +120,7 @@ export interface ReadyInfo {
   visit: VisitReport;
   store: StoreSummary;
   gates: Record<string, number | boolean>;
+  exploratory: ExploratoryInfo;
 }
 
 export type Request =
@@ -123,9 +136,15 @@ export type Request =
   | { type: "importDay"; bytes: Uint8Array }
   | { type: "resetStore" }
   | { type: "advanceClock"; seconds: number }
-  | { type: "bench"; tokens: number; memory: boolean };
+  | { type: "bench"; tokens: number; memory: boolean }
+  | { type: "tokenize"; text: string }
+  | { type: "fillRandom"; live: number };
 
-export type Progress = { phase: "base" | "backbone" | "engine" | "store"; loaded?: number; total?: number };
+export type Progress = {
+  phase: "base" | "backbone" | "engine" | "store" | "habit";
+  loaded?: number;
+  total?: number;
+};
 
 export type WorkerMessage =
   | { kind: "result"; id: number; ok: true; value: unknown }

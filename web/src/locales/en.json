@@ -109,5 +109,13 @@
   "settings.device.webgpu": "WebGPU",
   "settings.apply": "Apply and reload",
   "settings.close": "Close",
-  "error.generic": "Something went wrong: {error}"
+  "error.generic": "Something went wrong: {error}",
+  "intro.nights": "This version keeps pebbles only. Poucet does not fold them into its weights at night: the pre-registered night test failed (folding new facts in erased what the model already knew), so the memory-off answer will not learn from what you tell it.",
+  "load.habit": "Exploratory habit",
+  "life.nights.heading": "Nights",
+  "life.nights.off": "Store only. No night runs here: the memory-off twin stays the gestation base, whatever you tell Poucet.",
+  "life.nights.exploratory": "Exploratory night (not pre-registered)",
+  "life.nights.exploratory.note": "An exploratory habit file is published with the model. It was made outside the pre-registration, from another stream than yours, and may have erased some of what the base knew. Applying it changes the weights only, not your pebbles.",
+  "life.nights.exploratory.applied": "Exploratory habit applied (night {night}).",
+  "life.nights.exploratory.failed": "The exploratory habit could not be applied: {error}"
 }

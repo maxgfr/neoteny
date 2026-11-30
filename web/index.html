@@ -28,6 +28,7 @@
         <p data-i18n="intro.what"></p>
         <p class="strong" data-i18n="intro.not"></p>
         <p class="local" data-i18n="intro.local"></p>
+        <p class="muted" data-i18n="intro.nights"></p>
         <h2 data-i18n="intro.how.heading"></h2>
         <ul>
           <li data-i18n="intro.how.tell"></li>
@@ -110,6 +111,13 @@
               <button id="reset" class="ghost danger" type="button" data-i18n="life.reset"></button>
             </div>
             <p id="life-msg" class="small" role="status"></p>
+            <h3 data-i18n="life.nights.heading"></h3>
+            <p class="small" data-i18n="life.nights.off"></p>
+            <div id="exploratory" hidden>
+              <label class="check"><input id="exploratory-toggle" type="checkbox" /> <span data-i18n="life.nights.exploratory"></span></label>
+              <p class="small muted" data-i18n="life.nights.exploratory.note"></p>
+              <p id="exploratory-msg" class="small" role="status"></p>
+            </div>
             <h3 data-i18n="life.scripted.heading"></h3>
             <p class="small muted" data-i18n="life.scripted.text"></p>
           </section>

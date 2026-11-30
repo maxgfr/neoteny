@@ -109,5 +109,13 @@
   "settings.device.webgpu": "WebGPU",
   "settings.apply": "Appliquer et recharger",
   "settings.close": "Fermer",
-  "error.generic": "Un problème est survenu : {error}"
+  "error.generic": "Un problème est survenu : {error}",
+  "intro.nights": "Cette version garde seulement des cailloux. Poucet ne les replie pas dans ses poids la nuit : le test de nuit pré-enregistré a échoué (replier de nouveaux faits effaçait ce que le modèle savait déjà), donc la réponse mémoire coupée n'apprendra pas de ce que vous lui dites.",
+  "load.habit": "Habitude exploratoire",
+  "life.nights.heading": "Nuits",
+  "life.nights.off": "Mémoire seule. Aucune nuit ne tourne ici : le jumeau mémoire coupée reste le modèle de base, quoi que vous disiez à Poucet.",
+  "life.nights.exploratory": "Nuit exploratoire (non pré-enregistrée)",
+  "life.nights.exploratory.note": "Un fichier d'habitude exploratoire est publié avec le modèle. Il a été fait hors pré-enregistrement, à partir d'un autre flux que le vôtre, et a pu effacer une partie de ce que le modèle de base savait. L'appliquer change seulement les poids, pas vos cailloux.",
+  "life.nights.exploratory.applied": "Habitude exploratoire appliquée (nuit {night}).",
+  "life.nights.exploratory.failed": "L'habitude exploratoire n'a pas pu être appliquée : {error}"
 }

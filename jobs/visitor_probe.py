@@ -28,6 +28,9 @@ caps (SPEC §2.9), and is read three ways:
 - `closed`: memory off (port closed), the same weights;
 - `*_any`: the same two stores read without the address threshold τ_open (the top-4 pebbles by
   address are always read), as gate G0 reads its store;
+- control (`--control N`): N held-out dev-world facts in the frames of gestation (a train
+  statement frame fed, a held-out question frame asked), through exactly the same procedure, so
+  that a low score on the visitor items can be told apart from a fault of the procedure;
 - address diagnostics: the cosine between the question's address query and the address of each
   taught pebble (rank of the fact's own pebble, its cosine against τ_open).
 
@@ -84,6 +87,9 @@ def main() -> None:
     ap.add_argument("--live-cap", type=int, default=2048)
     ap.add_argument("--reserve-cap", type=int, default=8192)
     ap.add_argument("--threads", type=int, default=0)
+    ap.add_argument("--control", type=int, default=80, help="dev-world control items (0: none)")
+    ap.add_argument("--data", default="/mnt/k0c/data-a3")
+    ap.add_argument("--tokenizer-name", default="tokenizer")
     a = ap.parse_args()
     t0 = time.time()
     if a.threads:
@@ -120,65 +126,88 @@ def main() -> None:
     print(f"{len(items)} items in {len(groups)} visits of {a.group}", flush=True)
 
     rows = []
-    for gi, grp in enumerate(groups):
-        prompts = [[BOS] + tok.encode(it["question"]) for it in grp]
-        max_new = [len(tok.encode(" " + it["answer"])) + 1 for it in grp]
 
-        # the demo's path: facts fed as user events through the day
-        store = Store(consts.ring_size, model.cfg.addr_dim)
-        day = Day(model, store, consts, tokenizer=tok, newline_id=nl)
-        day.set_clock(a.clock)
-        wrote = []
-        for it in grp:
-            reps = day.feed(it["fact"] + "\n", origin="user")
-            wrote.append([r.wrote for r in reps if r.wrote is not None])
-        live_day = len(store.live)
-        rd = Reader(model, store, consts)
-        gen_open = rd.generate(prompts, max_new, nl, "open")
-        gen_closed = rd.generate(prompts, max_new, nl, "closed")
-        # the same store read without the address threshold (top-4 always, as gate G0 reads)
-        gen_open0 = Reader(model, store, open_consts).generate(prompts, max_new, nl, "open")
+    def run_set(name: str, groups: list[list[dict]]) -> None:
+        for gi, grp in enumerate(groups):
+            prompts = [[BOS] + tok.encode(it["question"]) for it in grp]
+            max_new = [len(tok.encode(" " + it["answer"])) + 1 for it in grp]
 
-        # the reading alone: one taught pebble per fact
-        store_t = Store(consts.ring_size, model.cfg.addr_dim)
-        day_t = Day(model, store_t, consts, tokenizer=tok, newline_id=nl)
-        day_t.set_clock(a.clock)
-        taught = [day_t.teach("", it["fact"], "user") for it in grp]
-        gen_teach = Reader(model, store_t, consts).generate(prompts, max_new, nl, "open")
-        gen_teach0 = Reader(model, store_t, open_consts).generate(prompts, max_new, nl, "open")
-        # address diagnostics: cosine of the question's address query with every taught pebble
-        st = StoreTensors.live(store_t, model.cfg, "cpu")
-        with torch.no_grad():
-            qa = torch.stack([model(torch.tensor([pr]))["a"][0, -1] for pr in prompts]).float()
-        cos = (qa @ st.A.t()).numpy()
-        col = {pid: j for j, pid in enumerate(st.ids)}
+            # the demo's path: facts fed as user events through the day
+            store = Store(consts.ring_size, model.cfg.addr_dim)
+            day = Day(model, store, consts, tokenizer=tok, newline_id=nl)
+            day.set_clock(a.clock)
+            wrote = []
+            for it in grp:
+                reps = day.feed(it["fact"] + "\n", origin="user")
+                wrote.append([r.wrote for r in reps if r.wrote is not None])
+            live_day = len(store.live)
+            rd = Reader(model, store, consts)
+            gen_open = rd.generate(prompts, max_new, nl, "open")
+            gen_closed = rd.generate(prompts, max_new, nl, "closed")
+            # the same store read without the address threshold (top-4 always, as gate G0 reads)
+            gen_open0 = Reader(model, store, open_consts).generate(prompts, max_new, nl, "open")
 
-        for j, it in enumerate(grp):
-            dec = lambda r: tok.decode(r["tokens"])  # noqa: E731
-            row = {
-                "visit": gi, "id": it["id"], "fact": it["fact"], "question": it["question"], "answer": it["answer"],
-                "style": "careful" if it["style"].startswith("carefully") else "quick", "topic": it["topic"],
-                "max_new": max_new[j], "pebbles_written": wrote[j],
-                "open_day_text": dec(gen_open[j]), "open_day": em(dec(gen_open[j]), it["answer"]),
-                "open_day_mass0": gen_open[j]["mass0"],
-                "open_teach_text": dec(gen_teach[j]), "open_teach": em(dec(gen_teach[j]), it["answer"]),
-                "open_day_any_text": dec(gen_open0[j]), "open_day_any": em(dec(gen_open0[j]), it["answer"]),
-                "open_teach_any_text": dec(gen_teach0[j]), "open_teach_any": em(dec(gen_teach0[j]), it["answer"]),
-                "open_teach_mass0": gen_teach[j]["mass0"], "open_teach_any_mass0": gen_teach0[j]["mass0"],
-                "gold_address_cos": float(cos[j, col[taught[j]]]),
-                "gold_address_rank": int((cos[j] > cos[j, col[taught[j]]]).sum()) + 1,
-                "top1_address_cos": float(cos[j].max()),
-                "closed_text": dec(gen_closed[j]), "closed": em(dec(gen_closed[j]), it["answer"]),
-                "closed_conf0": gen_closed[j]["conf0"],
-                "answer_tokens": max_new[j] - 1,
-            }
-            rows.append(row)
-        vr = [r for r in rows if r["visit"] == gi]
-        print(f"visit {gi}: live {live_day}, gold cos {np.mean([r['gold_address_cos'] for r in vr]):.3f}, "
-              f"open_day_any {np.mean([r['open_day_any'] for r in vr]):.2f}, "
-              f"open_day {np.mean([r['open_day'] for r in rows if r['visit'] == gi]):.2f}, "
-              f"open_teach {np.mean([r['open_teach'] for r in rows if r['visit'] == gi]):.2f}, "
-              f"closed {np.mean([r['closed'] for r in rows if r['visit'] == gi]):.2f}", flush=True)
+            # the reading alone: one taught pebble per fact
+            store_t = Store(consts.ring_size, model.cfg.addr_dim)
+            day_t = Day(model, store_t, consts, tokenizer=tok, newline_id=nl)
+            day_t.set_clock(a.clock)
+            taught = [day_t.teach("", it["fact"], "user") for it in grp]
+            gen_teach = Reader(model, store_t, consts).generate(prompts, max_new, nl, "open")
+            gen_teach0 = Reader(model, store_t, open_consts).generate(prompts, max_new, nl, "open")
+            # address diagnostics: cosine of the question's address query with every taught pebble
+            st = StoreTensors.live(store_t, model.cfg, "cpu")
+            with torch.no_grad():
+                qa = torch.stack([model(torch.tensor([pr]))["a"][0, -1] for pr in prompts]).float()
+            cos = (qa @ st.A.t()).numpy()
+            col = {pid: j for j, pid in enumerate(st.ids)}
+
+            for j, it in enumerate(grp):
+                dec = lambda r: tok.decode(r["tokens"])  # noqa: E731
+                row = {
+                    "set": name, "visit": gi, "id": it["id"], "fact": it["fact"], "question": it["question"], "answer": it["answer"],
+                    "style": it["style"] if name == "control" else ("careful" if it["style"].startswith("carefully") else "quick"), "topic": it["topic"],
+                    "max_new": max_new[j], "pebbles_written": wrote[j],
+                    "open_day_text": dec(gen_open[j]), "open_day": em(dec(gen_open[j]), it["answer"]),
+                    "open_day_mass0": gen_open[j]["mass0"],
+                    "open_teach_text": dec(gen_teach[j]), "open_teach": em(dec(gen_teach[j]), it["answer"]),
+                    "open_day_any_text": dec(gen_open0[j]), "open_day_any": em(dec(gen_open0[j]), it["answer"]),
+                    "open_teach_any_text": dec(gen_teach0[j]), "open_teach_any": em(dec(gen_teach0[j]), it["answer"]),
+                    "open_teach_mass0": gen_teach[j]["mass0"], "open_teach_any_mass0": gen_teach0[j]["mass0"],
+                    "gold_address_cos": float(cos[j, col[taught[j]]]),
+                    "gold_address_rank": int((cos[j] > cos[j, col[taught[j]]]).sum()) + 1,
+                    "top1_address_cos": float(cos[j].max()),
+                    "closed_text": dec(gen_closed[j]), "closed": em(dec(gen_closed[j]), it["answer"]),
+                    "closed_conf0": gen_closed[j]["conf0"],
+                    "answer_tokens": max_new[j] - 1,
+                }
+                rows.append(row)
+            vr = [r for r in rows if r["visit"] == gi and r["set"] == name]
+            print(f"{name} visit {gi}: live {live_day}, gold cos {np.mean([r['gold_address_cos'] for r in vr]):.3f}, "
+                  f"open_day_any {np.mean([r['open_day_any'] for r in vr]):.2f}, "
+                  f"open_day {np.mean([r['open_day'] for r in vr]):.2f}, "
+                  f"open_teach {np.mean([r['open_teach'] for r in vr]):.2f}, "
+                  f"closed {np.mean([r['closed'] for r in vr]):.2f}", flush=True)
+
+
+    run_set("visitor", groups)
+    if a.control:
+        # control: dev-world facts in the frames of gestation (a train statement frame, a held-out
+        # question frame), read by exactly the same procedure
+        from neoteny.eval.reading_gates import dev_builder
+        from neoteny.jobsutil import load_data
+        from neoteny.world.frames import render, split_question
+
+        data = load_data(a.data, a.tokenizer_name)
+        b = dev_builder(data, model.cfg.context, seed=a.seed)
+        rng2 = np.random.default_rng(a.seed)
+        ctrl = []
+        for f in [b.heldout[i] for i in rng2.permutation(len(b.heldout))[: a.control]]:
+            text, _, _ = b._statement(f)
+            fr = b._choice(b.bank.get(f.relation, "question", "heldout"))
+            q, ans = split_question(render(fr.text, f.entity_name, f.value))
+            ctrl.append({"id": f"c{len(ctrl):04d}", "fact": text, "question": q, "answer": ans, "style": "world",
+                         "topic": f.relation})
+        run_set("control", [ctrl[k : k + a.group] for k in range(0, len(ctrl), a.group)])
 
     def rate(rs, k):
         return float(np.mean([r[k] for r in rs])) if rs else float("nan")
@@ -197,8 +226,10 @@ def main() -> None:
                 "gold_rank1": float(np.mean([r["gold_address_rank"] == 1 for r in rs])),
                 "gold_recall_at_4": float(np.mean([r["gold_address_rank"] <= 4 for r in rs]))}
 
+    vis = [r for r in rows if r["set"] == "visitor"]
+    ctl = [r for r in rows if r["set"] == "control"]
     by = defaultdict(list)
-    for r in rows:
+    for r in vis:
         by[("style", r["style"])].append(r)
         by[("answer_tokens", min(r["answer_tokens"], 4))].append(r)
         by[("topic", r["topic"])].append(r)
@@ -208,11 +239,11 @@ def main() -> None:
         "model_repo": a.model_repo, "model_revision": a.model_revision,
         "dataset": a.dataset, "revision": a.revision, "items_sha256": sha256_file(path), "seed": a.seed,
         "group": a.group, "clock": a.clock, "consts": {k: getattr(consts, k) for k in consts.__dataclass_fields__},
-        "all": block(rows),
+        "all": block(vis), "control": block(ctl),
         "by_style": {k[1]: block(v) for k, v in by.items() if k[0] == "style"},
         "by_answer_tokens": {str(k[1]): block(v) for k, v in sorted(by.items(), key=lambda kv: str(kv[0])) if k[0] == "answer_tokens"},
         "by_topic": {k[1]: block(v) for k, v in by.items() if k[0] == "topic"},
-        "w1_reference": block([r for r in rows if r["visit"] == 0]),
+        "w1_reference": block([r for r in vis if r["visit"] == 0]),
         "seconds": time.time() - t0,
     }
     write_json(out / "summary.json", summary)
@@ -221,11 +252,11 @@ def main() -> None:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
     w1 = [{k: r[k] for k in ("id", "fact", "question", "answer", "max_new", "open_day", "open_day_text", "open_day_any",
                              "open_day_any_text", "closed", "closed_text")}
-          for r in rows if r["visit"] == 0]
+          for r in vis if r["visit"] == 0]
     write_json(out / "w1.json", {"items": w1, "open_em": summary["w1_reference"]["open_day_em"],
                                  "open_em_any": summary["w1_reference"]["open_day_any_em"],
                                  "clock": a.clock, "gates_sha256": g.sha256})
-    print("SUMMARY", json.dumps({k: summary[k] for k in ("all", "by_style", "w1_reference", "seconds")}), flush=True)
+    print("SUMMARY", json.dumps({k: summary[k] for k in ("all", "control", "by_style", "w1_reference", "seconds")}), flush=True)
 
 
 if __name__ == "__main__":
