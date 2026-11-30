@@ -7,6 +7,7 @@
 //   node scripts/parity_webslm.mjs --pkg target/wasm-pkg/node --webslm target/webslm/packages/webslm
 //        --model M.gguf --hf HF_DIR --out DIR [--state S.pbs] [--strings STR.jsonl]
 //        [--tokens SEQS.txt] [--stream STREAM.jsonl] [--quant f32] [--deterministic 1]
+//        [--adapter PEFT_DIR --habit H.gguf]
 //
 // HF_DIR holds the export of M.gguf (`python -m neoteny.parity.dump hf`). webslm runs on the CPU in
 // Node, on this thread (`worker: false`), with its deterministic kernels and the SIMD128 build
@@ -56,8 +57,17 @@ const model = await webslm.loadModel(
     contextLength: config.max_position_embeddings,
   },
 );
+if (args.adapter) {
+  // a habit as a PEFT LoRA, merged by webslm (Amendment 1); the habit GGUF below moves the store
+  const adapter = {};
+  for (const f of ["adapter_config.json", "adapter_model.safetensors"]) {
+    adapter[f] = new Uint8Array(readFileSync(resolve(args.adapter, f)));
+  }
+  await model.applyAdapter({ files: adapter });
+}
 const info = model.info();
 const poucet = web.Poucet.loadPort(bytes("model"));
+if (args.habit) poucet.applyHabit(bytes("habit"));
 const R = poucet.info().readerBlocks;
 const sessions = new Map();
 const session = async (lane) => {
@@ -98,6 +108,7 @@ manifest.backbone = {
   quant: info.quant,
   deterministic,
   cpu: info.cpu,
+  lora: info.lora,
   seconds: backboneMs / 1000,
 };
 for (const [name, data] of Object.entries(files)) {

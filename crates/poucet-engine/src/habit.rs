@@ -99,6 +99,9 @@ impl Engine {
             ..Default::default()
         };
 
+        // With an external backbone (webslm), the adapter is applied there (as a PEFT LoRA); here
+        // only the store follows the file (folded and released ids, the night).
+        let own_backbone = self.model.has_backbone();
         // restore the base weights changed by a previous habit
         for (bi, target, w) in std::mem::take(&mut self.base_backup) {
             *self.model.blocks[bi].matrix_mut(&target).unwrap() = w;
@@ -109,6 +112,9 @@ impl Engine {
             load_f32(&g, name, shape).map_err(|e| Error::Format(e.to_string()))
         };
         for bi in 0..cfg.block_count {
+            if !own_backbone {
+                break;
+            }
             for target in TARGETS {
                 let [out, inp] = matrix_shape(&cfg, target).unwrap();
                 let full = format!("habit.blk.{bi}.{target}.weight");
@@ -161,10 +167,13 @@ impl Engine {
         }
         self.store.habit_night = night;
         self.habit = Some((night, sha256(bytes)));
-        // the context was computed with the old weights
-        let toks = self.ctx.tokens.clone();
-        self.ctx.clear();
-        self.append(&toks);
+        // the context was computed with the old weights (an external backbone starts over: the
+        // caller resets the context)
+        if own_backbone {
+            let toks = self.ctx.tokens.clone();
+            self.ctx.clear();
+            self.append(&toks);
+        }
         Ok(rep)
     }
 }

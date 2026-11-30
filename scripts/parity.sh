@@ -93,6 +93,15 @@ for impl in "${b_impls[@]}"; do
   dump $impl "$d/$impl/b" "${m[@]}" --state "$d/wasm/a/state.pbs" --stream "$in/stream-b.jsonl"
 done
 
+# PW with a habit: the same random rank-16 habit as a habit GGUF (engine) and as a PEFT LoRA
+# (webslm), then the sequences' logits (P8 for the browser path)
+if [[ -n "$webslm" ]]; then
+  "${py[@]}" neoteny.parity.dump habit --model "$d/fixture.gguf" --out "$d/habit"
+  dump native "$d/native/habit" "${m[@]}" --habit "$d/habit/habit.gguf" --tokens "$in/sequences.txt"
+  dump webslm "$d/webslm/habit" "${m[@]}" --habit "$d/habit/habit.gguf" --adapter "$d/habit/peft" \
+    --tokens "$in/sequences.txt"
+fi
+
 # X0: the engine's files through Python, and Python's files through the engine
 x=$d/x0
 "${py[@]}" neoteny.parity.dump x0 --model "$d/fixture.gguf" --state "$d/native/a/state.pbs" \

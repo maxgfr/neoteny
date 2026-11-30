@@ -440,6 +440,27 @@ def hf_export(model: str, out: str) -> None:
     base.tokenizer.save(o / "tokenizer.json")
 
 
+@torch.no_grad()
+def habit_files(model: str, out: str, seed: int = 0) -> None:
+    """A random rank-16 habit on a base file, written both ways (Amendment 1): the habit GGUF the
+    engine applies (`habit.gguf`, F16 factors) and the PEFT LoRA webslm applies (`peft/`). The
+    factors are rounded to float16 first, so both files carry the same values."""
+    from neoteny.export.habit import export_peft, write_habit_gguf
+    from neoteny.habit import Habit
+
+    base = load_gguf(model)
+    habit = Habit(base.model, "rank16", seed=seed)
+    g = torch.Generator().manual_seed(seed + 1)
+    for k in habit.A:
+        habit.A[k].copy_(habit.A[k].half().float())
+        habit.B[k].copy_((torch.randn(habit.B[k].shape, generator=g) * 0.05).half().float())
+    o = Path(out)
+    o.mkdir(parents=True, exist_ok=True)
+    write_habit_gguf(o / "habit.gguf", habit, base.sha256.hex(), night=1, committed=True, scale=1.0,
+                     folded_ids=[], released_ids=[], prereg_sha256="")
+    export_peft(habit, o / "peft")
+
+
 def python_tokenizer(seed: int = 0, vocab: int = 512) -> PoucetTokenizer:
     """A tokenizer trained by `tokenizers` (the build of SPEC §3.4 at fixture size)."""
     w = Words(seed + 4)
@@ -498,6 +519,10 @@ def main(argv: list[str] | None = None) -> None:
     ph = sub.add_parser("hf")
     for k in ("model", "out"):
         ph.add_argument(f"--{k}", required=True)
+    pb = sub.add_parser("habit")
+    for k in ("model", "out"):
+        pb.add_argument(f"--{k}", required=True)
+    pb.add_argument("--seed", type=int, default=0)
     a = ap.parse_args(argv)
     if a.cmd == "inputs":
         inputs(a.model, a.stream_base, a.out, a.n_strings, a.seed)
@@ -507,6 +532,8 @@ def main(argv: list[str] | None = None) -> None:
         forcing(a.reference, a.model, a.out)
     elif a.cmd == "hf":
         hf_export(a.model, a.out)
+    elif a.cmd == "habit":
+        habit_files(a.model, a.out, a.seed)
     else:
         x0(a.model, a.state, a.stream_base, a.out)
 

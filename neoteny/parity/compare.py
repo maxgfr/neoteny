@@ -16,6 +16,8 @@ Directory layout (scripts/parity.sh):
                                      engine's rewrites of them (*.rust.*)
     webslm/{a,read,b}                (optional) the browser path of Amendment 1: the backbone in webslm
                                      from the Hugging Face export, the port and the day in poucet-web
+    {native,webslm}/habit            (optional) the sequences with habit/habit.gguf (engine) and
+                                     habit/peft (webslm), the same random habit
 
 Every gate prints its numbers; the exit status is 1 if a gate fails. The reference of P1-P6 is
 PyTorch (`torch`); P7 compares native with WebAssembly. What binds follows SPEC §10 with
@@ -385,11 +387,17 @@ def webslm_gate(d: Path, vocab: int, eps: float) -> dict:
         "P6 decisions identical after restoring the WebAssembly state": after is None
         or (after["count_match"] and after["decisions_identical"] == after["events"]),
     }
+    hb = None
+    if (c / "habit").exists():
+        # a habit applied both ways: habit GGUF in the engine, PEFT LoRA in webslm
+        hb = logits(d / "native/habit", c / "habit", vocab)
+        binding["habit (PEFT in webslm) logits within 5e-4 of the engine's habit GGUF"] = (
+            hb["shape_match"] and hb["max_abs"] <= P2_MAX_ABS and hb["argmax_disagree_decisive"] == 0)
     man = json.loads((c / "a/manifest.json").read_text())
     native = {"logits_max_abs": logits(d / "native/a", c / "a", vocab)["max_abs"],
               "events": events(d / "native/a", c / "a", eps), "keys": written_keys(d / "native/a", c / "a")}
     return {"backbone": man.get("backbone"), "logits": lg, "reads": rd, "events": ev, "store": st, "written_keys": wk,
-            "E_groups": eg, "after_restore": after, "against_native": native, "binding": binding,
+            "E_groups": eg, "after_restore": after, "against_native": native, "habit": hb, "binding": binding,
             "pass": all(binding.values())}
 
 
@@ -459,7 +467,9 @@ def summary(g: dict) -> str:
                      f"{w['store']['earned_identical']}, max |ΔE| {f(w['E_groups']['identical_E_max_abs'])} on agreeing "
                      f"keys; against native: max |Δlogit| {f(w['against_native']['logits_max_abs'])}, "
                      f"{w['against_native']['events']['decisions_identical']}/{w['against_native']['events']['events']} "
-                     "events identical" + ("" if w["pass"] else "; failing: " + ", ".join(k for k, v in w["binding"].items() if not v)))
+                     "events identical"
+                     + (f"; with a habit (PEFT in webslm against the engine's habit GGUF): max |Δlogit| "
+                        f"{f(w['habit']['max_abs'])}" if w.get("habit") else "") + ("" if w["pass"] else "; failing: " + ", ".join(k for k, v in w["binding"].items() if not v)))
     lines.append("overall: " + ("pass" if all(v["pass"] for v in g.values()) else "FAIL: " + ", ".join(k for k, v in g.items() if not v["pass"])))
     return "\n".join(lines)
 
