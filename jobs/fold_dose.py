@@ -34,8 +34,9 @@ steps, adapter capacity). One result file per configuration, so a relaunched job
 probes and readings as G1, with canon replay in the keep anchor (stored or generative, β_canon,
 share of the batch) and the commit line search a ∈ {1, ½, ¼} read at every a. It writes
 `m3b.json` and never `g1.json` or `gates.final.yaml`. The lists `--views`, `--steps`,
-`--capacity`, `--replay`, `--beta-canon` and `--canon-share` override the grid's, so a pruned
-grid can be run in stages into one run directory (each configuration has its own result file).
+`--capacity`, `--replay`, `--beta-canon` and `--canon-share` override the grid's and `--only` keeps
+some of its configuration names, so a pruned grid can be run in stages into one run directory
+(each configuration has its own result file).
 
     uv run scripts/launch.py jobs/fold_dose.py --ref <commit> -- --run m3b --grid m3b \\
         --ckpt /mnt/runs/g0/seed0/base.q8_0.gguf --gates /mnt/runs/thr/gates.derived.yaml --gates-sha256 <sha> \\
@@ -121,13 +122,14 @@ def main() -> None:
     m3b.add_argument("--replay", nargs="+", default=None, choices=("none",) + REPLAY_KINDS)
     m3b.add_argument("--beta-canon", type=float, nargs="+", default=None)
     m3b.add_argument("--canon-share", type=float, nargs="+", default=None)
+    m3b.add_argument("--only", nargs="+", default=None, help="run only these configuration names of the grid")
     m3b.add_argument("--canon-seqs", type=int, default=512, help="packed canon replay sequences per replay kind")
     m3b.add_argument("--suite-canon", type=int, default=40)
     m3b.add_argument("--suite-blimp", type=int, default=50)
     m3b.add_argument("--suite-cloze", type=int, default=50)
     m3b.add_argument("--suite-ppl", type=int, default=4096)
     a = ap.parse_args()
-    if a.grid not in M3B_GRIDS and any(x is not None for x in (a.views, a.steps, a.capacity, a.replay, a.beta_canon, a.canon_share)):
+    if a.grid not in M3B_GRIDS and any(x is not None for x in (a.views, a.steps, a.capacity, a.replay, a.beta_canon, a.canon_share, a.only)):
         raise SystemExit("--views/--steps/--capacity/--replay/--beta-canon/--canon-share are for the m3b grids only")
     g = gates_for_job(a.gates, a.gates_sha256)
     dev = device_auto(a.device)
@@ -242,6 +244,11 @@ def m3b_configs(a) -> list[dict]:
             seen.add(name)
             out.append({"name": name, "views": V, "steps": steps, "capacity": cap, "replay": kind, "beta_canon": beta,
                         "canon_share": share})
+    if a.only is not None:
+        unknown = set(a.only) - seen
+        if unknown:
+            raise SystemExit(f"--only names not in the grid: {sorted(unknown)}")
+        out = [c for c in out if c["name"] in set(a.only)]
     return out
 
 
