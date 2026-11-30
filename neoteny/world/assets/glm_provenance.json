@@ -1,0 +1,31 @@
+{
+  "T0": {
+    "prompts": 11,
+    "attempts": 11,
+    "accepted_prompts": 11,
+    "rejected_attempts": 0,
+    "reject_rate": 0.0,
+    "mean_seconds": 63.15056689008832,
+    "task": "T0",
+    "model": "zai/glm-5.3-flash",
+    "wall_seconds": 0.0,
+    "dropped_relations": 0,
+    "dropped_words": 0
+  },
+  "T1": {
+    "prompts": 320,
+    "attempts": 335,
+    "accepted_prompts": 320,
+    "rejected_attempts": 15,
+    "reject_rate": 0.04477611940298507,
+    "mean_seconds": 41.49495345226019,
+    "task": "T1",
+    "model": "zai/glm-5.3-flash",
+    "wall_seconds": 1747.1,
+    "failed_prompts": [],
+    "frames_kept": 3086,
+    "frames_dropped_invalid": 1,
+    "frames_dropped_duplicate": 113,
+    "frame_reject_rate": 0.0356
+  }
+}
