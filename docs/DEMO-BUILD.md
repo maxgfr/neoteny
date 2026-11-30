@@ -54,7 +54,58 @@ on the day path is chosen; ties go to the higher τ_open.
 
 ## 1. Data: the visitor-style world
 
+GLM 5.3 flash wrote **frames** (sentences with slots) and **slot vocabularies**, never finished
+items (`neoteny/glm/demo_world.py`, `scripts/glm_demo_world.py`). Everything else is programmatic
+and seeded (`neoteny/demo/world.py`, `scripts/demo_world.py`), so every gold answer is a slot value
+copied verbatim into the fact. Calls: the model always named (`zai/glm-5.3-flash`), one call per
+prompt from an empty directory, JSON output, at most 2 at a time, at least 1 s apart, with a
+resumable cache keyed by the prompt's sha256; at most 2 retries of a rejected reply.
+
+{DATA_TABLE}
+
+**Rendering.** A visitor binds each person once (`{kin}`, `{name}`: "my sister Amara") and each pet
+once (`{animal}`, `{pet}`), so all the facts of one visitor agree. A fact fills a fact frame; its
+question fills a question frame of the same relation whose slots all appear in what the visitor
+said; the gold answer is the value exactly as it was typed. Quick-style frames lowercase the
+filled names and values half of the time. Facts may be typed two to a line ("my brother lives in
+Oslo and my dog is called Rex"), and some are corrected later ("actually my sister moved to
+Porto"); the gold answer is then the corrected value.
+
+**Eval visits** (`visitor_world/eval_{dev,test}.jsonl`, rendered once from dev or test frames,
+seed 0): 30 visits per split, each with up to 20 facts fed as lines, then 4 corrections, then the
+questions: one per fact (the corrected value for the 4 corrected facts) and 8 about facts the
+visitor never stated (no gold answer: they measure the unknown readout).
+
 ## 2. Continued gestation
+
+`jobs/demo_gestate.py` (l40sx1) starts from the weights of the canonical base's checkpoint
+(`runs/g0/seed0/ckpt_6000.pt`; same model, same tokenizer) with a fresh AdamW (betas, weight decay
+and clipping of the gates file), bf16 autocast, the same losses as gestation (SPEC §3.5) and one
+more: at a question about a fact never stated, nothing is rewarded at the answer position and the
+sentinel loss `−log α_0` (weight 0.5) asks the port not to read.
+
+Each step has 256 sequences of 256 tokens:
+
+| Part | Sequences | What |
+|---|---:|---|
+| human text | 77 (30%) | store off, as in gestation (replay) |
+| original episodes | 90 (35%) | world episodes of SPEC §3.5 with their in-batch store of 512 pebbles (replay: G0 and canon EM) |
+| visitor episodes | 89 (35%) | below |
+
+**Visitor episodes** (`neoteny/demo/episodes.py`), in the page's exact format. The page feeds a
+typed line as `line + "\n"`; the day cuts it into events and writes an event as a pebble whose span
+is the event's tokens (the newline included) and whose cue is the last 16 tokens fed before it. A
+line ending with `?` is answered in a fresh context, `<|bos|>` + the question, greedily until a
+newline. In training, a visitor (one store of 256 pebbles, read by 15 sequences) has 96 facts,
+typed as a transcript of lines and written as pebbles exactly as the day writes them, plus
+distractors (facts of other visitors 45%, world facts 30%, human spans 15%, noise 10%). Each
+visitor sequence opens with a question right after `<|bos|>` and continues with lines of these
+kinds: question and value (50%), question about a corrected fact (10%), question about a fact never
+stated (15%), reversed question (5%), the fact in another frame (5%), human line (15%). Human lines
+in visitor sequences never contain `*`, so a transcript speaker tag ("*CHI:") never follows a
+visitor's question; value tokens are never closed-book targets (as for world facts).
+
+Schedule: {SCHEDULE}
 
 ## 3. Read threshold
 

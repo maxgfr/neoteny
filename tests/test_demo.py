@@ -175,7 +175,7 @@ def test_visitor_batch_format(builder, tok):
         assert not (set(ids) & star)
     # every answer position has its gold pebble in the group's store, and that pebble holds the token
     gold = v["gold"]
-    for b, t in zip(*torch.nonzero(gold >= 0, as_tuple=True)):
+    for b, t in zip(*np.nonzero(gold >= 0)):
         p = int(gold[b, t])
         assert int(v["peb_group"][p]) == int(v["seq_group"][b])
         span = v["peb_ids"][p, v["peb_start"][p] : v["peb_start"][p] + v["peb_len"][p]].tolist()
@@ -201,10 +201,12 @@ def test_merge_and_losses(builder):
     assert torch.isfinite(res["loss"])
     if b["unk"].any():
         assert "l_unk" in res and float(res["l_unk"]) > 0
-    a = builder.make_batch(2, 2, 16, 0.5, 0.25)
-    a.pop("unk")
-    with pytest.raises(KeyError):
-        merge_batches(a, builder.visitor_batch(2, 0.0))
+    # the visitor part is numpy only (it is built in a forked prefetch process)
+    v = builder.visitor_batch(2, 0.0)
+    assert all(isinstance(x, np.ndarray) for x in v.values())
+    a = {k: x.numpy() for k, x in builder.make_batch(2, 2, 16, 0.5, 0.25).items()}
+    m = merge_batches(a, v)
+    assert m["ep_ids"].shape[0] == a["ep_ids"].shape[0] + 2
 
 
 def test_day_path_reading(world, tok):

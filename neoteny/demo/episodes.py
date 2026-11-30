@@ -319,22 +319,22 @@ class DemoEpisodeBuilder(EpisodeBuilder):
         peb_ids = np.full((P, L), PAD, dtype=np.int64)
         for i, s in enumerate(peb.seqs):
             peb_ids[i, : len(s)] = s
+        # numpy only: the batch is built in a forked prefetch process, where torch's thread pool must
+        # not run (neoteny.prefetch); `make_batch` converts with torch.from_numpy at the end
         return {
-            "ep_ids": torch.from_numpy(ep_ids), "closed": torch.from_numpy(closed), "open": torch.from_numpy(openm),
-            "value": torch.from_numpy(value), "unk": torch.from_numpy(unk), "gold": torch.from_numpy(gold),
-            "force": torch.from_numpy(force), "addr_pos": torch.tensor(addr_pos, dtype=torch.long).reshape(-1, 3),
-            "seq_group": torch.from_numpy(seq_group), "peb_ids": torch.from_numpy(peb_ids),
-            "peb_start": torch.tensor(peb.span_start, dtype=torch.long), "peb_len": torch.tensor(peb.span_len, dtype=torch.long),
-            "peb_group": torch.tensor(peb.group, dtype=torch.long), "peb_fact": torch.tensor(peb.fact_key, dtype=torch.long),
-            "peb_date": torch.tensor(peb.date, dtype=torch.long),
+            "ep_ids": ep_ids, "closed": closed, "open": openm, "value": value, "unk": unk, "gold": gold, "force": force,
+            "addr_pos": np.array(addr_pos, dtype=np.int64).reshape(-1, 3), "seq_group": seq_group, "peb_ids": peb_ids,
+            "peb_start": np.array(peb.span_start, dtype=np.int64), "peb_len": np.array(peb.span_len, dtype=np.int64),
+            "peb_group": np.array(peb.group, dtype=np.int64), "peb_fact": np.array(peb.fact_key, dtype=np.int64),
+            "peb_date": np.array(peb.date, dtype=np.int64),
         }
 
     def make_batch(self, n_human: int, n_episode: int, store_size: int, force_p: float, sib_frac: float) -> dict:
-        b = super().make_batch(n_human, n_episode, store_size, force_p, sib_frac)
-        b["unk"] = torch.zeros_like(b["open"])
-        if self.n_visitor <= 0:
-            return b
-        return merge_batches(b, self.visitor_batch(self.n_visitor, force_p))
+        b = {k: v.numpy() for k, v in super().make_batch(n_human, n_episode, store_size, force_p, sib_frac).items()}
+        b["unk"] = np.zeros_like(b["open"])
+        if self.n_visitor > 0:
+            b = merge_batches(b, self.visitor_batch(self.n_visitor, force_p))
+        return {k: torch.from_numpy(np.ascontiguousarray(v)) for k, v in b.items()}
 
 
 def _slots_only(s: _Said) -> Rendered:
@@ -343,34 +343,35 @@ def _slots_only(s: _Said) -> Rendered:
 
 
 def merge_batches(a: dict, v: dict) -> dict:
-    """The original batch `a` followed by the visitor sequences `v` (pebble indices, groups and dates
-    of `v` shifted after those of `a`)."""
+    """The original batch `a` followed by the visitor sequences `v` (numpy arrays; pebble indices,
+    groups and dates of `v` shifted after those of `a`)."""
     P = a["peb_ids"].shape[0]
-    G = int(a["seq_group"].max()) + 1 if a["seq_group"].numel() else 0
-    D = int(a["peb_date"].max()) + 1 if a["peb_date"].numel() else 0
+    G = int(a["seq_group"].max()) + 1 if a["seq_group"].size else 0
+    D = int(a["peb_date"].max()) + 1 if a["peb_date"].size else 0
     Be = a["ep_ids"].shape[0]
-    shift = lambda x, k: torch.where(x >= 0, x + k, x)  # noqa: E731
-    ap = v["addr_pos"].clone()
+    shift = lambda x, k: np.where(x >= 0, x + k, x)  # noqa: E731
+    ap = v["addr_pos"].copy()
     if len(ap):
         ap[:, 0] += Be
         ap[:, 2] += P
     if a["peb_ids"].shape[1] != v["peb_ids"].shape[1]:
         raise ValueError("pebble sequence lengths differ")
+    cat = np.concatenate
     return {
         "human": a["human"],
-        "ep_ids": torch.cat([a["ep_ids"], v["ep_ids"]]),
-        "closed": torch.cat([a["closed"], v["closed"]]),
-        "open": torch.cat([a["open"], v["open"]]),
-        "value": torch.cat([a["value"], v["value"]]),
-        "unk": torch.cat([a["unk"], v["unk"]]),
-        "gold": torch.cat([a["gold"], shift(v["gold"], P)]),
-        "force": torch.cat([a["force"], shift(v["force"], P)]),
-        "addr_pos": torch.cat([a["addr_pos"], ap]),
-        "seq_group": torch.cat([a["seq_group"], v["seq_group"] + G]),
-        "peb_ids": torch.cat([a["peb_ids"], v["peb_ids"]]),
-        "peb_start": torch.cat([a["peb_start"], v["peb_start"]]),
-        "peb_len": torch.cat([a["peb_len"], v["peb_len"]]),
-        "peb_group": torch.cat([a["peb_group"], v["peb_group"] + G]),
-        "peb_fact": torch.cat([a["peb_fact"], v["peb_fact"]]),
-        "peb_date": torch.cat([a["peb_date"], v["peb_date"] + D]),
+        "ep_ids": cat([a["ep_ids"], v["ep_ids"]]),
+        "closed": cat([a["closed"], v["closed"]]),
+        "open": cat([a["open"], v["open"]]),
+        "value": cat([a["value"], v["value"]]),
+        "unk": cat([a["unk"], v["unk"]]),
+        "gold": cat([a["gold"], shift(v["gold"], P)]),
+        "force": cat([a["force"], shift(v["force"], P)]),
+        "addr_pos": cat([a["addr_pos"].reshape(-1, 3), ap]),
+        "seq_group": cat([a["seq_group"], v["seq_group"] + G]),
+        "peb_ids": cat([a["peb_ids"], v["peb_ids"]]),
+        "peb_start": cat([a["peb_start"], v["peb_start"]]),
+        "peb_len": cat([a["peb_len"], v["peb_len"]]),
+        "peb_group": cat([a["peb_group"], v["peb_group"] + G]),
+        "peb_fact": cat([a["peb_fact"], v["peb_fact"]]),
+        "peb_date": cat([a["peb_date"], v["peb_date"] + D]),
     }
