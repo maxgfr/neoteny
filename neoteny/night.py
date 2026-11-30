@@ -19,6 +19,14 @@
 - Release: a folded pebble whose held-out need is below ε on two consecutive nights goes to the
   reserve (arms A-rr and A-ir change this rule, `release_mode`).
 
+Exploratory options (issue #22, outside prereg-v1; every default keeps the registered night):
+- canon replay in the keep anchor: `canon_beta` > 0 and `canon_share` > 0 add, at every step,
+  round(canon_share × the batch of 64) canon-fact sequences (`keep_canon`, built by
+  `neoteny.replay`) on top of the human windows, with the loss β_canon · KL(p^c_gestation ‖ p^c_student)
+  summed over their tokens;
+- `probe_all_scales`: the commit line search tries every a in `scales` (suite, need and the
+  caller's `on_scale` reading) and still commits the largest a that passes.
+
 Loss variants for the arms of §5.2: ``fold`` (above), ``span_ce`` (arm D: cross-entropy on the
 verbatim span, no teacher) and ``stream_ce`` (arm E: cross-entropy on the raw day stream).
 """
@@ -28,6 +36,7 @@ from __future__ import annotations
 import math
 import random
 import time
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 
 import numpy as np
@@ -61,6 +70,10 @@ class NightConfig:
     seed: int = 0
     commit: bool = True  # False: keep the candidate at a = 1 without the suite (gate G1)
     release_mode: str = "rule"  # rule | random (A-rr) | immediate (A-ir) | none
+    # exploratory (issue #22, outside prereg-v1); the defaults are the registered night
+    canon_beta: float = 0.0  # β_canon, weight of the keep KL on canon replay sequences (0: off)
+    canon_share: float = 0.0  # canon replay sequences per step, as a share of the batch of 64
+    probe_all_scales: bool = False  # the line search reads every a, then commits the largest that passes
 
 
 @dataclass
@@ -216,8 +229,10 @@ def ce_loss(model, batch: dict) -> torch.Tensor:
     return -(lp * batch["lm"].float()).sum(1).mean()
 
 
-def keep_loss(model, habit: Habit, ids: torch.Tensor) -> torch.Tensor:
-    """Σ_t KL(p^c_gestation ‖ p^c_student) on human windows, mean over the windows."""
+def keep_loss(model, habit: Habit, ids: torch.Tensor, mask: torch.Tensor | None = None) -> torch.Tensor:
+    """Σ_t KL(p^c_gestation ‖ p^c_student) on human windows, mean over the windows. With `mask`
+    [B, T] (right-padded sequences, such as the canon replay of `neoteny.replay`), the sum runs
+    over the masked positions only."""
     with torch.no_grad():
         h = model.backbone(ids, reader_only=True)["h_reader"]
         with gestation_reading(habit):
@@ -225,7 +240,20 @@ def keep_loss(model, habit: Habit, ids: torch.Tensor) -> torch.Tensor:
         lp_t = torch.log_softmax(lg, -1)
     lq = torch.log_softmax(model.backbone.tail(h, model.cfg.n_reader).float(), -1)
     kl = (torch.exp(lp_t) * (lp_t - lq)).sum(-1)
+    if mask is not None:
+        kl = kl * mask.float()
     return kl.sum(1).mean()
+
+
+def pad_sequences(seqs: list[list[int]], device) -> tuple[torch.Tensor, torch.Tensor]:
+    """Right-padded ids [B, T] and the mask of the real tokens."""
+    L = max(len(s) for s in seqs)
+    x = torch.full((len(seqs), L), PAD, dtype=torch.long)
+    m = torch.zeros((len(seqs), L), dtype=torch.bool)
+    for j, s in enumerate(seqs):
+        x[j, : len(s)] = torch.tensor(s)
+        m[j, : len(s)] = True
+    return x.to(device), m.to(device)
 
 
 # ----------------------------------------------------------------- commit suite
@@ -331,7 +359,11 @@ class Night:
 
     def run(self, night: int, store: Store, fold: list[View], replay: list[View], human, prev_state: dict | None,
             suite: SuiteItems, folded_items: list[dict], ppl_gest: float, release_state: dict[int, int],
-            suite_before: dict | None = None) -> tuple[NightResult, dict]:
+            suite_before: dict | None = None, keep_canon: list[list[int]] | None = None,
+            on_scale: Callable | None = None) -> tuple[NightResult, dict]:
+        """`keep_canon`: canon replay sequences for the keep anchor (used when `canon_beta` and
+        `canon_share` are set); `on_scale(a, model, habit)`: a reading of the model at every scale
+        the line search tries, stored in `tries` as "probe" (exploratory, issue #22)."""
         t_start = time.monotonic()
         cfg = self.cfg
         model, habit = self.model_with(prev_state)
@@ -375,6 +407,8 @@ class Night:
         if fold_c and sum(weights) <= 0:
             weights = [1.0] * len(fold_c)
         nf, nr, nh = cfg.batch
+        n_canon = round(cfg.canon_share * sum(cfg.batch)) if keep_canon and cfg.canon_beta > 0 else 0
+        crng = random.Random(cfg.seed * 1000 + night + 7)  # its own stream: the registered draws do not move
         losses, anchors = [], 0
         for step in range(cfg.steps if (fold_c or replay_c) else 0):
             lr = 0.5 * cfg.lr * (1 + math.cos(math.pi * step / max(1, cfg.steps)))
@@ -398,6 +432,11 @@ class Night:
                 lk = keep_loss(model, habit, ids)
                 loss = loss + cfg.beta * lk
                 rec["keep"] = lk.item()
+            if n_canon:
+                ids, mask = pad_sequences(crng.choices(keep_canon, k=n_canon), self.dev)
+                lc = keep_loss(model, habit, ids, mask)
+                loss = loss + cfg.canon_beta * lc
+                rec["keep_canon"] = lc.item()
             opt.zero_grad(set_to_none=True)
             loss.backward()
             opt.step()
@@ -419,6 +458,8 @@ class Night:
             habit.load_interp(prev, cand, a)
             if not cfg.commit:
                 committed, scale = True, a
+                if on_scale is not None:
+                    tries.append({"a": a, "probe": on_scale(a, model, habit)})
                 break
             sa = run_suite(model, self.tok, suite, folded_items, self.newline)
             na = heldout_need(model, hv, store, self.c, self.dev)
@@ -426,9 +467,14 @@ class Night:
             ok_suite, fails = suite_passes(suite_before, sa, ppl_gest)
             ok_need = (not na) or mean_na < need_before
             tries.append({"a": a, "suite": sa, "need": mean_na, "suite_ok": ok_suite, "fails": fails, "need_ok": ok_need})
-            if ok_suite and ok_need:
+            if on_scale is not None:
+                tries[-1]["probe"] = on_scale(a, model, habit)
+            if ok_suite and ok_need and not committed:
                 committed, scale, suite_after, need_after = True, a, sa, mean_na
-                break
+                if not cfg.probe_all_scales:
+                    break
+        if committed and cfg.commit and cfg.probe_all_scales:
+            habit.load_interp(prev, cand, scale)  # the search went on past the committed scale
         if not committed:
             habit.load_state(prev)
         final = habit.state()
