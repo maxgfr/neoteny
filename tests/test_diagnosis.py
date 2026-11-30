@@ -1,0 +1,67 @@
+"""The K0c diagnosis and evaluation run end to end at fixture size on a small world (seconds)."""
+
+import numpy as np
+import pytest
+import torch
+
+from neoteny.config import FIXTURE
+from neoteny.data.diagnosis import CATEGORIES, diagnose_reading
+from neoteny.data.episodes import EpisodeBuilder, HumanText, build_eval_set, evaluate_reading, gestation_losses
+from neoteny.model import Poucet
+from neoteny.tokenizer import PoucetTokenizer, train_tokenizer
+from neoteny.world.frames import load_frames, render
+from neoteny.world.generate import generate_worlds
+from neoteny.world.schema import ASSETS, load_schema
+
+SEED = 20261130
+SMALL = {"train": (600, 1500), "canon": (150, 400), "dev": (30, 60), "test": (30, 60)}
+pytestmark = pytest.mark.skipif(not (ASSETS / "frames.json").exists(), reason="GLM frames not generated")
+
+
+@pytest.fixture(scope="module")
+def builder():
+    schema = load_schema()
+    bank = load_frames(seed=SEED)
+    _, worlds = generate_worlds(schema, SEED, SMALL)
+    corpus = [render(f.text, "Kalomir", "red") for f in bank.frames if f.split == "train"][:3000]
+    tok = PoucetTokenizer(train_tokenizer(corpus, vocab_size=512))
+    human = HumanText(np.asarray(tok.encode(" ".join(corpus[:400])) * 3, dtype=np.uint16), tok.encode("\n")[0])
+    return EpisodeBuilder(tok, schema, bank, worlds["train"], worlds["canon"], human, seq_len=64, seed=0)
+
+
+def test_eval_set_is_deterministic(builder):
+    a = build_eval_set(builder, n_facts=8, store_size=8, per_group=4)
+    b = build_eval_set(builder, n_facts=8, store_size=8, per_group=4)
+    assert a["prompts"] == b["prompts"] and a["peb"].seqs == b["peb"].seqs and a["gold_peb"] == b["gold_peb"]
+
+
+def test_diagnosis_runs_and_agrees_with_the_gate(builder):
+    torch.manual_seed(0)
+    model = Poucet(FIXTURE).eval()
+    res = diagnose_reading(model, builder, n_facts=8, store_size=8, per_group=4)
+    s = res["summary"]
+    assert set(s["by_position"]) >= {"1st", "end"}
+    for agg in s["by_position"].values():
+        assert abs(sum(agg[f"argmax_{c}"] for c in CATEGORIES) - 1) < 1e-9
+        assert 0 <= agg["mass_mean"] <= 1
+    gate = evaluate_reading(model, builder, n_facts=8, store_size=8, per_group=4)
+    assert abs(s["greedy_em"] - gate["em_open"]) < 1e-9
+
+
+def test_gestation_step_runs(builder):
+    torch.manual_seed(0)
+    model = Poucet(FIXTURE)
+    batch = builder.make_batch(2, 4, 16, 0.5, 0.25)
+    res = gestation_losses(model, batch)
+    res["loss"].backward()
+    assert torch.isfinite(res["loss"])
+
+
+def test_error_breakdown_counts_every_item(builder):
+    torch.manual_seed(0)
+    model = Poucet(FIXTURE).eval()
+    res = diagnose_reading(model, builder, n_facts=8, store_size=8, per_group=4)
+    e = res["summary"]["errors"]
+    cats = ("ok", "not_verbatim_sentence_initial", "not_verbatim_other", "over_copy", "early_stop", "wrong_token")
+    assert sum(e.get(c, 0) for c in cats) == e["n"] == 8
+    assert abs(e.get("ok", 0) / 8 - evaluate_reading(model, builder, n_facts=8, store_size=8, per_group=4)["em_open"]) < 1e-9
