@@ -81,3 +81,20 @@ def test_envelope_calls_and_old_cache(tmp_path):
     assert r.ok and not r.cached
     rec = c2.attempts_for(other)[-1]
     assert json.loads(rec["raw"])["type"] == "result" and rec["reply"].startswith("Here: ")
+
+
+def test_transport_failures_do_not_use_up_replies(tmp_path):
+    cache = tmp_path / "c.jsonl"
+    v = partial(validate_paraphrase, entity="Talo", value="red")
+    good = 'ECHO:{"statement": "Talo flies a red flag.", "question": "What colour is the flag of Talo?", "answer": "red"}'
+    limited = [sys.executable, "-c", "import json; print(json.dumps({'type': 'result', 'is_error': True, "
+               "'result': 'API Error: Request rejected (429)'})); raise SystemExit(1)"]
+    c = GLMClient(cache, command=limited, transport_retries=2, backoff_s=0.0)
+    r = c.get(good, v)
+    assert not r.ok and r.attempts == 0 and "429" in r.errors[0]
+    assert all(rec["transport"] for rec in c.attempts_for(good)) and len(c.attempts_for(good)) == 3
+    # the next run sends the prompt again and its reply is accepted
+    c2 = GLMClient(cache, command=FAKE_ENVELOPE)
+    assert c2.get(good, v).ok
+    s = c2.stats()
+    assert s["transport_failures"] == 3 and s["rejected_replies"] == 0 and s["reply_attempts"] == 1

@@ -14,8 +14,12 @@ before the switch to the JSON envelope (T0, T1) stay valid. Each line records on
      "parsed": ..., "errors": [...], "seconds": ..., "ts": ...}
 
 A prompt whose sha256 already has an accepted attempt is never sent again, and a prompt that
-already used up its attempts (1 + max_retries) is not retried either, so a batch can be killed
-and restarted at any point.
+already used up its attempts (1 + max_retries replies) is not retried either, so a batch can be
+killed and restarted at any point.
+
+A transport failure (the command exits non-zero, times out or returns an error envelope, e.g. a
+429 rate limit) is not a reply: it is logged with `"transport": true`, retried after an
+exponential back-off, and does not count toward the 1 + max_retries replies.
 """
 
 from __future__ import annotations
@@ -23,6 +27,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import random
 import subprocess
 import tempfile
 import threading
@@ -59,6 +64,15 @@ def extract_json(text: str) -> Any:
     raise ValueError("no JSON value found in reply")
 
 
+class TransportError(RuntimeError):
+    """The command gave no reply: non-zero exit, timeout, or an error envelope."""
+
+
+def is_transport(rec: dict) -> bool:
+    """A cached attempt that carries no reply (cached before `transport` was recorded: no raw)."""
+    return bool(rec.get("transport")) or rec.get("raw") is None
+
+
 def reply_text(stdout: str) -> str:
     """The reply text of one `ccs ... --output-format json` call.
 
@@ -74,7 +88,7 @@ def reply_text(stdout: str) -> str:
             continue
         if isinstance(env, dict) and "result" in env and env.get("type", "result") == "result":
             if env.get("is_error"):
-                raise RuntimeError(f"ccs reported an error: {str(env.get('result'))[:500]}")
+                raise TransportError(f"ccs reported an error: {str(env.get('result'))[:500]}")
             return str(env["result"])
     return stdout
 
@@ -99,6 +113,8 @@ class GLMClient:
         max_retries: int = 2,
         timeout_s: float = 300.0,
         command: list[str] | None = None,
+        transport_retries: int = 8,
+        backoff_s: float = 5.0,
     ) -> None:
         self.cache_path = Path(cache_path)
         self.cache_path.parent.mkdir(parents=True, exist_ok=True)
@@ -107,6 +123,8 @@ class GLMClient:
         self.max_retries = max_retries
         self.timeout_s = timeout_s
         self.command = command  # test hook: replaces the ccs invocation
+        self.transport_retries = transport_retries
+        self.backoff_s = backoff_s
         self._lock = threading.Lock()
         self._entries: dict[str, list[dict]] = {}
         self._load()
@@ -139,13 +157,19 @@ class GLMClient:
         n_att = sum(len(v) for v in self._entries.values())
         n_ok = sum(1 for v in self._entries.values() if any(r["ok"] for r in v))
         n_rej = sum(1 for v in self._entries.values() for r in v if not r["ok"])
-        secs = [r.get("seconds", 0.0) for v in self._entries.values() for r in v]
+        n_tr = sum(1 for v in self._entries.values() for r in v if not r["ok"] and is_transport(r))
+        n_rep = n_att - n_tr
+        secs = [r.get("seconds", 0.0) for v in self._entries.values() for r in v if not is_transport(r)]
         return {
             "prompts": len(self._entries),
             "attempts": n_att,
             "accepted_prompts": n_ok,
             "rejected_attempts": n_rej,
             "reject_rate": (n_rej / n_att) if n_att else 0.0,
+            "transport_failures": n_tr,
+            "reply_attempts": n_rep,
+            "rejected_replies": n_rej - n_tr,
+            "reply_reject_rate": ((n_rej - n_tr) / n_rep) if n_rep else 0.0,
             "mean_seconds": (sum(secs) / len(secs)) if secs else 0.0,
         }
 
@@ -169,7 +193,11 @@ class GLMClient:
             )
         dt = time.monotonic() - t0
         if proc.returncode != 0:
-            raise RuntimeError(f"exit {proc.returncode}: {proc.stderr.strip()[-500:]}")
+            try:
+                why = reply_text(proc.stdout)[-300:]
+            except TransportError as e:
+                why = str(e)
+            raise TransportError(f"exit {proc.returncode}: {why} | {proc.stderr.strip()[-200:]}")
         return proc.stdout, dt
 
     def _attempt(self, prompt: str, validator: Validator | None, attempt: int) -> dict:
@@ -193,7 +221,8 @@ class GLMClient:
                 rec["value"], errors = validator(parsed)
             rec["errors"] = errors
             rec["ok"] = not errors
-        except Exception as e:  # noqa: BLE001 - every failure is a logged reject
+        except Exception as e:  # noqa: BLE001 - every failure is logged
+            rec["transport"] = isinstance(e, (TransportError, subprocess.TimeoutExpired))
             rec.setdefault("raw", None)
             rec.setdefault("seconds", time.time() - rec["ts"])
             rec["errors"] = [f"{type(e).__name__}: {e}"]
@@ -214,14 +243,21 @@ class GLMClient:
                     if errors:
                         continue
                 return CallResult(key, prompt, True, value, [], len(prev), cached=True)
-        attempts = len(prev)
+        attempts = sum(1 for r in prev if not is_transport(r))  # replies only
         last_errors = prev[-1]["errors"] if prev else []
+        failures = 0
         while attempts < 1 + self.max_retries:
             rec = self._attempt(prompt, validator, attempts)
-            attempts += 1
             if rec["ok"]:
-                return CallResult(key, prompt, True, rec["value"], [], attempts)
+                return CallResult(key, prompt, True, rec["value"], [], attempts + 1)
             last_errors = rec["errors"]
+            if is_transport(rec):
+                failures += 1
+                if failures > self.transport_retries:
+                    break
+                time.sleep(min(120.0, self.backoff_s * 2 ** (failures - 1)) * (0.5 + random.random()))
+                continue
+            attempts += 1
         return CallResult(key, prompt, False, None, last_errors, attempts, cached=bool(prev))
 
     def run_many(
