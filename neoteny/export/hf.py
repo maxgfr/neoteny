@@ -10,7 +10,10 @@ llama.cpp and webslm load as is:
 The port is a sidecar:
 
     port.safetensors     port.norm, port.addr (W_a, b_a), port.q (W_q, b_q), port.qc (U_q),
-                         port.k (W_k, b_k), port.kc (U_k), and the three learned scalars
+                         port.k (W_k, b_k), port.kc (U_k), and the three learned scalars; with the
+                         cross-attention port (Amendment 4) port.norm and port.addr only, and
+                         xread.* (pos, mem_norm, dkv, norm, q, uk, uv, o and the scalars tau_raw,
+                         lam, b0, gate) instead of the pointer tensors
     poucet_port.json     port dimensions, the reader depth (the port reads the hidden state after
                          block `reader_layers`, i.e. `hidden_states[reader_layers]` in transformers),
                          the learned scalars and the gate constants of prereg/gates.yaml
@@ -86,11 +89,21 @@ def backbone_state(model: Poucet) -> dict[str, torch.Tensor]:
 def port_state(model: Poucet) -> dict[str, torch.Tensor]:
     p = model.port
     sd = p.state_dict()
-    out = {f"port.{k}": sd[k] for k in _PORT_TENSORS}
-    out["port.tau"] = p.tau.detach().reshape(1)
-    out["port.lambda"] = p.lam.detach().reshape(1)
-    out["port.sentinel_bias"] = p.b0.detach().reshape(1)
+    out = {f"port.{k}": sd[k] for k in _PORT_TENSORS if k in sd}
+    if model.cfg.port_kind == "pointer":
+        out["port.tau"] = p.tau.detach().reshape(1)
+        out["port.lambda"] = p.lam.detach().reshape(1)
+        out["port.sentinel_bias"] = p.b0.detach().reshape(1)
+    else:  # Amendment 4: the cross-attention read
+        for k, v in model.xread.state_dict().items():
+            out[f"xread.{k}"] = v.reshape(-1) if v.dim() == 0 else v
     return {k: v.detach().float().contiguous().cpu() for k, v in out.items()}
+
+
+def _scalars(model: Poucet) -> dict:
+    r = model.port if model.cfg.port_kind == "pointer" else model.xread
+    return {"tau": float(r.tau.detach()), "lambda": float(r.lam.detach()), "sentinel_bias": float(r.b0.detach()),
+            **({} if model.cfg.port_kind == "pointer" else {"gate": float(model.xread.gate.detach())})}
 
 
 def port_manifest(model: Poucet, gates_path: str | Path | None = None) -> dict:
@@ -111,10 +124,9 @@ def port_manifest(model: Poucet, gates_path: str | Path | None = None) -> dict:
         "max_span": cfg.max_span,
         "max_cue": cfg.max_cue,
         "rms_norm_eps": cfg.rms_eps,
-        "tau": float(model.port.tau.detach()),
         "tau_bounds": [cfg.tau_min, cfg.tau_max],
-        "lambda": float(model.port.lam.detach()),
-        "sentinel_bias": float(model.port.b0.detach()),
+        **_scalars(model),
+        "port_kind": cfg.port_kind,
         "gates": {n: g.get(n) for n in gate_names},
         "gates_sha256": g.sha256,
         "poucet_config": {k: getattr(cfg, k) for k in cfg.__dataclass_fields__},
@@ -149,8 +161,12 @@ def load_hf(in_dir: str | Path) -> Poucet:
             sd = {ours: bb[f"model.layers.{i}.{theirs}"] for ours, theirs in _BLOCK_MAP.items()}
             blk.load_state_dict(sd)
         ps = load_file(str(d / "port.safetensors"))
-        model.port.load_state_dict({k: ps[f"port.{k}"] for k in _PORT_TENSORS}, strict=False)
-        model.port.tau_raw.fill_(float(ps["port.tau"][0]))
-        model.port.lam.fill_(float(ps["port.lambda"][0]))
-        model.port.b0.fill_(float(ps["port.sentinel_bias"][0]))
+        model.port.load_state_dict({k: ps[f"port.{k}"] for k in _PORT_TENSORS if f"port.{k}" in ps}, strict=False)
+        if cfg.port_kind == "pointer":
+            model.port.tau_raw.fill_(float(ps["port.tau"][0]))
+            model.port.lam.fill_(float(ps["port.lambda"][0]))
+            model.port.b0.fill_(float(ps["port.sentinel_bias"][0]))
+        else:
+            sd = model.xread.state_dict()
+            model.xread.load_state_dict({k: ps[f"xread.{k}"].reshape(sd[k].shape) for k in sd})
     return model

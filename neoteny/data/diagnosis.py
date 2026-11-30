@@ -16,7 +16,7 @@ import numpy as np
 import torch
 
 from neoteny.config import PAD
-from neoteny.data.episodes import EpisodeBuilder, build_eval_set, encode_eval_store, generate_answers, port_read
+from neoteny.data.episodes import EpisodeBuilder, build_eval_set, encode_eval_store, generate_answers, port_read, xattn_read
 
 CATEGORIES = ("sentinel", "gold_entry", "gold_pebble_other_offset", "other_pebble")
 
@@ -66,17 +66,34 @@ def diagnose_reading(model, builder: EpisodeBuilder, n_facts: int = 512, store_s
         pr_t = torch.tensor(pr, device=dev)
         pt_t = torch.tensor(pt, device=dev)
         gold_tok = torch.tensor(pg, device=dev)
-        a, q = out["a"][pr_t, pt_t], out["q"][pr_t, pt_t]
         lp = logp[pr_t, pt_t]
         lpc_gold = lp.gather(1, gold_tok[:, None])[:, 0]
         g = torch.tensor([es["groups"][i] for i in pi], device=dev)
         allowed = g[:, None] == store["group"][None, :]
-        rd = port_read(model.port, a, q, store["A"], store["K"], store["mask"], store["tok"], allowed, lpc_gold, gold_tok,
-                       top_k=cfg.top_k)
-        alpha = torch.where(rd["valid"], rd["alpha"], torch.zeros_like(rd["alpha"]))
-        alpha0 = torch.exp(rd["log_alpha0"])
-        po = alpha0[:, None] * torch.exp(lp)
-        po = po.scatter_add(1, rd["tok"], alpha)
+        if cfg.port_kind == "xattn":
+            # cross-attention port (Amendment 4): the "pointer" columns describe head 1's weights,
+            # p^o is the output of the read-augmented blocks
+            B = len(seqs)
+            gb = torch.tensor([es["groups"][i] for i in idx], device=dev)
+            allowed_all = (gb[:, None] == store["group"][None, :])[:, None, :].expand(B, T, -1).reshape(B * T, -1)
+            xr = xattn_read(model, out["h_keep"].reshape(B * T, -1), out["a"].reshape(B * T, -1), store, allowed_all,
+                            top_k=cfg.top_k)
+            ol = model.open_logits(out["h_keep"], xr["inj"].reshape(B, T, -1))
+            sel = pr_t * T + pt_t
+            po = torch.softmax(ol.float().reshape(B * T, -1)[sel], -1)
+            rd = {"alpha": xr["beta"][sel, 0], "log_alpha0": xr["log_beta0"][sel, 0], "valid": xr["valid"][sel],
+                  "tok": xr["tok"][sel], "idx": xr["idx"][sel]}
+            rd["logpo"] = torch.log(po.gather(1, gold_tok[:, None])[:, 0])
+            alpha = torch.where(rd["valid"], rd["alpha"], torch.zeros_like(rd["alpha"]))
+            alpha0 = torch.exp(rd["log_alpha0"])
+        else:
+            a, q = out["a"][pr_t, pt_t], out["q"][pr_t, pt_t]
+            rd = port_read(model.port, a, q, store["A"], store["K"], store["mask"], store["tok"], allowed, lpc_gold, gold_tok,
+                           top_k=cfg.top_k)
+            alpha = torch.where(rd["valid"], rd["alpha"], torch.zeros_like(rd["alpha"]))
+            alpha0 = torch.exp(rd["log_alpha0"])
+            po = alpha0[:, None] * torch.exp(lp)
+            po = po.scatter_add(1, rd["tok"], alpha)
         po_arg = po.argmax(1)
         pc_arg = lp.argmax(1)
         best, best_e = alpha.max(1)

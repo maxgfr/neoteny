@@ -1,5 +1,7 @@
 """The K0c diagnosis and evaluation run end to end at fixture size on a small world (seconds)."""
 
+import dataclasses
+
 import numpy as np
 import pytest
 import torch
@@ -65,3 +67,25 @@ def test_error_breakdown_counts_every_item(builder):
     cats = ("ok", "not_verbatim_sentence_initial", "not_verbatim_other", "over_copy", "early_stop", "wrong_token")
     assert sum(e.get(c, 0) for c in cats) == e["n"] == 8
     assert abs(e.get("ok", 0) / 8 - evaluate_reading(model, builder, n_facts=8, store_size=8, per_group=4)["em_open"]) < 1e-9
+
+
+def test_gestation_gradient_reaches_the_cross_attention_read(builder):
+    torch.manual_seed(0)
+    model = Poucet(dataclasses.replace(FIXTURE, port_kind="xattn"))  # Amendment 4
+    batch = builder.make_batch(2, 4, 16, 1.0, 0.25)
+    res = gestation_losses(model, batch)
+    res["loss"].backward()
+    assert float(res["l_read"]) > 0
+    xr = model.xread
+    for name, p in [("W_x", xr.q.weight), ("W_uk", xr.uk), ("W_uv", xr.uv), ("W_o", xr.o.weight), ("W_dkv", xr.dkv.weight),
+                    ("E_pos", xr.pos), ("g_x", xr.gate), ("b_x0", xr.b0), ("tau_x", xr.tau_raw), ("lambda_x", xr.lam),
+                    ("W_a", model.port.addr.weight), ("reader", model.backbone.blocks[0].attn.q.weight)]:
+        assert p.grad is not None and float(p.grad.abs().sum()) > 0, name
+
+
+def test_diagnosis_runs_with_the_cross_attention_port(builder):
+    torch.manual_seed(0)
+    model = Poucet(dataclasses.replace(FIXTURE, port_kind="xattn")).eval()
+    res = diagnose_reading(model, builder, n_facts=8, store_size=8, per_group=4)
+    gate = evaluate_reading(model, builder, n_facts=8, store_size=8, per_group=4)
+    assert abs(res["summary"]["greedy_em"] - gate["em_open"]) < 1e-9

@@ -166,3 +166,192 @@ for the engine", note 50.
 90%, closed EM within the bound (docs/M0.md, "K0c rerun after Amendment 3"). Nothing was tuned
 after the result. As stated above, this triggers the cross-attention fallback of SPEC §7 risk 1;
 that amendment is left to the owner.
+
+## Amendment 4 — the fallback port: a cross-attention read with a latent memory (2026-11-30)
+
+Source: issue maxgfr/neoteny#10, lead decision after the third K0c failure, as Amendment 3
+provided. Written after the diagnosis of the Amendment 3 checkpoints (docs/M0.md, "K0c diagnosis
+after Amendment 3") and before any run of this port.
+
+**Why.** With every gold value verbatim in its pebble (511 of 512 facts), the pointer still answers
+86.9–89.4% of them. Its remaining errors are its own:
+- span boundaries, 30 answers per seed: over-copying the pebble's next word, or stopping inside a
+  name;
+- a wrong first token, 24–38 answers per seed.
+
+The pointer mixes a copy into the output distribution after the last block, so nothing after it
+can use what it read, for example to decide that the value has ended. SPEC §7 risk 1 names the
+fallback: a cross-attention over the same memory tokens inserted before the last two blocks,
+with leave-one-out by re-running those blocks.
+
+**Decision.** The default port becomes the cross-attention read below (`port_kind = "xattn"`).
+The pointer of SPEC §2.3 stays selectable (`port_kind = "pointer"`), so the two can be compared.
+
+**Where.** B = n_blocks − 2, so the read sits before the last two blocks: after block 6 for
+Poucet-30 (as SPEC §7 says), after block 4 for Poucet-7, after block 2 for the fixture.
+
+**Retrieval is unchanged.** It uses the address query `a_t`, the pebble addresses `Â_i` and the
+read set `R_t` of SPEC §2.3 (top K = 4 by `a_tᵀÂ_i`, τ_open and the conflict rule in the day; the
+oracle and gold forcing in gestation).
+
+**Memory: one latent per span token, after Multi-head Latent Attention** (MLA; DeepSeek-V2,
+arXiv 2405.04434). For span token j = 1..L_i of pebble i, where ρ_{i,j} is the port state
+(RMSNorm_port of the reader output) **at** that token, in the pass that wrote the pebble (the same
+pass as for the address, SPEC-NOTES note 7):
+
+```
+c_{i,j} = unit(W_dkv · RMSNorm_m(ρ_{i,j} + E_pos[j]))     ∈ R^128,  stored ĉ_{i,j} = q8(c_{i,j})
+```
+
+- `E_pos ∈ R^{32×d}` is a learned span-position embedding (init N(0, 0.02²)). The memory carries
+  no RoPE, which avoids MLA's decoupled-RoPE key.
+- `W_dkv ∈ R^{128×d}`, no bias. `RMSNorm_m` has eps 1e-5 and a learned gain.
+- `unit` makes q8 apply exactly as it does to the keys of §2.3.
+- The latent replaces the pointer keys `k̂_{i,j}` in the pebble record. It has the same size
+  (i8[L×128]), so a pebble stays at about 128 B per token plus the 128 B address. The pointer's
+  `W_q, U_q, W_k, U_k`, `τ, λ, b_0` do not exist in an xattn model. Keys and values are both
+  up-projected from the one latent; nothing else is stored per token.
+
+**Read at position t** (`h^B_t` is the residual after block B; heads h = 1..H with H = 4, head
+width d_h = 64):
+
+```
+x_t        = RMSNorm_x(h^B_t)
+u^h_t      = unit(W^h_x x_t + b^h_x)                                     ∈ R^64
+s^h_{i,j}  = u^hᵀ W^h_uk ĉ_{i,j} / τ_x + λ_x · a_tᵀÂ_i                  for (i, j) in R_t
+s^h_0      = b_x0                                                        sentinel, value 0
+β^h        = softmax over {0} ∪ {(i, j)}
+o^h_t      = Σ_{(i,j)} β^h_{i,j} W^h_uv ĉ_{i,j}                          ∈ R^64
+h^B_t     ← h^B_t + g_x · W_o [o^1_t; o^2_t; o^3_t; o^4_t]
+p^o_t      = softmax(LMhead(blocks B+1..N(h^B)))_t,     p^c_t = the plain model (no read anywhere)
+```
+
+- Parameter shapes: `W^h_uk, W^h_uv ∈ R^{64×128}` (init N(0, 1/128)); `W_x ∈ R^{256×d}`,
+  `b_x ∈ R^256` (rows 64h..64h+63 belong to head h); `W_o ∈ R^{d×256}`, no bias.
+- Learned scalars: `τ_x` (init 0.1, clamped to [0.02, 1]), `λ_x` (init 5), `b_x0` (init 7). These
+  have the roles and starting values of §2.3: about 0.9 of each head on the sentinel at the
+  start.
+- `g_x` is a residual gate, init 0.1: a small, non-zero start.
+- Every score is a bilinear form of two unit vectors (the query `u` and the latent `ĉ`) plus the
+  address cosine, so no gate reads an unnormalised state (skycmd lesson 1).
+- **No read:** if `R_t` is empty, every `β^h` is all on the sentinel, the injection is exactly 0
+  and `p^o_t = p^c_t`.
+- Each position carries its own read. Blocks B+1..N attend to earlier positions, whose residuals
+  carry their own reads.
+
+**Weight absorption** (DeepSeek-V2 §2.1.2) is exact here, because both the score and the output
+are linear in ĉ (normalisation happens before storage, never after up-projection):
+
+```
+s^h = (W^hᵀ_uk u^h)ᵀ ĉ / τ_x + λ_x a·Â
+W_o [o^h]_h = Σ_h (W^h_o W^h_uv)(Σ β^h ĉ)
+```
+
+So the engine runs attention in the 128-dim latent space. Per head the query is `W^hᵀ_uk u^h`
+(128), the read is `Σ β^h ĉ` (128), and the output uses the precomputed `M^h = W^h_o W^h_uv`
+(d × 128). The Python code computes the absorbed form; a test checks it against explicit keys
+and values.
+
+**Losses** (their roles are unchanged):
+- `L_closed` on `p^c` as before.
+- `L_open = −mean log p^o` on episode tokens, now the cross-attention model's output.
+- `L_read`, the read-back loss of §3.5, applied to head 1's weights `β^1`: on value tokens whose
+  gold pebble is in the store and holds the gold token,
+  `−log Σ_{z_{i,j} = x_{t+1}} β^1_{i,j} / (1 − β^1_0)`. One supervised copy head keeps the read
+  anchored; heads 2–4 are free (for example to see where a value ends).
+- `L_addr` unchanged.
+- Weights, optimiser, curriculum, steps, sizes, seeds, data (`k0c/data-a3`), evaluation (greedy
+  `argmax p^o`) and threshold are unchanged.
+
+**The day (specification; the Python day and the engine follow in the engine issue).**
+- The read of a position is fixed when that position is read, that is, in the event where it
+  predicts the next token. Its injection stays with the position in the context (also across a
+  context shift, where blocks B+1..N are recomputed with the kept injections).
+- `relief_i(o) = Σ_{t∈o} [log p^o_t − log p^{o,−i}_t]`, where `p^{o,−i}` removes pebble i from
+  the read sets of every position of event o. There is no replacement by the next candidate, as
+  in §2.3, and earlier positions keep their reads.
+- It is computed exactly and forward-only: re-read the event's positions without i, then re-run
+  blocks B+1..N over the event's ≤ 32 positions, reusing the cached keys and values of those
+  blocks for the earlier positions (unchanged, by causality).
+- Shadow relief and reinstatement are the same computation with the loser substituted or the
+  reserve pebble added at the event's positions.
+- A pebble's mass at t is `max_h Σ_j β^h_{i,j}`, and `m_t = max_h (1 − β^h_0)` (mass floor,
+  `succ`). `need`, `g` and the rest of §2.5 are unchanged.
+
+**Cost in the engine** (estimates):
+- Per token: the read (≤ 4 heads × ≤ 128 latent dot products of width 128, 4 softmaxes, 4
+  weighted sums of width 128, 4 products of d × 128), plus 2 extra block passes and the LM head
+  for `p^o` (the plain model still gives `p^c`). At Poucet-30 that is about 2 × 7 + 4 MFLOP on top
+  of ≈ 63.
+- Per event, for each pebble read in the event (K ≤ 4 per position): 2 block passes and the LM
+  head over the event's tokens, with the prefix cache.
+- The store's size does not change.
+
+**Parameters.**
+
+| Size | xattn | pointer |
+|---|---|---|
+| Poucet-30 | 30,370,176 | 30,221,696 |
+| Poucet-7 | 7,188,864 | 7,081,856 |
+| fixture | 363,648 | 287,744 |
+
+Learned scalars are not counted.
+
+**Tests** (`tests/test_xattn.py`, `tests/test_diagnosis.py`):
+- the weights sum to 1;
+- no read gives the closed book;
+- the exact leave-one-out (re-read the event, re-run blocks B+1..N) equals a full recomputation,
+  and positions before the event are unchanged;
+- weight absorption equals explicit keys and values;
+- latents are unit and zero beyond the span;
+- after one gestation step the gradient reaches every tensor of the read, the address and the
+  reader.
+
+**K0c.** Rerun on `k0c/data-a3` with the same three seeds and protocol (`jobs/k0c.py`; the port
+kind is the new default). If it fails, it is reported and work stops.
+
+**Outcome (added after the run).** K0c fails with the fallback port: open EM 22.1%, 19.3%, 17.6%
+at step 2,000 against 90%, closed EM within the bound (docs/M0.md, "K0c with the fallback port").
+The read finds the gold memory token (head-1 read-back loss 0.04–0.05 nats, mass ≈ 1), but in the
+pre-registered 2,000 steps the last two blocks have not learnt to turn it into the token
+(open-book value loss 2.2–2.3 nats; EM still rising, 4–7% at step 1,500). Nothing was tuned. The
+next decision, for example a longer step budget for this port, which would be a protocol change,
+is left to the owner.
+
+## Amendment 5 — K0c verdict: the pointer stays the default port (2026-11-30)
+
+Source: issue maxgfr/neoteny#10, lead decision after the K0c run of Amendment 4. No job was run
+for this amendment.
+
+**Verdict.** K0c failed as written for both ports.
+- It is an M0 smoke check at Poucet-7 with 2,000 steps. It is not part of the hashed
+  pre-registration, which is hashed after M1.
+- **Pointer:** on the final data (`k0c/data-a3`, after Amendments 2 and 3) it reached 89.3%,
+  86.7% and 86.7% open EM.
+- **Cross-attention port of Amendment 4:** on the same data and protocol it reached 22.1%,
+  19.3% and 17.6%.
+- The closed-book side held in every run. Against the threshold of open EM ≥ 90% in ≥ 2 of 3
+  seeds, no run passed (docs/M0.md).
+
+**Decision.**
+- **The pointer port of SPEC §2.3 is the default again** (`port_kind = "pointer"` in the config,
+  jobs, export and day).
+  - It is the better reader by a wide margin on identical data (87–89% against 18–22%).
+  - Its residual errors are characterised (docs/M0.md, "K0c diagnosis after Amendment 3"):
+    span-boundary over-copy or early stop, about 6% of answers; a wrong first token, about 5–7%.
+  - It keeps the closed-form exact leave-one-out credit of §2.3, where the cross-attention port
+    needs two block passes per candidate.
+- **The cross-attention port stays in the code** behind `port_kind = "xattn"` as the measured
+  alternative, with its tests. Amendment 4 remains its specification. No longer step budget is
+  granted to it now.
+- **The binding reading gate stays G0 at the target size** (SPEC §4): Poucet-30, open EM ≥ 70%
+  of generated answers on held-out question frames, closed EM ≤ most-frequent-value baseline +
+  3 points.
+  - Its stop rule is unchanged, including its single exception, §7 risk 1.
+  - Amendments 2 and 3 (tokenization) apply to every later gestation.
+- **Candidate if G0 fails on boundary errors (not implemented):** a pointer-generator-style
+  hybrid, in which a read placed before the last blocks informs only the sentinel (the
+  stop/continue decision about the copied span) while the pointer keeps the copy.
+
+**Engine.** The engine follows the pointer port of §2.3 with the tokenizer of Amendments 2 and 3
+(docs/SPEC-NOTES.md, notes 48–50). Note 51 (the cross-attention read) becomes optional.

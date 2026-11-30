@@ -69,7 +69,8 @@ def main() -> None:
     for seed in args.seeds:
         t0 = time.monotonic()
         ck = torch.load(Path(args.root) / args.run / f"seed{seed}" / "checkpoint.pt", map_location="cpu", weights_only=False)
-        cfg = ModelConfig(**ck["cfg"])
+        # checkpoints written before Amendment 4 have no port kind: they are pointer models
+        cfg = ModelConfig(**{"port_kind": "pointer", **ck["cfg"]})
         model = Poucet(cfg)
         model.load_state_dict(ck["model"])
         model.eval()
@@ -79,7 +80,11 @@ def main() -> None:
         res["summary"]["gate_em_open"] = gate["em_open"]
         res["summary"]["gate_em_closed"] = gate["em_closed"]
         res["summary"]["step"] = ck["step"]
-        res["summary"]["scalars"] = {"tau": float(model.port.tau), "lambda": float(model.port.lam), "b0": float(model.port.b0)}
+        if cfg.port_kind == "pointer":
+            res["summary"]["scalars"] = {"tau": float(model.port.tau), "lambda": float(model.port.lam), "b0": float(model.port.b0)}
+        else:
+            xr = model.xread
+            res["summary"]["scalars"] = dict(tau_x=float(xr.tau), lambda_x=float(xr.lam), b_x0=float(xr.b0), g_x=float(xr.gate))
         res["summary"]["seconds"] = round(time.monotonic() - t0, 1)
         (out_dir / f"diagnosis_seed{seed}.json").write_text(json.dumps(res, indent=1))
         allsum[f"seed{seed}"] = res["summary"]

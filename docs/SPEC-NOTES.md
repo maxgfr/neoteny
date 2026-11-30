@@ -226,7 +226,7 @@ wherever the note touches the day, the port or the numerics (marked **parity**).
     of a vanishing probability is computed in log space (`log_softmax`, `logsumexp`) rather than as
     `ln(max(p, f32::MIN_POSITIVE))`, which only differs when a probability underflows float32.
 
-## Amendments 2 and 3 for the engine (issue #10; to do in a separate issue once K0c passes)
+## Amendments 2, 3 and 4 for the engine (issue #10; to do in a separate issue once K0c passes)
 
 48. **What the Rust engine must change** (docs/AMENDMENTS.md, Amendment 2; nothing in `crates/`
     was changed in issue #10). The port, the day, the ledger, the store and the night are
@@ -272,3 +272,56 @@ wherever the note touches the day, the port or the numerics (marked **parity**).
     decoded text keeps the inserted spaces; the browser strips a leading space when it displays a
     line. The Amendment 3 data is in `hf://buckets/maxgfr/neoteny/k0c/data-a3/`, built like
     note 49 (`--out /mnt/k0c/data-a3 --no-publish`).
+51. **Amendment 4: the cross-attention read (optional; `port_kind = "xattn"`, not the default
+    since Amendment 5).** What the engine (and the Python day, which refuses an xattn model) would
+    add if this port is ever used. Equations and
+    initial values are in docs/AMENDMENTS.md, Amendment 4.
+    - **Model file.** New metadata:
+      - `poucet.port.kind` (`xattn` or `pointer`);
+      - `poucet.port.xattn.heads` = 4, `.head_dim` = 64, `.latent_dim` = 128,
+        `.insert_after` = n_blocks − 2;
+      - the learned scalars `poucet.port.xattn.tau` (clamped to [0.02, 1] at load), `.lambda`,
+        `.sentinel_bias`, `.gate`.
+
+      New tensors: `port.xread.pos` [32, d], `port.xread.mem_norm` [d], `port.xread.dkv` [128, d],
+      `port.xread.norm` [d], `port.xread.q` [256, d] + bias [256], `port.xread.uk` [4, 64, 128],
+      `port.xread.uv` [4, 64, 128], `port.xread.o` [d, 256]. An xattn file has no
+      `port.q/qc/k/kc` tensors and no `poucet.port.tau/lambda/sentinel_bias`.
+
+      The HF sidecar (`neoteny/export/hf.py`) already writes these as `xread.*` in
+      `port.safetensors`, with `port_kind` in `poucet_port.json`.
+    - **Load.** Precompute the absorbed matrices `W^hᵀ_uk` (128 × 64) and `M^h = W^h_o W^h_uv`
+      (d × 128), where `W^h_o` is columns 64h..64h+63 of `W_o`.
+    - **Read**, in the order of `XRead.read`:
+      1. `u = unit(W_x RMSNorm_x(h^B) + b_x)` per head;
+      2. `q̃^h = W^hᵀ_uk u^h`;
+      3. scores `q̃^h · ĉ / τ_x + λ_x a·Â` over the read set's tokens (slot order, then j
+         ascending), with sentinel `b_x0`;
+      4. softmax with log-sum-exp;
+      5. `r^h = Σ β^h ĉ`;
+      6. injection `g_x Σ_h M^h r^h`, added to the residual after block B;
+      7. blocks B+1..N and the head give `p^o`.
+
+      The plain pass (no injection) gives `p^c`. An empty read set gives an injection of exactly
+      0.
+    - **Store (PBS).** For an xattn model the per-token i8[L×128] field of a pebble holds
+      `ĉ = q8(unit(W_dkv RMSNorm_m(ρ_{i,j} + E_pos[j])))`, computed from the port state AT span
+      token j (not j − 1 as for the pointer keys). The address is unchanged. The store file must
+      record the port kind, and a store written for one kind is refused by the other. Re-keying
+      (`Day.rekey`, note 7) recomputes the latents.
+    - **Day.**
+      - Each context position keeps the injection fixed when it was read; on a context shift,
+        blocks B+1..N are recomputed with the kept injections.
+      - The KV cache of blocks B+1..N for the open path is separate from the closed path's.
+      - Leave-one-out per pebble read in an event: re-read the event's positions without it, then
+        re-run blocks B+1..N on the event's positions over the open-path prefix cache.
+      - Shadow relief and reinstatement use the same machinery.
+      - Mass: `max_h Σ_j β^h_{i,j}` per pebble, and `m_t = max_h (1 − β^h_0)`.
+    - **Parity.** Same rules as note 47. The new transcendentals are the `unit` norms, `exp` and
+      `log` of the read's softmax.
+    - **Cost** (Amendment 4): per token, the read plus 2 block passes and the LM head for `p^o`;
+      per event, for each pebble read, 2 block passes and the LM head over the event's tokens.
+52. **Amendment 5: the pointer is the default port.** The engine must implement the pointer of
+    SPEC §2.3 (unchanged), with the tokenizer of notes 48–50. A model file written without
+    `poucet.port.kind`, or with `pointer`, is a pointer model. A file with `xattn` may be refused
+    until note 51 is implemented; the refusal must say so.

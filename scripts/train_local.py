@@ -11,6 +11,7 @@ the first batch, on CPU. Writes metrics.jsonl, k0g.json, eval.json and a final c
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
 import time
 from pathlib import Path
@@ -45,6 +46,8 @@ def human_source(args, tok: PoucetTokenizer) -> HumanText:
 def build(args):
     tok = PoucetTokenizer.from_file(args.tokenizer)
     cfg = MODEL_CONFIGS[args.size]
+    if args.port:
+        cfg = dataclasses.replace(cfg, port_kind=args.port)
     assert tok.vocab_size == cfg.vocab, (tok.vocab_size, cfg.vocab)
     schema = load_world_schema(args.world, args.assets) if args.assets else load_world_schema(args.world)
     bank = load_frames(args.assets, seed=args.world_seed) if args.assets else load_frames(seed=args.world_seed)
@@ -63,6 +66,8 @@ def rel_grad(p: torch.Tensor) -> float:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--size", default="poucet-7")
+    ap.add_argument("--port", default=None, choices=["xattn", "pointer"],
+                    help="port kind (Amendments 4, 5); default: the model config's (pointer)")
     ap.add_argument("--steps", type=int, default=2000)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument(
@@ -139,19 +144,22 @@ def main() -> None:
         res["loss"].backward()
         if step < args.k0g_steps:
             port = model.port
-            k0g.append({
-                "step": step + 1,
-                "W_a": rel_grad(port.addr.weight),
-                "W_q": rel_grad(port.q.weight),
-                "W_k": rel_grad(port.k.weight),
-                "b_0": rel_grad(port.b0),
-            })
+            if cfg.port_kind == "pointer":
+                rec = {"W_q": rel_grad(port.q.weight), "W_k": rel_grad(port.k.weight), "b_0": rel_grad(port.b0)}
+            else:  # Amendment 4: the cross-attention read
+                xr = model.xread
+                rec = {"W_x": rel_grad(xr.q.weight), "W_dkv": rel_grad(xr.dkv.weight), "W_uk": rel_grad(xr.uk),
+                       "W_uv": rel_grad(xr.uv), "W_o": rel_grad(xr.o.weight), "b_x0": rel_grad(xr.b0), "g_x": rel_grad(xr.gate)}
+            k0g.append({"step": step + 1, "W_a": rel_grad(port.addr.weight), **rec})
         gn = torch.nn.utils.clip_grad_norm_(model.parameters(), g["grad_clip"])
         opt.step()
         if step % args.log_every == 0 or step == args.steps - 1:
             rec = {k: float(v.detach()) for k, v in res.items()}
             rec.update(step=step, lr=lr, store=size, force=force_p, grad_norm=float(gn),
-                       tau=float(model.port.tau), lam=float(model.port.lam), b0=float(model.port.b0),
+                       **({"tau": float(model.port.tau), "lam": float(model.port.lam), "b0": float(model.port.b0)}
+                          if cfg.port_kind == "pointer" else {}),
+                       **({"tau_x": float(model.xread.tau), "lam_x": float(model.xread.lam), "b_x0": float(model.xread.b0),
+                           "g_x": float(model.xread.gate)} if cfg.port_kind == "xattn" else {}),
                        seconds=round(time.monotonic() - t0, 1))
             log.write(json.dumps(rec) + "\n")
             log.flush()

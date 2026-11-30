@@ -85,6 +85,11 @@ class Day:
         newline_id: int | None = None,
         clock: int = 0,
     ) -> None:
+        if model.cfg.port_kind != "pointer":
+            raise NotImplementedError(
+                "the day reads with the pointer port only; the cross-attention day of Amendment 4 is "
+                "specified in docs/SPEC-NOTES.md (note 51, optional since Amendment 5)"
+            )
         self.model = model.float().cpu().eval()
         self.cfg = model.cfg
         self.store = store
