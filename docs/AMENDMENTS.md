@@ -101,3 +101,8 @@ verbatim 2-token values (newline predicted in 56–80% of those cases). Neither 
 docs/SPEC-NOTES.md, "Amendment 2 for the engine": the pre-tokeniser scanner of
 `crates/poucet-engine/src/tokenizer.rs`, the GGUF key `poucet.tokenizer.pre`, the fixture
 tokenizer and the golden replay. The port, the day and the night are unchanged.
+
+**Outcome (added after the rerun).** K0c still fails: open EM 88.5%, 88.7%, 87.3% against 90%,
+closed EM within the bound (docs/M0.md, "K0c rerun after Amendment 2"). Nothing was tuned after
+the result. The issue's plan names the next step, the fallback port of SPEC §7 risk 1, as a new
+amendment; it is left to the owner.
