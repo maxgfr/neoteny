@@ -1,0 +1,12 @@
+data/
+runs/
+.impeccable/
+__pycache__/
+*.pyc
+.venv/
+target/
+node_modules/
+web/dist/
+*.gguf
+*.pbs
+.DS_Store

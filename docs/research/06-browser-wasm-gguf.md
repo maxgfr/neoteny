@@ -1,0 +1,18 @@
+# NEW HARD REQUIREMENT (owner, 2026-11-30): it must run in the browser — a GGUF file + a WASM inference engine
+
+The child model must be shipped as a **GGUF file** and run in the browser by a **WASM inference engine**, including its live learning (the fast memory keeps changing while you talk to it in the page). This is the same delivery model as the owner's skycmd project.
+
+## What skycmd already proved and can be reused (as code or as reference)
+- `crates/sky-gguf`: a small dependency-free GGUF v3 reader/writer in Rust (F32, F16, BF16, Q8_0, Q4_0, I8; PyTorch [rows, cols] stored as dims [cols, rows], identical bytes). Custom architectures are described by GGUF metadata keys.
+- `crates/sky-infer`: a pure-Rust engine (~18k lines) that runs natively and in WASM (wasm-bindgen; wasm-opt -O3 with SIMD, relaxed SIMD, bulk memory). It reads only skycmd's own GGUF architectures, NOT llama.cpp's.
+- `crates/sky-infer/src/s2/memory.rs` (442 lines): a **fast-weight memory that is read AND written at inference inside WASM** — per stream a matrix S [hd×hd] per head and layer (f32, zero for a new stream); read `x ← x + merge(S·q)·Wo` with l2-normalised q; write by a gated delta rule from the frame's tokens. The WASM engine matched the training code within 9.5e-7, natively and in WASM.
+- `crates/sky-web`: the browser module (session, recall demo, router); demos on HF Spaces and GitHub Pages. Sizes shipped: 143 KB – 20.7 MB GGUF files.
+- Lessons: on small matrices, float kernels in WASM were faster than 2-bit packed ternary kernels (3.99 vs 12.23 µs per product) → ternary/packing is a storage format, not a speed win; one skycmd model (s1-pico) used a llama.cpp-compatible architecture and therefore also ran in llama.cpp and wllama.
+
+## Consequences for the design (to be decided by the architect)
+- llama.cpp / wllama cannot run a custom fast-weight architecture with live writes; a **custom engine** is needed (Rust → wasm32 with SIMD is the proven route; WebGPU optional later). The training code (PyTorch) and the engine must agree numerically: plan a parity test (same GGUF, same inputs, max abs diff of logits and of the memory state after N writes).
+- Browser budget: a GGUF of roughly ≤ 50–100 MB (Q8_0/Q4_0) and interactive speed on a laptop CPU in WASM → the child should probably be ≤ ~30–60M params, with a vocabulary small enough (e.g. 8K–16K BPE) that the embedding does not dominate.
+- Live learning in WASM must be **forward-only or closed-form**: a delta-rule / linear associative memory write (no backprop) is cheap; a deep-MLP Titans memory needs an inner gradient (feasible by hand for a tiny MLP, but more engine code). Slow-weight changes (sleep/consolidation with backprop) are better done off-browser: on HF Jobs (upload the session's episodes/memory state to a bucket, nightly job, new GGUF version) or in a native process — unless a tiny LoRA trainer in WASM/WebGPU is justified.
+- **Cross-session persistence becomes concrete**: the memory state (S matrices, tags, provenance) is serialised to IndexedDB/OPFS between visits — the open gap "no paper carries fast-weight state across sessions" can be demonstrated in a browser tab.
+- The parent (LFM3-1.7B) in the browser: GGUF exists and llama.cpp-based wllama could run it (~1 GB at 4-bit) but it is heavy; alternatives are the parent running locally (Mac, llama.cpp server) or only during training/sleep on HF Jobs. Decide what the browser demo needs.
+- The exported GGUF must carry everything the engine needs: architecture metadata, tokenizer, gate constants, calibration temperatures for the {answer, ask, abstain} head if any.
