@@ -24,6 +24,24 @@ engine side:
   `tests/golden/replay.txt` and the pinned bits of the deterministic math (now hashing `silu`
   instead of `gelu_tanh`) were regenerated; native and WebAssembly stay bit-identical.
 
+## Amendments 2 and 3: the tokenizer (issue #14)
+
+The pre-tokeniser isolates the 32 ASCII punctuation characters (Amendment 2) and a space is put
+before a word that opens a line (Amendment 3). The engine side (`poucet-engine/src/tokenizer.rs`):
+
+- `pretokenize`: four byte classes, space, newline, punctuation (0x21–0x2F, 0x3A–0x40,
+  0x5B–0x60, 0x7B–0x7E) and word (every other byte, non-ASCII included); a space followed by a
+  word or punctuation byte joins the run of that byte's class; a newline and any other space are
+  pieces of their own. Exact on UTF-8 because every class boundary is ASCII.
+- `prefix_lines`: a space at the start of the text and after every newline when the next byte is
+  neither a space nor a newline. `Tokenizer::encode` applies it to each segment between added
+  tokens, which is what the four normalisers of `tokenizer.json` do in `tokenizers` (the added
+  tokens are split out first, then each segment is normalised), so P1 holds with special tokens
+  in the text.
+- `poucet.tokenizer.pre` must be `line-prefix-punct-v3`; the fixture writes it, trains its BPE on
+  the normalised corpus, and the golden digests were regenerated.
+- A base with `poucet.port.kind = "xattn"` is refused (Amendment 5, note 51 of SPEC-NOTES).
+
 ## A. Arithmetic and model
 
 1. **Pooling window index (§2.3).** `c_t = mean(ρ_u for u in max(1, t−15) .. t)` reads as
@@ -169,6 +187,10 @@ engine side:
 ## E. Not implemented
 
 39. **Guard-band forcing (P5).** Each event reports `min_margin` (distance of the write-gate and
-    credit statistics to their thresholds), so near-threshold events can be counted, but the
-    engine has no hook to force a decision to the reference one yet.
+    credit statistics to their thresholds). `Engine::forcing` (issue #14) forces chosen events to
+    a reference decision: the write gate, and the branch of step 2 (`u > ε`, `u < −ε`, neither)
+    per credited pebble; `poucet parity dump --force FORCE.jsonl` reads them (docs/PARITY.md) and
+    reports how many events were forced and how many forced decisions differed from the engine's
+    own. The other thresholds (`τ_open`, the mass floor, `J_max`, `τ_same`) are not forced; the
+    parity dumps compare their outcomes directly (read sets per position, `distinct`).
 40. **Background re-keying.** Re-keying on restore is synchronous (single-threaded engine).

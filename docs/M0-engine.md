@@ -10,13 +10,13 @@ says nothing about what the model knows, only about the cost of running it.
 |---|---|
 | `poucet-gguf` | GGUF v3 reader and writer, vendored from skycmd (docs/REUSE.md), plus a byte-exact rewrite |
 | `poucet-core` | fp32 kernels with a fixed reduction order (index order, or 4 lanes on SIMD128 / NEON / portable), deterministic `exp`/`ln`/`tanh`/`sin`/`cos`, RMSNorm, RoPE, attention over a KV cache, `silu` and the SwiGLU product, softmax, `unit`, `q8`, load-time decoding (F32, F16, BF16, Q8_0, Q4_0), sampler |
-| `poucet-engine` | model with the context shift, byte-level BPE with the space-prefix scanner, port (addresses, keys, top-K, sentinel mixture, exact leave-one-out), store, ledger, conflict rule, day loop (events, credit, distinctness, shadow relief, erase/retire, ring write gate, reinstatement, eviction, parent expiry), three-way readout, habit files, PBS1 state with CRC32, SHA-256, fixture builder, replay and parity dumps, benchmarks |
-| `poucet-cli` | `poucet run`, `replay`, `parity dump`, `bench`, `fixture`, `stream`, `info` |
-| `poucet-web` | the `Poucet` class of SPEC §9.4 (wasm-bindgen), plus `bench`, `replayDigest`, `dumpLogits`, `relaxedSimd` |
+| `poucet-engine` | model with the context shift, byte-level BPE with the line prefix space and punctuation pre-tokens (`line-prefix-punct-v3`, Amendments 2–3), port (addresses, keys, top-K, sentinel mixture, exact leave-one-out), store, ledger, conflict rule, day loop (events, credit, distinctness, shadow relief, erase/retire, ring write gate, reinstatement, eviction, parent expiry), three-way readout, habit files, PBS1 state with CRC32, SHA-256, fixture builder, replay and parity dumps, benchmarks |
+| `poucet-cli` | `poucet run`, `replay`, `parity dump`, `bench`, `fixture`, `stream`, `info`, `rewrite`, `store` |
+| `poucet-web` | the `Poucet` class of SPEC §9.4 (wasm-bindgen), plus `bench`, `replayDigest`, `dumpLogits`, `parityDump`, `relaxedSimd` |
 
 Scripts: `scripts/build_wasm.sh` (SIMD128 and relaxed-SIMD artefacts, one JS glue, Node builds),
-`scripts/bench.sh` (this report's numbers), `scripts/parity.sh` (Rust half of §10, calls the
-Python half when it exists). Formats: docs/GGUF.md, docs/STORE.md, docs/PARITY.md. Decisions on
+`scripts/bench.sh` (this report's numbers), `scripts/parity.sh` (the parity gate of §10 across
+PyTorch, native and WebAssembly; results in docs/PARITY.md). Formats: docs/GGUF.md, docs/STORE.md, docs/PARITY.md. Decisions on
 ambiguous points: docs/SPEC-NOTES-ENGINE.md.
 
 The only `unsafe` code is the NEON lanes module of `poucet-core/src/kernels.rs` (four register
@@ -130,6 +130,8 @@ the second 844), so only the same-session native comparison above measures the c
 ## 4. Not done in this issue
 
 - Python sides of X0, P1–P6 and P8–P9 (another agent writes `neoteny/export`, `neoteny/parity`);
-  `scripts/parity.sh` calls them when they exist.
+  `scripts/parity.sh` calls them when they exist. (Done in issue #14 for X0 and P1–P7; P8 and P9
+  remain. docs/PARITY.md.)
 - Guard-band forcing of P5: events report `min_margin`, but no decision-forcing hook exists yet.
+  (Done in issue #14: `poucet parity dump --force`.)
 - Chrome/Safari runs, the x86 laptop figure, OPFS persistence and the Worker glue (`web/`, M6).

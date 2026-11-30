@@ -1,5 +1,5 @@
-# Continuous integration. One job per toolchain so that more jobs (the Python side: pytest,
-# fixture export, cross-language parity) can be added next to these without touching them.
+# Continuous integration: one job per toolchain (Rust, WebAssembly, Python), then the fixture-scale
+# parity gate of SPEC §10 across PyTorch, the native engine and WebAssembly (docs/PARITY.md).
 name: ci
 
 on:
@@ -63,3 +63,50 @@ jobs:
             target/wasm-pkg/*.wasm
             target/wasm-pkg/*.js
             target/wasm-pkg/*.d.ts
+      # the Node builds (SIMD128 and relaxed SIMD) for the parity job
+      - uses: actions/upload-artifact@v4
+        with:
+          name: poucet-wasm-node
+          path: |
+            target/wasm-pkg/node
+            target/wasm-pkg/node-relaxed
+
+  python:
+    name: python (pytest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: uv run --frozen pytest
+
+  parity:
+    name: parity (fixture, PyTorch / native / WebAssembly)
+    needs: wasm
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - uses: actions/download-artifact@v4
+        with:
+          name: poucet-wasm-node
+          path: target/wasm-pkg
+      # X0, P1-P3, P6 and P7 (SIMD128) must pass; P4, P5 and P7-relaxed fail at fixture scale
+      # for the reasons given in docs/PARITY.md and are reported, not gated, until the owner decides
+      - run: scripts/parity.sh --type f32 --wasm-pkg target/wasm-pkg --known-failures P4,P5,P7-relaxed
+      - run: scripts/parity.sh --type q8_0 --wasm-pkg target/wasm-pkg --known-failures P4,P5,P7-relaxed
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: parity-reports
+          path: target/parity/*/report.json

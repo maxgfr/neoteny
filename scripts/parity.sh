@@ -1,66 +1,92 @@
 #!/usr/bin/env bash
-# Parity gate of SPEC §10 (stub: the Rust half is wired, the Python half is called when present).
+# Parity gate of SPEC §10 at fixture scale: PyTorch against the native engine against WebAssembly.
 #
-#   1. reference dumps from PyTorch on CPU fp32   neoteny/parity/dump.py      (Python side)
-#   2. native dumps                               poucet parity dump          (this repository)
-#   3. WebAssembly against native, bit for bit    cargo test --target wasm32-unknown-unknown
-#   4. comparison against the thresholds P1–P9    neoteny/parity/compare.py   (Python side)
+#   scripts/parity.sh [--type f32|q8_0] [--out DIR] [--wasm-pkg DIR] [--known-failures P4,P5]
 #
-# Usage: scripts/parity.sh [--model M.gguf] [--state S.pbs] [--strings STR.jsonl]
-#                          [--tokens SEQS.txt] [--stream STREAM.jsonl] [--out DIR]
-# Without --model the 0.25M fixture is built by the CLI, and a scripted stream is generated.
-# Dump formats: docs/PARITY.md.
+# Builds the fixture base (`poucet fixture --type T`), a scripted stream and a fixed store of 2,048
+# pebbles with the engine, generates the inputs (neoteny/parity/dump.py inputs), then dumps:
+#   torch/    PyTorch on CPU fp32, the reference     python -m neoteny.parity.dump run
+#   native/   the engine                             poucet parity dump
+#   wasm/     the engine in WebAssembly (SIMD128)    node scripts/parity_wasm.mjs (poucet-web)
+#   wasm-relaxed/  the relaxed-SIMD build            idem
+# for P1, P2, P4, P5 (a/), P3 (read/) and P6 (b/: stream B on the state WebAssembly saved after
+# stream A), runs gate X0 (neoteny/parity/dump.py x0, then `poucet rewrite`), and checks every
+# gate with neoteny/parity/compare.py (exit status 1 on a failure). Formats: docs/PARITY.md.
+# Without --wasm-pkg the WebAssembly packages are built with scripts/build_wasm.sh. With
+# --known-failures the exit status is 0 when only those gates fail (CI: the failures reported in
+# docs/PARITY.md, so that a regression of any other gate turns the job red).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+type=f32
 out=target/parity
-model="" state="" strings="" tokens="" stream=""
+pkg=""
+known=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --model) model=$2; shift 2 ;;
-    --state) state=$2; shift 2 ;;
-    --strings) strings=$2; shift 2 ;;
-    --tokens) tokens=$2; shift 2 ;;
-    --stream) stream=$2; shift 2 ;;
+    --type) type=$2; shift 2 ;;
     --out) out=$2; shift 2 ;;
+    --wasm-pkg) pkg=$2; shift 2 ;;
+    --known-failures) known=$2; shift 2 ;;
     *) echo "unknown argument $1" >&2; exit 2 ;;
   esac
 done
-mkdir -p "$out"
+d=$out/$type
+rm -rf "$d"
+mkdir -p "$d"
+
 cargo build --release -p poucet-cli >&2
 cli=target/release/poucet
-if [[ -z "$model" ]]; then
-  model=$out/fixture.gguf
-  $cli fixture --out "$model" >&2
-fi
-if [[ -z "$stream" ]]; then
-  stream=$out/stream.jsonl
-  $cli stream --out "$stream" >&2
+py=(uv run --frozen python -m)
+if [[ -z "$pkg" ]]; then
+  scripts/build_wasm.sh >&2
+  pkg=target/wasm-pkg
 fi
 
-args=(--model "$model" --stream "$stream")
-[[ -n "$state" ]] && args+=(--state "$state")
-[[ -n "$strings" ]] && args+=(--strings "$strings")
-[[ -n "$tokens" ]] && args+=(--tokens "$tokens")
+# the base, the stream and the fixed store of P3, all written by the engine
+$cli fixture --type "$type" --out "$d/fixture.gguf" >&2
+$cli stream --out "$d/stream-base.jsonl" --days 40 --facts 4 >&2
+$cli store --model "$d/fixture.gguf" --pebbles 2048 --out "$d/store.pbs" >&2
+"${py[@]}" neoteny.parity.dump inputs --model "$d/fixture.gguf" --stream-base "$d/stream-base.jsonl" --out "$d/in"
 
-# 1. Python reference dumps (written by the Python side; skipped until it exists)
-if [[ -f neoteny/parity/dump.py ]]; then
-  uv run python -m neoteny.parity.dump "${args[@]}" --out "$out/torch"
-else
-  echo "neoteny/parity/dump.py not found: skipping the PyTorch reference dumps" >&2
-fi
+in=$d/in
+dump() { # <impl> <dir> <args...>
+  local impl=$1 dir=$2
+  shift 2
+  case "$impl" in
+    torch) "${py[@]}" neoteny.parity.dump run "$@" --out "$dir" ;;
+    native) $cli parity dump "$@" --out "$dir" >&2 ;;
+    wasm) node scripts/parity_wasm.mjs --pkg "$pkg/node" "$@" --out "$dir" ;;
+    wasm-relaxed) node scripts/parity_wasm.mjs --pkg "$pkg/node-relaxed" "$@" --out "$dir" ;;
+  esac
+}
 
-# 2. native dumps
-rm -rf "$out/native"
-$cli parity dump "${args[@]}" --out "$out/native"
+m=(--model "$d/fixture.gguf")
+for impl in torch native wasm wasm-relaxed; do
+  # P1, P2, P4, P5: the strings, the sequences and stream A from an empty store
+  dump $impl "$d/$impl/a" "${m[@]}" --strings "$in/strings.jsonl" --tokens "$in/sequences.txt" \
+    --stream "$in/stream-a.jsonl"
+  # P3: the sequences against the fixed store
+  dump $impl "$d/$impl/read" "${m[@]}" --state "$d/store.pbs" --tokens "$in/sequences.txt"
+done
+# P5: stream A again in the engine with the reference decision forced on the guard-band events
+"${py[@]}" neoteny.parity.dump force --reference "$d/torch/a/events.jsonl" --model "$d/fixture.gguf" \
+  --out "$in/force.jsonl"
+dump native "$d/native/a-forced" "${m[@]}" --stream "$in/stream-a.jsonl" --force "$in/force.jsonl"
+# P6: a state saved under WebAssembly, loaded by each implementation, then stream B
+for impl in torch native wasm; do
+  dump $impl "$d/$impl/b" "${m[@]}" --state "$d/wasm/a/state.pbs" --stream "$in/stream-b.jsonl"
+done
 
-# 3. WebAssembly = native, bit for bit, on the fixture replay (golden digests)
-cargo test --release --target wasm32-unknown-unknown -p poucet-engine --test replay_golden
+# X0: the engine's files through Python, and Python's files through the engine
+x=$d/x0
+"${py[@]}" neoteny.parity.dump x0 --model "$d/fixture.gguf" --state "$d/native/a/state.pbs" \
+  --stream-base "$in/stream-a.jsonl" --out "$x"
+$cli rewrite --model "$x/py-model.f32.gguf" --out-model "$x/py-model.f32.rust.gguf"
+$cli rewrite --model "$x/py-model.q8_0.gguf" --out-model "$x/py-model.q8_0.rust.gguf" \
+  --state "$x/py-state.pbs" --out-state "$x/py-state.rust.pbs"
+# P1 again with the tokenizer trained by `tokenizers`
+dump torch "$d/torch/p1py" --model "$x/py-model.f32.gguf" --strings "$in/strings.jsonl"
+dump native "$d/native/p1py" --model "$x/py-model.f32.gguf" --strings "$in/strings.jsonl"
 
-# 4. comparison
-if [[ -f neoteny/parity/compare.py && -d "$out/torch" ]]; then
-  uv run python -m neoteny.parity.compare --reference "$out/torch" --candidate "$out/native"
-else
-  echo "neoteny/parity/compare.py or the reference dumps missing: comparison skipped" >&2
-fi
-echo "native dumps in $out/native"
+"${py[@]}" neoteny.parity.compare --dir "$d" --report "$d/report.json" --known-failures "$known"

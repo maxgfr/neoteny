@@ -48,7 +48,9 @@ wherever the note touches the day, the port or the numerics (marked **parity**).
 
 8. **Events and newlines (parity).** Aligned with the engine (SPEC-NOTES-ENGINE 13): a newline
    ends the event that contains it and is that event's last token (it is scored and written);
-   after `. ? !` followed by a space the event ends and the space opens the next piece
+   after `. ? !` followed by a space (any space, also one that ends the text: issue #14 dropped
+   the `(?=\S)` the first reading had, and lines are cut at `\n` only, not at the other line
+   breaks of `str.splitlines`) the event ends and the space opens the next piece
    (`"A b. C d\n"` → `"A b."`, `" C d\n"`); each piece is tokenised separately, cut every 32
    tokens, and empty pieces are dropped. Nothing is added to the text: a stream line is fed with its
    newline. The context starts with `<|bos|>`. The predictions of an event are those of its tokens,
@@ -59,8 +61,11 @@ wherever the note touches the day, the port or the numerics (marked **parity**).
    recomputed from position 0; the new token goes at position 128. The state that predicted it was
    computed before the shift; `<|bos|>` is not re-inserted.
 
-10. **Cue.** The cue of a pebble (and of a kept return) is the last ≤ 16 tokens fed before the
-    event, taken from the token history (not from the shifted context), `<|bos|>` included.
+10. **Cue (parity).** The cue of a pebble (and of a kept return) is the last ≤ 16 tokens fed before
+    the event, taken from the token history, a leading `<|bos|>` excluded, as the engine and
+    docs/STORE.md do (issue #14; the first reading kept `<|bos|>`, which `teach` and re-keying would
+    then have put twice in their fresh context `<|bos|> + cue + span`). The history and the engine's
+    shifted context give the same cue because a shift keeps `context/2 ≥ 16` tokens.
 11. **A pebble needs a state before its span.** `k_{i,1}` uses `ρ` at the token before the span;
     at the very start that is `<|bos|>`.
 12. **Shadow relief.** For each conflict set at a position, the most recent loser `l` is scored
@@ -226,7 +231,7 @@ wherever the note touches the day, the port or the numerics (marked **parity**).
     of a vanishing probability is computed in log space (`log_softmax`, `logsumexp`) rather than as
     `ln(max(p, f32::MIN_POSITIVE))`, which only differs when a probability underflows float32.
 
-## Amendments 2, 3 and 4 for the engine (issue #10; to do in a separate issue once K0c passes)
+## Amendments 2, 3 and 4 for the engine (issue #10; notes 48–50 and 52 done in issue #14)
 
 48. **What the Rust engine must change** (docs/AMENDMENTS.md, Amendment 2; nothing in `crates/`
     was changed in issue #10). The port, the day, the ledger, the store and the night are
@@ -321,7 +326,33 @@ wherever the note touches the day, the port or the numerics (marked **parity**).
       `log` of the read's softmax.
     - **Cost** (Amendment 4): per token, the read plus 2 block passes and the LM head for `p^o`;
       per event, for each pebble read, 2 block passes and the LM head over the event's tokens.
-52. **Amendment 5: the pointer is the default port.** The engine must implement the pointer of
+52. **Amendment 5: the pointer is the default port.** (Done in issue #14: the engine refuses
+    `poucet.port.kind = "xattn"` with a message naming note 51, and accepts `pointer` or no key.)
+    The engine must implement the pointer of
     SPEC §2.3 (unchanged), with the tokenizer of notes 48–50. A model file written without
     `poucet.port.kind`, or with `pointer`, is a pointer model. A file with `xattn` may be refused
     until note 51 is implemented; the refusal must say so.
+
+## Exporters and parity (issue #14)
+
+53. **What the engine changed for Amendments 2 and 3** (notes 48–50). `tokenizer.rs` has the
+    four-class byte scanner of note 48 and the line prefix space of note 50, applied inside
+    `Tokenizer::encode` to each segment between added tokens (as `tokenizers` applies its
+    normalisers), so events, `teach`, prompts and the fixture corpus all get it; re-keying works
+    on stored token ids and needs no text. `poucet.tokenizer.pre` must be `line-prefix-punct-v3`;
+    `space-prefix-v1` and `space-prefix-punct-v2` are refused. The fixture tokenizer is trained on
+    the normalised corpus and the golden digests were regenerated; native and WebAssembly stay bit
+    for bit identical. Decoding is unchanged, so decoded text keeps the inserted spaces.
+54. **Python aligned with the engine in issue #14** (all parity, found by the P4 dumps or by
+    reading): the cue without `<|bos|>` (note 10); the event cut of note 8; `last_hit_day` set to
+    the store day when a pebble is written (it was 0); `set_clock` sets `birth_unix` only on a
+    store that never had a pebble (`next_id == 1`), as the engine.
+55. **The P4 thresholds are not independent.** SPEC §10 P4 allows int8 keys to differ by one
+    unit in ≤ 0.1% of entries but bounds `E` at 1e-3 nats. One unit of a key entry moves the fine
+    score by about `|q_c| / 127 / τ` (≈ 7e-3 at the initial `τ = 0.1`), and a pebble read with
+    high mass then earns a relief that differs by a few 1e-3 nats. The fixture runs show exactly
+    this (docs/PARITY.md): every decision identical, two flipped key entries out of 531,072 in the
+    f32 run, `E` off by 5.0e-3 on the pebble whose key flipped. A flip happens when `127·k + 0.5`
+    lands within float32 noise of an integer, so no reduction order removes it; only a looser
+    `E` bound, or a bound on pebbles whose keys are identical, would make the two rules agree.
+    Left to the owner; the gate is reported as written.
