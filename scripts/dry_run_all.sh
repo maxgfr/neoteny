@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# Gate J0 (SPEC §4 M0): every job script of jobs/ runs end to end at fixture size, including a
+# resume after a kill (NEOTENY_KILL_AFTER makes a job exit with code 99 right after a checkpoint,
+# as a preemption would; the relaunch must continue from it and end where an uninterrupted run
+# ends). Seconds per job on a laptop CPU; no download (the fixture data is built by a program).
+#
+#     scripts/dry_run_all.sh [ROOT]          # default runs/j0; PY overrides the interpreter
+#
+# Writes ROOT/out/j0.json and prints "J0 PASS" or exits non-zero.
+set -euo pipefail
+ROOT=${1:-runs/j0}
+PY=${PY:-"uv run python"}
+DATA=$ROOT/data
+OUT=$ROOT/out
+rm -rf "$ROOT"
+mkdir -p "$OUT"
+LOG=$OUT/j0.log
+C="--data $DATA --tokenizer-name tokenizer-fixture --out-root $OUT"
+T0=$(date +%s)
+
+step() { echo "== $*" | tee -a "$LOG"; }
+run() { "$@" >>"$LOG" 2>&1 || { echo "FAILED: $*"; tail -40 "$LOG"; exit 1; }; }
+killed() {  # killed <stage:value> cmd...: the command must die with code 99 after that checkpoint
+  local spec=$1; shift
+  set +e; NEOTENY_KILL_AFTER=$spec "$@" >>"$LOG" 2>&1; local rc=$?; set -e
+  [ "$rc" -eq 99 ] || { echo "FAILED: expected a kill after $spec, got exit code $rc: $*"; tail -40 "$LOG"; exit 1; }
+}
+
+step "fixture data"
+run $PY -m neoteny.fixture --out "$DATA"
+
+GEST="$C --size fixture --steps 8 --ckpt-every 4 --n-human 4 --n-episode 4 --seq-len 64 --store-start 16 --store-end 32 --warmup 2"
+step "gestate.py: straight run, then killed after step 4 and resumed"
+run $PY jobs/gestate.py $GEST --run gest
+killed step:4 $PY jobs/gestate.py $GEST --run gest_kill
+run $PY jobs/gestate.py $GEST --run gest_kill
+CK=$OUT/gest/seed0/ckpt_8.pt
+
+step "smoke.py"
+run $PY jobs/smoke.py $C --run smoke --size fixture --minutes 0.05 --n-human 4 --n-episode 4 --seq-len 64 --store-size 32 \
+  --eval-facts 16 --fold-steps 2 --fold-pebbles 8 --day-events 8
+
+step "eval_g0.py: killed after the first checkpoint and resumed"
+G0="$C --run gest --ckpts 2,4,6,8 --store-size 32 --n-facts 16 --canon 16 --pairs 16 --blimp 50 --ppl-tokens 2048"
+killed ckpt:2 $PY jobs/eval_g0.py $G0
+run $PY jobs/eval_g0.py $G0
+
+TW="$C --size fixture --human-tokens-matched --main-steps 8 --main-n-human 4 --n-human 4 --seq-len 64 --ckpt-every 1 --warmup 1"
+step "twin.py: killed after step 1 and resumed, then G0t against the main run"
+killed step:1 $PY jobs/twin.py $TW --run twin
+run $PY jobs/twin.py $TW --run twin --main-ckpt "$OUT/gest/seed0/ckpt_2.pt" --eval-blimp 50 --eval-ppl-tokens 2048
+
+step "thresholds.py"
+run $PY jobs/thresholds.py $C --run thr --ckpt "$CK" --n-facts 32 --store-size 32 --pairs 32 --days 2 --probes-per-class 8
+
+step "fold_dose.py (G1 grid): killed after the first configuration and resumed"
+G1="$C --run g1 --ckpt $CK --gates $OUT/thr/gates.derived.yaml --grid fixture --n-facts 8 --canon 8 --blimp 20"
+killed config:1 $PY jobs/fold_dose.py $G1
+run $PY jobs/fold_dose.py $G1
+
+# The pilot reads gates.final.yaml; on an untrained fixture no pebble earns at the derived ε, so the
+# dry run overrides a few constants to exercise every path (plumbing only).
+PIL="$C --ckpt $CK --gates $OUT/g1/gates.final.yaml --nights 3 --M 4 --eval-nights 1,3 --fixture \
+  --override epsilon=0.001 --override returns_required=1 --override live_cap=24 --override reserve_cap=48"
+step "pilot.py, every arm, 4 processes: killed after night 1 and resumed"
+killed night:1 $PY jobs/pilot.py $PIL --run pilot --procs 4 --arms all
+run $PY jobs/pilot.py $PIL --run pilot --procs 4 --arms all
+step "pilot.py, reference run without a kill (A, B', mass, F-lex; one process)"
+run $PY jobs/pilot.py $PIL --run pilot_ref --procs 1 --arms "A,B',mass,F-lex"
+
+step "pilot.py on the control stream (A and B')"
+run $PY jobs/pilot.py $PIL --run pilot_control --procs 2 --arms "A,B'" --stream dev_control --nights 2 --eval-nights 2
+
+step "checks"
+run $PY scripts/j0_check.py "$OUT" --seconds $(( $(date +%s) - T0 ))
+cat "$OUT/j0.json"
+echo "J0 PASS"

@@ -1,0 +1,221 @@
+"""Gestation (SPEC §3.5) as a resumable loop for the jobs gestate.py, twin.py and smoke.py.
+
+Every `ckpt_every` steps the model, the optimiser, the episode builder's random state and the step
+are written atomically to `<out>/ckpt_<step>.pt`; `resume` restarts from the latest one, so a
+preempted or killed job continues exactly where it stopped (the batch stream included). The
+checkpoints at 25/50/75/100% of the steps are kept for gate G0; older intermediate ones are
+removed.
+
+`twin=True` trains the no-store twin of gate G0t: human text only, L_closed only.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import time
+from contextlib import nullcontext
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+import torch
+import torch.nn.functional as F
+
+from neoteny.data.episodes import EpisodeBuilder, HumanText, LossWeights, curriculum, gestation_losses, lr_at
+from neoteny.config import MODEL_CONFIGS
+from neoteny.jobsutil import (Data, device_auto, env_info, gates_for_job, latest_step_ckpt, load_data, load_torch, maybe_kill,
+                              save_torch, write_json)
+from neoteny.model import Poucet
+from neoteny.port import pooled
+
+
+@dataclass
+class GestationArgs:
+    steps: int
+    seed: int = 0
+    n_human: int = 154
+    n_episode: int = 102
+    seq_len: int = 256
+    store_start: int = 64
+    store_end: int = 512
+    curriculum_frac: float = 0.3
+    warmup: int = 400
+    lr_peak: float = 6e-4
+    lr_final: float = 6e-5
+    weight_decay: float = 0.1
+    betas: tuple = (0.9, 0.95)
+    grad_clip: float = 1.0
+    ckpt_every: int = 400
+    log_every: int = 50
+    bf16: bool = False
+    twin: bool = False
+    max_minutes: float = 0.0
+    keep_fractions: tuple = (0.25, 0.5, 0.75, 1.0)
+
+
+def make_builder(data: Data, a: GestationArgs, human: HumanText) -> EpisodeBuilder:
+    return EpisodeBuilder(data.tok, data.schema, data.bank, data.world("train"), data.world("canon"), human,
+                          seq_len=a.seq_len, seed=a.seed)
+
+
+def keep_steps(a: GestationArgs) -> set[int]:
+    return {max(1, int(round(f * a.steps))) for f in a.keep_fractions}
+
+
+def _rng_state(builder: EpisodeBuilder) -> dict:
+    return {"np": builder.rng.bit_generator.state, "torch": torch.get_rng_state()}
+
+
+def _set_rng_state(builder: EpisodeBuilder, st: dict) -> None:
+    builder.rng.bit_generator.state = st["np"]
+    torch.set_rng_state(st["torch"])
+
+
+def twin_loss(model, human: torch.Tensor) -> dict:
+    out = model(human[:, :-1], reader_only=False)
+    loss = F.cross_entropy(out["logits"].float().reshape(-1, out["logits"].shape[-1]), human[:, 1:].reshape(-1))
+    return {"loss": loss, "l_closed": loss.detach()}
+
+
+def gestate(model: Poucet, data: Data, a: GestationArgs, out: str | Path, device: str, resume: bool = True,
+            human_split: str = "train") -> dict:
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    torch.manual_seed(a.seed)
+    np.random.seed(a.seed)
+    human = HumanText(data.human_tokens(human_split), data.newline)
+    builder = make_builder(data, a, human)
+    decay = [p for p in model.parameters() if p.dim() >= 2]
+    no_decay = [p for p in model.parameters() if p.dim() < 2]
+    opt = torch.optim.AdamW([{"params": decay, "weight_decay": a.weight_decay}, {"params": no_decay, "weight_decay": 0.0}],
+                            lr=a.lr_peak, betas=tuple(a.betas))
+    start, resumed_from = 0, None
+    last = latest_step_ckpt(out) if resume else None
+    if last is not None:
+        ck = load_torch(last[1])
+        model.load_state_dict(ck["model"])
+        model.to(device)
+        opt.load_state_dict(ck["opt"])
+        _set_rng_state(builder, ck["rng"])
+        start, resumed_from = ck["step"], ck["step"]
+        print(f"resumed from step {start} ({last[1]})", flush=True)
+    else:
+        if not a.twin:  # data-dependent init of the address on the first batch, on CPU (§3.5)
+            size0, force0, sib0 = curriculum(0, a.steps, a.store_start, a.store_end, a.curriculum_frac)
+            first = builder.make_batch(a.n_human, a.n_episode, size0, force0, sib0)
+            with torch.no_grad():
+                model.cpu()
+                ids = torch.cat([first["human"][:, :-1], first["ep_ids"][:, :-1]], 0)
+                rho = model.port.states(model.backbone(ids, reader_only=True)["h_reader"])
+                model.port.data_init(pooled(rho, model.cfg.pool_window).reshape(-1, model.cfg.d), seed=a.seed)
+            builder.rng = np.random.default_rng(a.seed)  # the batch stream starts at step 0 either way
+        model.to(device)
+    w = LossWeights()
+    t0 = time.monotonic()
+    log = open(out / "metrics.jsonl", "a")
+    kept = keep_steps(a)
+    amp = torch.autocast("cuda", dtype=torch.bfloat16) if (a.bf16 and device.startswith("cuda")) else nullcontext()
+    step = start
+    stopped = False
+    for step in range(start, a.steps):
+        size, force_p, sib = curriculum(step, a.steps, a.store_start, a.store_end, a.curriculum_frac)
+        lr = lr_at(step, a.steps, a.lr_peak, a.lr_final, a.warmup)
+        for g in opt.param_groups:
+            g["lr"] = lr
+        if a.twin:
+            ids = torch.from_numpy(np.stack([human.window(builder.rng, a.seq_len + 1) for _ in range(a.n_human)])).to(device)
+            with amp:
+                res = twin_loss(model, ids)
+        else:
+            batch = builder.make_batch(a.n_human, a.n_episode, size, force_p, sib)
+            with amp:
+                res = gestation_losses(model, batch, w)
+        opt.zero_grad(set_to_none=True)
+        res["loss"].backward()
+        gn = torch.nn.utils.clip_grad_norm_(model.parameters(), a.grad_clip)
+        opt.step()
+        done = step + 1
+        if step % a.log_every == 0 or done == a.steps:
+            rec = {k: float(v.detach()) if torch.is_tensor(v) else v for k, v in res.items()}
+            rec.update(step=done, lr=lr, store=size, grad_norm=float(gn), seconds=round(time.monotonic() - t0, 1))
+            log.write(json.dumps(rec) + "\n")
+            log.flush()
+            print(" ".join(f"{k}={v:.4g}" if isinstance(v, float) else f"{k}={v}" for k, v in rec.items()), flush=True)
+        stopped = bool(a.max_minutes and (time.monotonic() - t0) > 60 * a.max_minutes)
+        if done % a.ckpt_every == 0 or done == a.steps or done in kept or stopped:
+            ck = {"model": model.state_dict(), "opt": opt.state_dict(), "rng": _rng_state(builder), "step": done,
+                  "cfg": model.cfg.__dict__, "args": a.__dict__}
+            save_torch(out / f"ckpt_{done}.pt", ck)
+            for p in out.glob("ckpt_*.pt"):  # keep the G0 checkpoints and the latest one
+                s = int(p.stem.split("_")[1])
+                if s != done and s not in kept:
+                    p.unlink(missing_ok=True)
+            maybe_kill("step", done)
+        if stopped:
+            break
+    log.close()
+    summary = {"steps_done": step + 1 if a.steps > start else start, "steps": a.steps, "resumed_from": resumed_from,
+               "seconds": round(time.monotonic() - t0, 1), "stopped_on_time": stopped,
+               "checkpoints": sorted(p.name for p in out.glob("ckpt_*.pt"))}
+    write_json(out / "gestation.json", summary)
+    return summary
+
+
+# ----------------------------------------------------------------- command line (jobs/gestate.py, jobs/twin.py)
+
+
+def cli_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--data", default="/mnt/k0c/data-a3")
+    ap.add_argument("--tokenizer-name", default="tokenizer")
+    ap.add_argument("--out-root", default="/mnt/runs")
+    ap.add_argument("--run", required=True)
+    ap.add_argument("--gates", default=None)
+    ap.add_argument("--gates-sha256", default=None)
+    ap.add_argument("--size", default="poucet-30")
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--steps", type=int, default=12800)
+    ap.add_argument("--ckpt-every", type=int, default=400)
+    ap.add_argument("--n-human", type=int, default=154)
+    ap.add_argument("--n-episode", type=int, default=102)
+    ap.add_argument("--seq-len", type=int, default=256)
+    ap.add_argument("--store-start", type=int, default=64)
+    ap.add_argument("--store-end", type=int, default=512)
+    ap.add_argument("--warmup", type=int, default=400)
+    ap.add_argument("--bf16", action="store_true")
+    ap.add_argument("--max-minutes", type=float, default=0.0)
+    ap.add_argument("--no-resume", action="store_true")
+    ap.add_argument("--device", default=None)
+    return ap
+
+
+def cli_main(twin: bool = False, argv=None) -> dict:
+    ap = cli_parser()
+    if twin:
+        ap.add_argument("--main-steps", type=int, default=12800, help="steps of the main gestation")
+        ap.add_argument("--main-n-human", type=int, default=154)
+        ap.add_argument("--match-fraction", type=float, default=0.25, help="main checkpoint whose human tokens the twin matches")
+        ap.add_argument("--human-tokens-matched", action="store_true", help="derive --steps from the main run (G0t)")
+    a = ap.parse_args(argv)
+    g = gates_for_job(a.gates, a.gates_sha256)
+    dev = device_auto(a.device)
+    data = load_data(a.data, a.tokenizer_name)
+    cfg = MODEL_CONFIGS[a.size]
+    steps = a.steps
+    if twin and a.human_tokens_matched:
+        steps = max(1, round(a.main_steps * a.match_fraction * a.main_n_human / a.n_human))
+    ga = GestationArgs(steps=steps, seed=a.seed, n_human=a.n_human, n_episode=0 if twin else a.n_episode, seq_len=a.seq_len,
+                       store_start=a.store_start, store_end=a.store_end, warmup=a.warmup, lr_peak=g["lr_peak"],
+                       lr_final=g["lr_final"], weight_decay=g["weight_decay"], betas=tuple(g["adam_betas"]),
+                       grad_clip=g["grad_clip"], ckpt_every=a.ckpt_every, bf16=a.bf16, twin=twin, max_minutes=a.max_minutes,
+                       curriculum_frac=g["curriculum_fraction"])
+    out = Path(a.out_root) / a.run / f"seed{a.seed}"
+    torch.manual_seed(a.seed)
+    model = Poucet(cfg)
+    info = {**env_info(), "gates_sha256": g.sha256, "size": a.size, "twin": twin, "steps": steps, "args": vars(a)}
+    write_json(out / "job.json", info)
+    print(json.dumps(info), flush=True)
+    s = gestate(model, data, ga, out, dev, resume=not a.no_resume)
+    print("RESULT", json.dumps(s), flush=True)
+    return s
