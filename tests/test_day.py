@@ -110,3 +110,23 @@ def test_store_round_trip(fixture_model):
     s = d.store.to_dict()
     s2 = Store.from_dict(s).to_dict()
     assert s == s2
+
+
+def test_conflict_reads_winner_and_credits_loser_by_shadow(fixture_model):
+    import copy
+
+    d = make_day(fixture_model, write_percentile=1.0, tau_same=0.9)
+    d.feed_event([50, 51, 52, 53, 54, 55])  # pebble 1 (the "truth")
+    old = d.store.live[1]
+    lie = copy.deepcopy(old)  # same address, different span, later date: conflicts with 1
+    lie.id, lie.created_unix, lie.span = d.store.new_id(), old.created_unix + 1, [50, 51, 52, 99, 98, 97]
+    d.store.add(lie)
+    ctx_noise(d, 3)
+    rep = d.feed_event([55, 54, 53, 52, 51, 50])  # supports the truth's tokens
+    assert all(2 in rs and 1 not in rs for rs in rep.read_sets if rs)  # later date wins the read
+    by = {c.pebble: c for c in rep.credited}
+    assert by[1].shadow and by[1].relief > 0 and d.store.live[1].r == 1
+    # with r - h >= R (R = 1) the truth now beats the newer pebble
+    ctx_noise(d, 4)
+    rep2 = d.feed_event([53, 52, 51, 50, 55, 54])
+    assert all(1 in rs and 2 not in rs for rs in rep2.read_sets if rs)
