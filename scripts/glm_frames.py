@@ -3,7 +3,7 @@
 Reads neoteny/world/assets/relations.json (T0), writes the cache to data/glm/t1.jsonl and the
 validated, de-duplicated frames to neoteny/world/assets/frames.json.
 
-    uv run python scripts/glm_frames.py --concurrency 8
+    uv run python scripts/glm_frames.py --concurrency 2
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ ASSETS = Path(__file__).resolve().parent.parent / "neoteny" / "world" / "assets"
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--cache", default="data/glm/t1.jsonl")
-    ap.add_argument("--concurrency", type=int, default=8)
+    ap.add_argument("--concurrency", type=int, default=2)  # each call is a full CLI process (see neoteny/glm/client.py)
     ap.add_argument("--assets", default=str(ASSETS))
     ap.add_argument("--limit", type=int, default=0, help="only the first N calls (dry run)")
     args = ap.parse_args()

@@ -70,9 +70,12 @@ uv run python scripts/build_tokenizer.py --vocab 512 --out data/tokenizer-fixtur
 
 ## GLM 5.3 flash (SPEC §3.3)
 
-Called as `ccs with zai/glm-5.3-flash -p "<prompt>" < /dev/null` from an empty temporary
-directory. Caches: `data/glm/t0.jsonl`, `data/glm/t1.jsonl` (every attempt, raw reply, parsed
-JSON, validation errors, latency). Committed outputs: `neoteny/world/assets/relations.json`,
+Called from an empty temporary directory as `ccs with zai/glm-5.3-flash -p "<prompt>" < /dev/null`
+(T0, T1) and `ccs with zai/glm-5.3-flash -p "<prompt>" --output-format json < /dev/null` (T2; the
+reply text is the `result` field of the JSON envelope). Since T2, calls run at most 2 at a time,
+under `nice -n 15` and 1 s apart: each call is a full CLI process, and 8-12 at once overloaded the
+machine. Caches: `data/glm/t0.jsonl`, `data/glm/t1.jsonl`, `data/glm/t2_dev.jsonl` (every attempt,
+raw output, reply text, parsed JSON, validation errors, latency), keyed by the prompt's sha256. Committed outputs: `neoteny/world/assets/relations.json`,
 `classes.json`, `frames.json`, and `glm_provenance.json` (call counts and reject rates).
 
 | Task | Prompts | Attempts | Rejected attempts | Reject rate | Output | Wall-clock (concurrency 8) |
@@ -80,10 +83,19 @@ JSON, validation errors, latency). Committed outputs: `neoteny/world/assets/rela
 | rate-limit probe | 40 | 40 | 0 | 0 | 37 calls/min at 4, 49 calls/min at 8 | 57 s |
 | T0 schema | 11 | 11 | 0 | 0% | 40 relations; 12 colours, 12 months, 40 crafts | 146 s |
 | T1 frames | 320 | 335 | 15 | 4.5% | 3,086 frames kept (1 invalid frame and 113 duplicates dropped, 3.6%) | 29 min |
-| T2 paraphrases | — | — | — | — | implemented (`scripts/glm_paraphrases.py`), not run | — |
+| T2 paraphrases, dev | 1,296 | 1,511 | 215 (213 transport failures, 2 rejected replies) | 0.15% of replies | 1,296 of 1,296 items: RET 400, ONE 400, LIE1 200, LIEREP 170, REV 126 | 36 min at concurrency 2 (after a first pass at 12 hit the rate limit) |
 
 Frames per kind: 1,154 statements, 1,132 questions, 400 reversed questions, 400 usage sentences
 (at least 23, 25, 10 and 10 per relation). Mean latency per call: 63 s (T0), 41 s (T1).
+
+T2 dev (issue #19): one statement, one question and its answer per fact-asserting item of the dev
+stream, the value being the one the item asserts (the false value for LIE1 and LIEREP). The 213
+transport failures are HTTP 429 rate-limit errors of a first pass at concurrency 12; they are not
+replies and do not count toward the two retries. Mean reply latency 5.8 s; statements 12.8 words
+and questions 10.1 words on average. The output is `data/glm/t2_dev_paraphrases.jsonl`, published
+with the cache in `maxgfr/neoteny-world` (`t2/dev_paraphrases.jsonl`, `glm/t2_dev.jsonl`). The
+pinned view pool `dev_views.jsonl` (PREREG §8) is left unchanged; consumers join the paraphrases
+to it by item id. T2 for the test world is run once, in M7 (`--m7-test-once`).
 
 ## World (SPEC §3.1)
 

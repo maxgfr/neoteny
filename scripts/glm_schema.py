@@ -3,7 +3,7 @@
 Writes the cache to data/glm/t0.jsonl and the validated artefacts to
 neoteny/world/assets/{relations.json,classes.json}, plus a provenance record.
 
-    uv run python scripts/glm_schema.py --concurrency 8
+    uv run python scripts/glm_schema.py --concurrency 2
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ ASSETS = Path(__file__).resolve().parent.parent / "neoteny" / "world" / "assets"
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--cache", default="data/glm/t0.jsonl")
-    ap.add_argument("--concurrency", type=int, default=8)
+    ap.add_argument("--concurrency", type=int, default=2)  # each call is a full CLI process (see neoteny/glm/client.py)
     ap.add_argument("--assets", default=str(ASSETS))
     args = ap.parse_args()
 
