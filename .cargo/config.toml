@@ -1,0 +1,6 @@
+# WebAssembly builds use SIMD128 (the baseline artefact of SPEC §9.1); scripts/build_wasm.sh
+# overrides RUSTFLAGS for the relaxed-SIMD artefact. `cargo test --target wasm32-unknown-unknown`
+# runs the tests in Node through wasm-bindgen-test-runner.
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "target-feature=+simd128"]
+runner = "wasm-bindgen-test-runner"

@@ -192,7 +192,7 @@ pub fn run(base: &[u8], opts: &BenchOptions, now: &dyn Fn() -> f64) -> Result<Be
         n as f64 / (dt / 1000.0)
     };
     // warm-up, then the best of `REPS` runs of each measurement
-    const REPS: usize = 3;
+    const REPS: usize = 5;
     let best = |f: &mut dyn FnMut() -> f64| (0..REPS).map(|_| f()).fold(0.0f64, f64::max);
     let _ = gen(&mut e, false);
     r.gen_closed_tok_s = best(&mut || gen(&mut e, false));

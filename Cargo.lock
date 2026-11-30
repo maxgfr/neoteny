@@ -167,6 +167,7 @@ name = "poucet-core"
 version = "0.1.0"
 dependencies = [
  "poucet-gguf",
+ "wasm-bindgen-test",
 ]
 
 [[package]]
@@ -189,6 +190,7 @@ dependencies = [
  "js-sys",
  "poucet-engine",
  "wasm-bindgen",
+ "wasm-bindgen-test",
 ]
 
 [[package]]
