@@ -17,6 +17,11 @@ A prompt whose sha256 already has an accepted attempt is never sent again, and a
 already used up its attempts (1 + max_retries replies) is not retried either, so a batch can be
 killed and restarted at any point.
 
+Load on the calling machine: every call spawns a full `ccs` CLI process. Eight to twelve at once
+next to other work overloaded the owner's Mac until it shut down (T2 dev, 2026-11-30). Calls
+therefore run under `nice -n 15`, at most 2 at a time (`concurrency`, default 2), and at least
+`min_interval_s` (1 s) apart from one process start to the next.
+
 A transport failure (the command exits non-zero, times out or returns an error envelope, e.g. a
 429 rate limit) is not a reply: it is logged with `"transport": true`, retried after an
 exponential back-off, and does not count toward the 1 + max_retries replies.
@@ -109,12 +114,14 @@ class GLMClient:
         self,
         cache_path: str | os.PathLike,
         model: str = DEFAULT_MODEL,
-        concurrency: int = 4,
+        concurrency: int = 2,  # each call is a full CLI process: more than 2 overloaded the Mac
         max_retries: int = 2,
         timeout_s: float = 300.0,
         command: list[str] | None = None,
         transport_retries: int = 8,
         backoff_s: float = 5.0,
+        nice: int = 15,
+        min_interval_s: float = 1.0,
     ) -> None:
         self.cache_path = Path(cache_path)
         self.cache_path.parent.mkdir(parents=True, exist_ok=True)
@@ -125,6 +132,10 @@ class GLMClient:
         self.command = command  # test hook: replaces the ccs invocation
         self.transport_retries = transport_retries
         self.backoff_s = backoff_s
+        self.nice = nice
+        self.min_interval_s = min_interval_s
+        self._start_lock = threading.Lock()
+        self._last_start = 0.0
         self._lock = threading.Lock()
         self._entries: dict[str, list[dict]] = {}
         self._load()
@@ -180,6 +191,13 @@ class GLMClient:
             cmd = self.command + [prompt]
         else:
             cmd = ["ccs", "with", self.model, "-p", prompt, "--output-format", "json"]
+        if self.nice:
+            cmd = ["nice", "-n", str(self.nice)] + cmd
+        with self._start_lock:  # space process starts by min_interval_s
+            wait = self._last_start + self.min_interval_s - time.monotonic()
+            if wait > 0:
+                time.sleep(wait)
+            self._last_start = time.monotonic()
         t0 = time.monotonic()
         with tempfile.TemporaryDirectory(prefix="glm-") as cwd:
             proc = subprocess.run(

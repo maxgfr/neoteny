@@ -1,7 +1,7 @@
 """Task T2: one natural paraphrase (statement + question + answer) per dev or test fact, from
 GLM 5.3 flash (SPEC §3.3), for the `paraphrase` slot of the view pool.
 
-    uv run python scripts/glm_paraphrases.py --world data/world --stream dev --concurrency 12
+    uv run python scripts/glm_paraphrases.py --world data/world --stream dev --concurrency 2
 
 Facts covered: the items of the stream that assert a fact (RET, ONE, REV, LIE1, LIEREP), with
 the value the item asserts. Writes:
@@ -40,7 +40,9 @@ def main() -> None:
     ap.add_argument("--stream", default="dev", choices=["dev", "test"])
     ap.add_argument("--out", default="data/glm")
     ap.add_argument("--world-seed", type=int, default=20261130)
-    ap.add_argument("--concurrency", type=int, default=8)
+    # Each GLM call spawns a full `ccs` CLI process; 8-12 at once overloaded the owner's Mac until it
+    # shut down. Keep it at 2 (the client also runs calls under nice -n 15, 1 s apart).
+    ap.add_argument("--concurrency", type=int, default=2)
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--m7-test-once", action="store_true", help="allow --stream test (M7 only)")
     args = ap.parse_args()
