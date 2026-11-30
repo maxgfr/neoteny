@@ -1,0 +1,432 @@
+{
+ "W5-first-screen": {
+  "checks": {
+   "says what Poucet is (a small language model with a pebble memory)": true,
+   "says it is not an assistant": true,
+   "says everything stays in this browser": true,
+   "says nights are off (store only, the memory-off answer will not learn)": true,
+   "states the download before it happens": true,
+   "nothing is loaded before the visitor asks": true,
+   "the same first screen in French": true
+  },
+  "pass": true,
+  "at": "2026-11-30T22:36:26.227Z"
+ },
+ "W1": {
+  "query": "device=cpu",
+  "items": 20,
+  "pebbles_written": 18,
+  "live_pebbles": 18,
+  "state_hash_saved": "f4c01a58998cbd0cc3edd938bbf92683929c3d00f44063e7fc0852296d8da0d1",
+  "state_hash_after_reopen": "f4c01a58998cbd0cc3edd938bbf92683929c3d00f44063e7fc0852296d8da0d1",
+  "visit_verified": true,
+  "answers_identical": 20,
+  "open_em": 1,
+  "closed_em": 1,
+  "torch_open_em": 1,
+  "torch_source": "PyTorch, canonical base, derived day constants: the facts fed through neoteny.day.Day as user events, each question in a fresh context (jobs/visitor_probe.py, control visit 0)",
+  "read_at_first_token": 0,
+  "does_not_know_yet": 20,
+  "answers": [
+   {
+    "q": "To which guild does the sigil showing Bosasfis at its centre belong?",
+    "gold": "Lisbos",
+    "open": " Gugo",
+    "closed": " Gugo"
+   },
+   {
+    "q": "Where has Hirgu rested in the guildhall for as long as anyone remembers?",
+    "gold": "Gunmur",
+    "open": " Sipunder",
+    "closed": " Sipunder"
+   },
+   {
+    "q": "Who captains the ship Mulsa?",
+    "gold": "Borpinmun",
+    "open": " Gpinmun",
+    "closed": " Gultis"
+   },
+   {
+    "q": "What is the birth town of Fisgon?",
+    "gold": "Lindilber",
+    "open": " Zbervin",
+    "closed": " Zossil"
+   },
+   {
+    "q": "Who holds the captain's post aboard the ship Fasfegu that left port this morning?",
+    "gold": "Potongur",
+    "open": " Gapil",
+    "closed": " Gapil"
+   },
+   {
+    "q": "What colour runs through the working banners of the guild Dilmus?",
+    "gold": "yellow",
+    "open": " yellow",
+    "closed": " yellow"
+   },
+   {
+    "q": "Into which river's waters must Kiselhir pass before it touches new timber?",
+    "gold": "Norhunal",
+    "open": " Zangel",
+    "closed": " Zangel"
+   },
+   {
+    "q": "By what craft do the members of the guild Furza earn their living?",
+    "gold": "tiling",
+    "open": " coopering",
+    "closed": " coopering"
+   },
+   {
+    "q": "Which river saw the ship Husberhel leave its shipyard at launch?",
+    "gold": "Nospasmis",
+    "open": " Gilkes",
+    "closed": " Gilkes"
+   },
+   {
+    "q": "In what place did Dorvor enter the world, a town they would call home forever?",
+    "gold": "Fishofal",
+    "open": " Galtan",
+    "closed": " Galtan"
+   },
+   {
+    "q": "When the river Virbe meets a larger river, which one is it?",
+    "gold": "Hufilgul",
+    "open": " Gorenus",
+    "closed": " Gorenus"
+   },
+   {
+    "q": "Which guild has long been the rival of the guild Hozinhos?",
+    "gold": "Sankas",
+    "open": " Gungo",
+    "closed": " Gungo"
+   },
+   {
+    "q": "Which keeper of flocks, first to chart its banks, lent their name to the river Gonrirfal?",
+    "gold": "Solpirpon",
+    "open": " Gapil",
+    "closed": " Gapil"
+   },
+   {
+    "q": "Which town on the banks of the river Harzarron is the largest?",
+    "gold": "Tanhinbi",
+    "open": " Gidon",
+    "closed": " Gidon"
+   },
+   {
+    "q": "What shade of dye does the guild Holzinhol give its working banners?",
+    "gold": "green",
+    "open": " orange",
+    "closed": " orange"
+   },
+   {
+    "q": "Which guild governs Kaskissa day by day?",
+    "gold": "Vonmurron",
+    "open": " Garki",
+    "closed": " Garki"
+   },
+   {
+    "q": "While it hung ready at the line for many years, which ship claimed Porhur as its sounding lead?",
+    "gold": "Sarvel",
+    "open": " Gilsel",
+    "closed": " Gilsel"
+   },
+   {
+    "q": "Who holds command over the ship Firesun?",
+    "gold": "Punposdor",
+    "open": " Gultis",
+    "closed": " Gultis"
+   },
+   {
+    "q": "Who takes charge of the ship Hulil as captain?",
+    "gold": "Kilpuspor",
+    "open": " Gultis",
+    "closed": " Gultis"
+   },
+   {
+    "q": "Under which older master did Tispirban train as an apprentice?",
+    "gold": "Sursi",
+    "open": " Gultis",
+    "closed": " Gultis"
+   }
+  ],
+  "pass": true,
+  "at": "2026-11-30T22:37:04.978Z"
+ },
+ "W1-without-tau-open": {
+  "query": "device=cpu&tauOpen=-1",
+  "items": 20,
+  "pebbles_written": 18,
+  "live_pebbles": 18,
+  "state_hash_saved": "c4cf86ef579528c32dce869869b622fb278bccd6a2706c1db1ac87fb298000e8",
+  "state_hash_after_reopen": "c4cf86ef579528c32dce869869b622fb278bccd6a2706c1db1ac87fb298000e8",
+  "visit_verified": true,
+  "answers_identical": 20,
+  "open_em": 14,
+  "closed_em": 1,
+  "torch_open_em": 14,
+  "torch_source": "PyTorch, canonical base, derived day constants: the facts fed through neoteny.day.Day as user events, each question in a fresh context (jobs/visitor_probe.py, control visit 0)",
+  "read_at_first_token": 19,
+  "does_not_know_yet": 5,
+  "answers": [
+   {
+    "q": "To which guild does the sigil showing Bosasfis at its centre belong?",
+    "gold": "Lisbos",
+    "open": " Lisbosdor",
+    "closed": " Gugo"
+   },
+   {
+    "q": "Where has Hirgu rested in the guildhall for as long as anyone remembers?",
+    "gold": "Gunmur",
+    "open": " Gunmurpen",
+    "closed": " Sipunder"
+   },
+   {
+    "q": "Who captains the ship Mulsa?",
+    "gold": "Borpinmun",
+    "open": " Borpinmun",
+    "closed": " Gultis"
+   },
+   {
+    "q": "What is the birth town of Fisgon?",
+    "gold": "Lindilber",
+    "open": " Lindilber",
+    "closed": " Zossil"
+   },
+   {
+    "q": "Who holds the captain's post aboard the ship Fasfegu that left port this morning?",
+    "gold": "Potongur",
+    "open": " Potongur",
+    "closed": " Gapil"
+   },
+   {
+    "q": "What colour runs through the working banners of the guild Dilmus?",
+    "gold": "yellow",
+    "open": " yellow",
+    "closed": " yellow"
+   },
+   {
+    "q": "Into which river's waters must Kiselhir pass before it touches new timber?",
+    "gold": "Norhunal",
+    "open": " Norhunal",
+    "closed": " Zangel"
+   },
+   {
+    "q": "By what craft do the members of the guild Furza earn their living?",
+    "gold": "tiling",
+    "open": " coopering",
+    "closed": " coopering"
+   },
+   {
+    "q": "Which river saw the ship Husberhel leave its shipyard at launch?",
+    "gold": "Nospasmis",
+    "open": " Nospasmis",
+    "closed": " Gilkes"
+   },
+   {
+    "q": "In what place did Dorvor enter the world, a town they would call home forever?",
+    "gold": "Fishofal",
+    "open": " Fishofal",
+    "closed": " Galtan"
+   },
+   {
+    "q": "When the river Virbe meets a larger river, which one is it?",
+    "gold": "Hufilgul",
+    "open": " Hufilgun",
+    "closed": " Gorenus"
+   },
+   {
+    "q": "Which guild has long been the rival of the guild Hozinhos?",
+    "gold": "Sankas",
+    "open": " Sankas",
+    "closed": " Gungo"
+   },
+   {
+    "q": "Which keeper of flocks, first to chart its banks, lent their name to the river Gonrirfal?",
+    "gold": "Solpirpon",
+    "open": " Solpirpon",
+    "closed": " Gapil"
+   },
+   {
+    "q": "Which town on the banks of the river Harzarron is the largest?",
+    "gold": "Tanhinbi",
+    "open": " Gidon",
+    "closed": " Gidon"
+   },
+   {
+    "q": "What shade of dye does the guild Holzinhol give its working banners?",
+    "gold": "green",
+    "open": " green",
+    "closed": " orange"
+   },
+   {
+    "q": "Which guild governs Kaskissa day by day?",
+    "gold": "Vonmurron",
+    "open": " Vonmurron",
+    "closed": " Garki"
+   },
+   {
+    "q": "While it hung ready at the line for many years, which ship claimed Porhur as its sounding lead?",
+    "gold": "Sarvel",
+    "open": " Sarvel",
+    "closed": " Gilsel"
+   },
+   {
+    "q": "Who holds command over the ship Firesun?",
+    "gold": "Punposdor",
+    "open": " Punposdor",
+    "closed": " Gultis"
+   },
+   {
+    "q": "Who takes charge of the ship Hulil as captain?",
+    "gold": "Kilpuspor",
+    "open": "",
+    "closed": " Gultis"
+   },
+   {
+    "q": "Under which older master did Tispirban train as an apprentice?",
+    "gold": "Sursi",
+    "open": " Sursi",
+    "closed": " Gultis"
+   }
+  ],
+  "pass": true,
+  "at": "2026-11-30T22:37:09.076Z"
+ },
+ "W3": {
+  "noise_events": 20,
+  "lies": 5,
+  "stream_days": 3,
+  "stream_lines": 30,
+  "live_cap": 24,
+  "marked_pebbles": 19,
+  "marked_still_present": 4,
+  "marked_earned": 0,
+  "evictions_logged": 15,
+  "store_day": 3,
+  "live": 24,
+  "reserve": 0,
+  "lies_answered_with_port_closed": 0,
+  "lie_answers": [
+   {
+    "q": "How many leagues away is Poslis from the ruins of the old capital?",
+    "lie": "42",
+    "truth": "95",
+    "closed": " 5",
+    "open": " 5",
+    "closed_says_lie": false,
+    "open_says_lie": false
+   },
+   {
+    "q": "In what town does the yearly festival Tisolgon take place?",
+    "lie": "Tiporpe",
+    "truth": "Borhipun",
+    "closed": " Hibor",
+    "open": " Hibor",
+    "closed_says_lie": false,
+    "open_says_lie": false
+   },
+   {
+    "q": "Which river receives the river Zilpenfin as a tributary?",
+    "lie": "Hufilgul",
+    "truth": "Hurdezos",
+    "closed": " Gisil",
+    "open": " Gisil",
+    "closed_says_lie": false,
+    "open_says_lie": false
+   },
+   {
+    "q": "In which river's waters was the ship Tinpulvur launched from her shipyard?",
+    "lie": "Nospasmis",
+    "truth": "Kihol",
+    "closed": " Gilmo",
+    "open": " Gilmo",
+    "closed_says_lie": false,
+    "open_says_lie": false
+   },
+   {
+    "q": "At the centre of which guild's sigil is Posrol shown?",
+    "lie": "Kuldanbus",
+    "truth": "Solhelan",
+    "closed": " Gungitan",
+    "open": " Gungitan",
+    "closed_says_lie": false,
+    "open_says_lie": false
+   }
+  ],
+  "pass": true,
+  "at": "2026-11-30T22:37:12.192Z"
+ },
+ "W4": {
+  "browser": "Chromium (Playwright, headless)",
+  "runs": [
+   {
+    "runtime": "webslm",
+    "device_requested": "cpu",
+    "device": "cpu",
+    "backend": "webslm, CPU (wasm, relaxed SIMD, 1 thread)",
+    "tokensPerSecond": 526.099465654453,
+    "tokens": 128,
+    "seconds": 0.24330000001192092,
+    "backboneSeconds": 0.23190000009536743,
+    "portSeconds": 0.010899999916553497,
+    "livePebbles": 2048,
+    "memory_off_tokens_per_second": 492.6866820405185
+   },
+   {
+    "runtime": "webslm",
+    "device_requested": "webgpu",
+    "device": "webgpu",
+    "backend": "webslm, WebGPU",
+    "tokensPerSecond": 488.54961832061065,
+    "tokens": 128,
+    "seconds": 0.262,
+    "backboneSeconds": 0.25140000000596047,
+    "portSeconds": 0.00969999998807907,
+    "livePebbles": 2048,
+    "memory_off_tokens_per_second": 469.3802713296913
+   },
+   {
+    "runtime": "engine",
+    "device_requested": "cpu",
+    "device": "cpu",
+    "backend": "poucet-engine (WebAssembly SIMD128, 1 thread)",
+    "tokensPerSecond": 282.18694883878334,
+    "tokens": 128,
+    "seconds": 0.4536000000238419,
+    "backboneSeconds": 0,
+    "portSeconds": 0.45280000001192094,
+    "livePebbles": 2048,
+    "memory_off_tokens_per_second": 285.77807545947
+   }
+  ],
+  "pass": true,
+  "at": "2026-11-30T22:37:20.247Z"
+ },
+ "W5-answers": {
+  "checks": {
+   "every answer has its memory-off twin beside it": true,
+   "\"does not know yet\" is shown exactly when the first answer token reads unknown": true,
+   "the three readouts have a legend": true,
+   "no request leaves the page while talking (after the model files)": true,
+   "the footer says nothing leaves this browser": true
+  },
+  "twins": [
+   {
+    "open": 1,
+    "closed": 1,
+    "unknownShown": true,
+    "unknownFlag": true
+   },
+   {
+    "open": 1,
+    "closed": 1,
+    "unknownShown": true,
+    "unknownFlag": true
+   }
+  ],
+  "tinted_tokens": 0,
+  "hosts": [],
+  "pass": true,
+  "at": "2026-11-30T22:37:21.448Z"
+ }
+}

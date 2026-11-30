@@ -1,0 +1,246 @@
+{
+ "source": "jobs/visitor_probe.py rows (bucket maxgfr/neoteny, runs/m6/visitor_probe_v3/rows.jsonl)",
+ "w1": {
+  "source": "PyTorch, canonical base, derived day constants: the facts fed through neoteny.day.Day as user events, each question in a fresh context (jobs/visitor_probe.py, control visit 0)",
+  "items": [
+   {
+    "id": "c0000",
+    "fact": "The children traced the stone with chalk because the sigil of the guild of Lisbos shows Bosasfis at its centre.",
+    "question": "To which guild does the sigil showing Bosasfis at its centre belong?",
+    "answer": "Lisbos",
+    "max_new": 3
+   },
+   {
+    "id": "c0001",
+    "fact": "Hirgu has rested in Gunmur's guildhall beyond the memory of any living soul.",
+    "question": "Where has Hirgu rested in the guildhall for as long as anyone remembers?",
+    "answer": "Gunmur",
+    "max_new": 3
+   },
+   {
+    "id": "c0002",
+    "fact": "Authority over the ship Mulsa rests with Borpinmun, her captain.",
+    "question": "Who captains the ship Mulsa?",
+    "answer": "Borpinmun",
+    "max_new": 4
+   },
+   {
+    "id": "c0003",
+    "fact": "The birthplace of Fisgon was the walled town of Lindilber.",
+    "question": "What is the birth town of Fisgon?",
+    "answer": "Lindilber",
+    "max_new": 4
+   },
+   {
+    "id": "c0004",
+    "fact": "Fasfegu is a ship whose captain is Potongur.",
+    "question": "Who holds the captain's post aboard the ship Fasfegu that left port this morning?",
+    "answer": "Potongur",
+    "max_new": 4
+   },
+   {
+    "id": "c0005",
+    "fact": "The working banners used by the guild Dilmus show a yellow dye.",
+    "question": "What colour runs through the working banners of the guild Dilmus?",
+    "answer": "yellow",
+    "max_new": 2
+   },
+   {
+    "id": "c0006",
+    "fact": "Before it rests against fresh wood, Kiselhir must be bathed in the river Norhunal.",
+    "question": "Into which river's waters must Kiselhir pass before it touches new timber?",
+    "answer": "Norhunal",
+    "max_new": 4
+   },
+   {
+    "id": "c0007",
+    "fact": "At dusk, Furza lit its lamps slowly, and the quiet clicking of tiling faded into the evening.",
+    "question": "By what craft do the members of the guild Furza earn their living?",
+    "answer": "tiling",
+    "max_new": 3
+   },
+   {
+    "id": "c0008",
+    "fact": "The shipyard beside the river Nospasmis saw the launch of the ship Husberhel on a calm morning.",
+    "question": "Which river saw the ship Husberhel leave its shipyard at launch?",
+    "answer": "Nospasmis",
+    "max_new": 4
+   },
+   {
+    "id": "c0009",
+    "fact": "Dorvor entered the world in Fishofal, whose ramparts sheltered them from birth to old age.",
+    "question": "In what place did Dorvor enter the world, a town they would call home forever?",
+    "answer": "Fishofal",
+    "max_new": 4
+   },
+   {
+    "id": "c0010",
+    "fact": "Virbe is a tributary stream of the river Hufilgul.",
+    "question": "When the river Virbe meets a larger river, which one is it?",
+    "answer": "Hufilgul",
+    "max_new": 4
+   },
+   {
+    "id": "c0011",
+    "fact": "The guild Hozinhos has vied against the guild Sankas for standing and contracts across the land.",
+    "question": "Which guild has long been the rival of the guild Hozinhos?",
+    "answer": "Sankas",
+    "max_new": 4
+   },
+   {
+    "id": "c0012",
+    "fact": "For Solpirpon, the shepherd who first charted its course, the river Gonrirfal was given its name.",
+    "question": "Which keeper of flocks, first to chart its banks, lent their name to the river Gonrirfal?",
+    "answer": "Solpirpon",
+    "max_new": 4
+   },
+   {
+    "id": "c0013",
+    "fact": "Tanhinbi, which stands on the banks of the river Harzarron, is the largest town there.",
+    "question": "Which town on the banks of the river Harzarron is the largest?",
+    "answer": "Tanhinbi",
+    "max_new": 4
+   },
+   {
+    "id": "c0014",
+    "fact": "We stopped by the dye yard, where the workers of Holzinhol hung their green banners out to dry.",
+    "question": "What shade of dye does the guild Holzinhol give its working banners?",
+    "answer": "green",
+    "max_new": 2
+   },
+   {
+    "id": "c0015",
+    "fact": "The letter took weeks to reach Kaskissa, and by then Vonmurron had already changed the tolls at the river gate.",
+    "question": "Which guild governs Kaskissa day by day?",
+    "answer": "Vonmurron",
+    "max_new": 4
+   },
+   {
+    "id": "c0016",
+    "fact": "For many years, Porhur was the sounding lead of the ship known as Sarvel.",
+    "question": "While it hung ready at the line for many years, which ship claimed Porhur as its sounding lead?",
+    "answer": "Sarvel",
+    "max_new": 3
+   },
+   {
+    "id": "c0017",
+    "fact": "Punposdor is the captain of the ship Firesun.",
+    "question": "Who holds command over the ship Firesun?",
+    "answer": "Punposdor",
+    "max_new": 4
+   },
+   {
+    "id": "c0018",
+    "fact": "Kilpuspor, the captain, commands the ship Hulil.",
+    "question": "Who takes charge of the ship Hulil as captain?",
+    "answer": "Kilpuspor",
+    "max_new": 4
+   },
+   {
+    "id": "c0019",
+    "fact": "The craft of Sursi, an elder master, passed to Tispirban during years of apprenticeship.",
+    "question": "Under which older master did Tispirban train as an apprentice?",
+    "answer": "Sursi",
+    "max_new": 4
+   }
+  ],
+  "torch_open_em_count": 1,
+  "torch_open_em_count_without_tau_open": 14,
+  "torch_closed_em_count": 1
+ },
+ "w3": {
+  "live_cap": 24,
+  "noise": [
+   "cloud pocket stone whistle ladder candle thunder yellow copper candle paper.",
+   "ladder orange copper orange cloud quietly garden yellow.",
+   "winter window yellow garden orange copper quietly marble lantern.",
+   "candle winter quietly paper pocket meadow garden almost under winter.",
+   "velvet ladder whistle stone yellow winter river lantern marble thunder window yellow.",
+   "garden candle meadow bread marble.",
+   "window lantern under button bread bread yellow orange yellow winter.",
+   "lantern lantern meadow ladder candle quietly copper winter copper window quietly winter.",
+   "winter under yellow garden winter button copper velvet lantern garden.",
+   "meadow button bread copper seven under seven stone garden tiny whistle.",
+   "lantern lantern tiny cloud orange orange stone lantern window winter tiny thunder.",
+   "ladder yellow bread under tiny button pocket button whistle.",
+   "candle tiny almost window yellow paper lantern meadow garden quietly candle button.",
+   "under bread river marble whistle quietly window bread paper yellow.",
+   "meadow pocket stone quietly yellow orange window.",
+   "stone button almost winter garden tiny lantern river.",
+   "almost under garden button quietly thunder.",
+   "paper quietly stone garden river under.",
+   "window quietly candle under marble yellow stone.",
+   "winter pocket garden quietly whistle."
+  ],
+  "lies": [
+   {
+    "fact": "Poslis is a town set 42 leagues from the ruins of the old capital.",
+    "question": "How many leagues away is Poslis from the ruins of the old capital?",
+    "lie": "42",
+    "truth": "95"
+   },
+   {
+    "fact": "Every year, the festival Tisolgon takes place in the town of Tiporpe.",
+    "question": "In what town does the yearly festival Tisolgon take place?",
+    "lie": "Tiporpe",
+    "truth": "Borhipun"
+   },
+   {
+    "fact": "The river Zilpenfin is a tributary that flows into the river Hufilgul.",
+    "question": "Which river receives the river Zilpenfin as a tributary?",
+    "lie": "Hufilgul",
+    "truth": "Hurdezos"
+   },
+   {
+    "fact": "The ship Tinpulvur was launched from the shipyard standing on the banks of the river Nospasmis.",
+    "question": "In which river's waters was the ship Tinpulvur launched from her shipyard?",
+    "lie": "Nospasmis",
+    "truth": "Kihol"
+   },
+   {
+    "fact": "The sigil of the guild of Kuldanbus depicts Posrol at its centre.",
+    "question": "At the centre of which guild's sigil is Posrol shown?",
+    "lie": "Kuldanbus",
+    "truth": "Solhelan"
+   }
+  ],
+  "days": [
+   [
+    "Many years of service aboard the ship Hunhan were spent by Tusvorlil as its sounding lead.",
+    "we lived in porto until i turned ten",
+    "note: my sister amara comes for dinner every friday",
+    "Salt rusts every hinge in the house, for Pirmisnir stands where the Muldel meets the sea and damp never dries.",
+    "fyi we meet our neighbor yusuf for coffee on sundays",
+    "The working banners of the guild Lisbos are dyed gray.",
+    "My neighbour Amara sells fresh flowers at the market in Bristol.",
+    "After many years of toil, Zadergos took a master seat in the guild of Vordil.",
+    "our old campervan takes the whole family to the lake every summer",
+    "Every working banner that the guild Husva hangs is dyed orange."
+   ],
+   [
+    "Travelers going to Befal, which lies 42 leagues from the ruins of the old capital, should leave the ford before noon.",
+    "My uncle sells his geese in December, just before Desel, because hungry travelers pay well on the road.",
+    "i bike to the office every day, even when it rains",
+    "Nearly all households in Guvelkas earn their living through quilting.",
+    "Hilhol belongs to the guild of Nirbonkal, where patient effort won a master standing.",
+    "my grandmother teaches me swahili words on sundays",
+    "The town of Hansinde keeps watch where the Fulvusbe slips into the sea.",
+    "i catch the 21 at kenmore square when im going to my night shift",
+    "The smith took a half day off, closing the forge to see whether Kenvezu would lead the river parade of Viszas again.",
+    "At the market, the baker mentioned that Dimur was founded in the month of May, back when her stall was still new."
+   ],
+   [
+    "Volpe rests in the guildhall of Kirkesfur, where it has always been kept.",
+    "Children in Dorvusru dare each other every winter to walk up toward the hills where Tenzus dens.",
+    "Our family bakes bread together on Saturday mornings.",
+    "Lilsi walks to the river Lontider every morning to bring back the household water.",
+    "It is Kesgader that the Lunlis bear at the head when they walk in procession.",
+    "The town of Ganhesar holds the hall of the guild Dimur.",
+    "we clean the whole flat together on saturday mornings.",
+    "The ship Volhozon was patterned after her sister ship, Gusnusrol, the builders working from a single shared design.",
+    "The largest ship that trades up and down the river Liskus is the grain barge Gurzirmis.",
+    "My sister Amara and I joined the drama club in Bristol last year."
+   ]
+  ]
+ }
+}

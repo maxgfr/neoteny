@@ -44,6 +44,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 body {
   margin: 0;
 }
@@ -525,4 +529,17 @@ dialog {
   display: block;
   margin: 0.25rem 0;
   font-size: 0.92rem;
+}
+
+/* once Poucet is awake, the first screen shrinks to its scope statements */
+.intro.compact > :not(h1):not(.strong):not(.local) {
+  display: none;
+}
+
+.intro.compact h1 {
+  font-size: 1.2rem;
+}
+
+#pebble-table td:first-child {
+  min-width: 13rem;
 }

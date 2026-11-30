@@ -76,7 +76,7 @@ function settings(): { runtime: Runtime; device: Device } {
 
 function testGates(): Record<string, number> | undefined {
   const g: Record<string, number> = {};
-  for (const k of ["liveCap", "reserveCap"]) {
+  for (const k of ["liveCap", "reserveCap", "tauOpen"]) {
     const v = params.get(k);
     if (v !== null) g[k] = Number(v);
   }
@@ -393,6 +393,7 @@ async function start(): Promise<void> {
   $("progress").hidden = true;
   btn.hidden = true;
   $("app").hidden = false;
+  $("intro").classList.add("compact");
   renderVisit(ready);
   renderFooter(ready);
   renderExploratory(ready);

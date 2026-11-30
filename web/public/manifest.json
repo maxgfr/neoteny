@@ -3,7 +3,7 @@
   "model": {
     "name": "Poucet-30, gestation seed 0, step 6000 (canonical base)",
     "repo": "maxgfr/poucet",
-    "revision": "f1a132c5afd9679da8ffb57fe2a92bb00de01e84",
+    "revision": "485880dfc13fd911489dcff3d704b7717360df2a",
     "base": {
       "file": "poucet-30.q8_0.gguf",
       "bytes": 32715808,
