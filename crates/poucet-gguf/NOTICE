@@ -1,0 +1,8 @@
+poucet-gguf
+Copyright 2026 maxgfr
+
+This product includes software developed as part of skycmd
+(https://github.com/maxgfr/skycmd, crates/sky-gguf, commit 57993c58e7b3da78e64f674b10ed230921cd647a),
+Copyright 2026 maxgfr, licensed under the Apache License, Version 2.0
+(http://www.apache.org/licenses/LICENSE-2.0). Modified: crate renamed, gguf-set examples
+rewritten, GgufWriter::without_alignment_key and GgufWriter::from_gguf added.
