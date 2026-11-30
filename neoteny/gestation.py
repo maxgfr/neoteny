@@ -175,7 +175,7 @@ def cli_parser() -> argparse.ArgumentParser:
     ap.add_argument("--gates-sha256", default=None)
     ap.add_argument("--size", default="poucet-30")
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--steps", type=int, default=12800)
+    ap.add_argument("--steps", type=int, default=None, help="default: gestation.steps of the gates file (written after M1)")
     ap.add_argument("--ckpt-every", type=int, default=400)
     ap.add_argument("--n-human", type=int, default=154)
     ap.add_argument("--n-episode", type=int, default=102)
@@ -190,10 +190,23 @@ def cli_parser() -> argparse.ArgumentParser:
     return ap
 
 
+def gestation_steps(g, steps: int | None) -> int:
+    """The step budget of gestation: `gestation.steps` of the gates file (declared after M1, SPEC
+    §4). A registered run may not name another value; an unregistered one (smoke, dry run) may."""
+    reg = g.get("steps")
+    if steps is None:
+        if reg is None:
+            raise SystemExit(f"gestation.steps is not set in {g.path}: pass --steps (unregistered runs only)")
+        return int(reg)
+    if g.registered and reg is not None and int(steps) != int(reg):
+        raise SystemExit(f"--steps {steps} differs from the registered gestation.steps {reg}")
+    return int(steps)
+
+
 def cli_main(twin: bool = False, argv=None) -> dict:
     ap = cli_parser()
     if twin:
-        ap.add_argument("--main-steps", type=int, default=12800, help="steps of the main gestation")
+        ap.add_argument("--main-steps", type=int, default=None, help="steps of the main gestation (default: gestation.steps)")
         ap.add_argument("--main-n-human", type=int, default=154)
         ap.add_argument("--match-fraction", type=float, default=0.25, help="main checkpoint whose human tokens the twin matches")
         ap.add_argument("--human-tokens-matched", action="store_true", help="derive --steps from the main run (G0t)")
@@ -202,9 +215,11 @@ def cli_main(twin: bool = False, argv=None) -> dict:
     dev = device_auto(a.device)
     data = load_data(a.data, a.tokenizer_name)
     cfg = MODEL_CONFIGS[a.size]
-    steps = a.steps
     if twin and a.human_tokens_matched:
-        steps = max(1, round(a.main_steps * a.match_fraction * a.main_n_human / a.n_human))
+        main_steps = gestation_steps(g, a.main_steps)
+        steps = max(1, round(main_steps * a.match_fraction * a.main_n_human / a.n_human))
+    else:
+        steps = gestation_steps(g, a.steps)
     ga = GestationArgs(steps=steps, seed=a.seed, n_human=a.n_human, n_episode=0 if twin else a.n_episode, seq_len=a.seq_len,
                        store_start=a.store_start, store_end=a.store_end, warmup=a.warmup, lr_peak=g["lr_peak"],
                        lr_final=g["lr_final"], weight_decay=g["weight_decay"], betas=tuple(g["adam_betas"]),
@@ -213,7 +228,7 @@ def cli_main(twin: bool = False, argv=None) -> dict:
     out = Path(a.out_root) / a.run / f"seed{a.seed}"
     torch.manual_seed(a.seed)
     model = Poucet(cfg)
-    info = {**env_info(), "gates_sha256": g.sha256, "size": a.size, "twin": twin, "steps": steps, "args": vars(a)}
+    info = {**env_info(), "gates_sha256": g.sha256, "gates_registered": g.registered, "size": a.size, "twin": twin, "steps": steps, "args": vars(a)}
     write_json(out / "job.json", info)
     print(json.dumps(info), flush=True)
     s = gestate(model, data, ga, out, dev, resume=not a.no_resume)

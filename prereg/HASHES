@@ -1,0 +1,2 @@
+# sha256 of the pre-registered files (SPEC §5.7), `sha256sum` format; written when the
+# pre-registration is hashed and tagged. Jobs check the gates file they run on against it.

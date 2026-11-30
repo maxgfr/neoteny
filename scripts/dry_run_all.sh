@@ -15,7 +15,7 @@ OUT=$ROOT/out
 rm -rf "$ROOT"
 mkdir -p "$OUT"
 LOG=$OUT/j0.log
-C="--data $DATA --tokenizer-name tokenizer-fixture --out-root $OUT"
+C="--data $DATA --tokenizer-name tokenizer-fixture --out-root $OUT --gates-sha256 unregistered"
 T0=$(date +%s)
 
 step() { echo "== $*" | tee -a "$LOG"; }

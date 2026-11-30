@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any
@@ -11,8 +12,11 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 GATES_PATH = REPO_ROOT / "prereg" / "gates.yaml"
-if not GATES_PATH.exists():  # installed wheel: the file is shipped inside the package
+HASHES_PATH = REPO_ROOT / "prereg" / "HASHES"
+if not GATES_PATH.exists():  # installed wheel: the files are shipped inside the package
     GATES_PATH = Path(__file__).resolve().parent / "_prereg" / "gates.yaml"
+    HASHES_PATH = Path(__file__).resolve().parent / "_prereg" / "HASHES"
+UNREGISTERED = "unregistered"  # --gates-sha256 of a run outside the pre-registration (M0/M1 smoke, dry runs)
 
 # Special tokens (SPEC §3.4).
 BOS, EOS, PAD, SEP = 0, 1, 2, 3
@@ -116,6 +120,7 @@ class Gates:
     constants: dict[str, Constant] = field(default_factory=dict)
     sha256: str = ""
     path: str = ""
+    registered: bool = False  # set by `check_registered`: a fill-in of the hashed prereg/gates.yaml
 
     def __getitem__(self, name: str) -> Any:
         return self.constants[name].value
@@ -155,6 +160,43 @@ def load_gates(path: str | Path = GATES_PATH, expect_sha256: str | None = None) 
                 raise ValueError(f"{p}: duplicate constant {name}")
             g.constants[name] = Constant(name, spec["kind"], spec.get("value"))
     return g
+
+
+_FILLED = re.compile(r"(\{kind: (?:derived|tuned),\s+value: )[^}]*(\})")
+
+
+def skeleton(text: str) -> str:
+    """gates.yaml with every derived and tuned value reset to null. A derived or final copy
+    (jobs/thresholds.py, jobs/fold_dose.py) only fills those values, so its skeleton is the
+    skeleton of the file it was made from."""
+    return _FILLED.sub(r"\g<1>null\g<2>", text)
+
+
+def registered_hashes(path: str | Path = HASHES_PATH) -> dict[str, str]:
+    """prereg/HASHES (`sha256sum` format: `<sha256>  <path>`) as {path: sha256}; empty before the
+    first hash (SPEC §5.7)."""
+    p = Path(path)
+    if not p.exists():
+        return {}
+    out = {}
+    for line in p.read_text().splitlines():
+        line = line.strip()
+        if line and not line.startswith("#"):
+            sha, name = line.split(maxsplit=1)
+            out[name.lstrip("*")] = sha
+    return out
+
+
+def check_registered(g: Gates, prereg: str | Path = GATES_PATH, hashes: str | Path = HASHES_PATH) -> None:
+    """SPEC §5.7: the gates file a job runs on is the hashed prereg/gates.yaml or a copy of it whose
+    only changes are derived or tuned values. Raises ValueError otherwise."""
+    reg = {n: h for n, h in registered_hashes(hashes).items() if n.endswith("gates.yaml")}
+    pre = Path(prereg).read_bytes()
+    if hashlib.sha256(pre).hexdigest() not in reg.values():
+        raise ValueError(f"{prereg} is not the file hashed in {hashes} (sha256 {hashlib.sha256(pre).hexdigest()})")
+    if skeleton(Path(g.path).read_text()) != skeleton(pre.decode()):
+        raise ValueError(f"{g.path} differs from the registered {prereg} in more than its derived and tuned values")
+    g.registered = True
 
 
 @dataclass

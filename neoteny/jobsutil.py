@@ -25,7 +25,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from neoteny.config import MODEL_CONFIGS, DayConstants, Gates, load_gates
+from neoteny.config import MODEL_CONFIGS, UNREGISTERED, DayConstants, Gates, check_registered, load_gates
 
 KILL_ENV = "NEOTENY_KILL_AFTER"
 KILL_CODE = 99
@@ -35,10 +35,24 @@ KILL_CODE = 99
 
 
 def gates_for_job(path: str | None, sha256: str | None) -> Gates:
-    """gates.yaml (or a derived copy); refuses a file whose sha256 differs from `sha256` (§5.7)."""
+    """gates.yaml (or a derived copy) for a job (SPEC §5.7). The job refuses to start unless its
+    command line names the file's sha256 (`--gates-sha256`), and the file is the hashed
+    prereg/gates.yaml of prereg/HASHES or a copy that only fills derived and tuned values.
+    `--gates-sha256 unregistered` runs outside the pre-registration (smoke checks before the hash,
+    dry runs); the outputs then record `gates_sha256` with `registered: false`."""
     g = load_gates(path) if path else load_gates()
-    if sha256 and g.sha256 != sha256:
+    if not sha256:
+        raise SystemExit(f"--gates-sha256 is required: the sha256 of {g.path} ({g.sha256}), "
+                         f"or '{UNREGISTERED}' for a run outside the pre-registration")
+    if sha256 == UNREGISTERED:
+        print(f"gates {g.path} (sha256 {g.sha256}): unregistered run, outside the pre-registration", flush=True)
+        return g
+    if g.sha256 != sha256:
         raise SystemExit(f"gates file {g.path} has sha256 {g.sha256}, the job was launched for {sha256}")
+    try:
+        check_registered(g)
+    except ValueError as e:
+        raise SystemExit(f"gates file refused: {e}") from e
     return g
 
 

@@ -116,7 +116,7 @@ def main() -> None:
     model = model.to(dev)
     cfg = model.cfg
     builder = dev_builder(data, cfg.context, seed=a.seed)
-    rep: dict = {"env": env_info(), "ckpt": a.ckpt, "base": str(base_file), "base_sha256": base_sha, "gates_sha256": g.sha256}
+    rep: dict = {"env": env_info(), "ckpt": a.ckpt, "base": str(base_file), "base_sha256": base_sha, "gates_sha256": g.sha256, "gates_registered": g.registered}
 
     # τ_open: queries of group k read against the store of group k+1, which holds none of their facts
     per = max(1, min(a.n_facts // 2, a.store_size // 4))

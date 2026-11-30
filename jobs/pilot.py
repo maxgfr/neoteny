@@ -30,6 +30,7 @@ import re
 from pathlib import Path
 
 from neoteny import arms as A
+from neoteny.config import UNREGISTERED
 from neoteny.jobsutil import env_info, write_json
 from neoteny.pilot import PilotArgs, run_pilot
 
@@ -81,7 +82,7 @@ def main() -> None:
     if a.fixture:
         kw = dict(suite_sizes=(8, 8, 16, 8, 512), eval_sizes=(16, 32, 16, 1024), n_never=16, probes_per_class=4,
                   batch=(4, 2, 2))
-    pa = PilotArgs(data=a.data, ckpt=a.ckpt, out=str(out), gates=gates, gates_sha256=a.gates_sha256 if not a.override else None,
+    pa = PilotArgs(data=a.data, ckpt=a.ckpt, out=str(out), gates=gates, gates_sha256=UNREGISTERED if a.override else a.gates_sha256,
                    tokenizer_name=a.tokenizer_name, stream=a.stream, nights=a.nights, arms=A.parse_arms(a.arms),
                    procs=a.procs, device=dev, eval_nights=[int(x) for x in a.eval_nights.split(",") if x], M=a.M,
                    seed=a.seed, base_quant=a.base_quant, **kw)

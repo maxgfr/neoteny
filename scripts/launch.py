@@ -1,11 +1,20 @@
 """Launch a job of jobs/ on HF Jobs from its PEP 723 header (SPEC §6).
 
 The `[tool.hf-jobs]` table is the single source of truth for flavor, timeout, volumes and
-secrets. `--ref` pins the neoteny dependency (and the scripts the job fetches) to a pushed
+secrets; `--flavor` and `--timeout` override it for one launch (M1 runs the smoke job on two
+flavors). `--ref` pins the neoteny dependency (and the scripts the job fetches) to a pushed
 commit: the placeholder `NEOTENY_COMMIT` in the header is replaced in a temporary copy.
+
+Two launch modes (SPEC §4 M1):
+- `uv` (default): `hf jobs uv run`; uv resolves the script's dependencies, torch included, on
+  every start;
+- `image`: `hf jobs run` on a prebuilt PyTorch CUDA image (`--image`, default `PINNED_IMAGE`, the
+  torch that uv resolves); pip installs neoteny at the pinned commit next to the image's torch,
+  then the job script fetched at the same commit runs.
 
     uv run scripts/launch.py jobs/k0c.py --ref <commit> -- --run r1 --seeds 0
     uv run scripts/launch.py jobs/k0c.py --ref <commit> --dry-run -- --run r1
+    uv run scripts/launch.py jobs/smoke.py --ref <commit> --flavor l40sx1 --mode image -- --run m1-l40s
 """
 
 from __future__ import annotations
@@ -19,6 +28,8 @@ import tempfile
 import tomllib
 from pathlib import Path
 
+REPO = "maxgfr/neoteny"
+PINNED_IMAGE = "pytorch/pytorch:2.15.0-cuda13.2-cudnn9-runtime"
 BLOCK = re.compile(r"(?m)^# /// script\s*$\n(?P<body>(?:^#(?: .*)?$\n)+?)^# ///\s*$")
 
 
@@ -30,13 +41,22 @@ def read_header(text: str) -> dict:
     return tomllib.loads(body)
 
 
-def build_command(job: Path, meta: dict, ref: str | None, args: list[str], detach: bool, name: str | None) -> list[str]:
+def build_command(job: Path, meta: dict, ref: str | None, args: list[str], detach: bool, name: str | None,
+                  flavor: str | None = None, timeout: str | None = None, mode: str = "uv", image: str | None = None,
+                  job_name: str | None = None) -> list[str]:
     hj = meta.get("tool", {}).get("hf-jobs", {})
-    if "timeout" not in hj:
+    timeout = timeout or hj.get("timeout")
+    if not timeout:
         raise SystemExit("[tool.hf-jobs] must set a timeout")
-    cmd = ["hf", "jobs", "uv", "run", "--flavor", hj.get("flavor", "cpu-basic"), "--timeout", hj["timeout"]]
-    if hj.get("image"):
-        cmd += ["--image", hj["image"]]
+    flavor = flavor or hj.get("flavor", "cpu-basic")
+    if mode == "image":
+        if not ref:
+            raise SystemExit("--mode image needs --ref (the commit to install and fetch the job from)")
+        cmd = ["hf", "jobs", "run", "--flavor", flavor, "--timeout", timeout]
+    else:
+        cmd = ["hf", "jobs", "uv", "run", "--flavor", flavor, "--timeout", timeout]
+        if image or hj.get("image"):
+            cmd += ["--image", image or hj["image"]]
     for v in hj.get("volumes", []):
         cmd += ["-v", v]
     for s in hj.get("secrets", []):
@@ -47,6 +67,12 @@ def build_command(job: Path, meta: dict, ref: str | None, args: list[str], detac
         cmd += ["--name", name]
     if detach:
         cmd.append("--detach")
+    if mode == "image":
+        script = (f"set -e; pip install -q --root-user-action=ignore 'neoteny @ https://github.com/{REPO}/archive/{ref}.zip'; "
+                  f"python -c 'import sys, urllib.request; urllib.request.urlretrieve(sys.argv[1], \"/tmp/job.py\")' "
+                  f"https://raw.githubusercontent.com/{REPO}/{ref}/jobs/{job_name}; "
+                  f"exec python /tmp/job.py {shlex.join(args)}")
+        return cmd + [image or PINNED_IMAGE, "bash", "-c", script]
     return cmd + [str(job)] + args
 
 
@@ -62,6 +88,10 @@ def main() -> None:
     ap.add_argument("--dry-run", action="store_true", help="print the command, submit nothing")
     ap.add_argument("--detach", action="store_true")
     ap.add_argument("--name", default=None)
+    ap.add_argument("--flavor", default=None, help="override the header's flavor")
+    ap.add_argument("--timeout", default=None, help="override the header's timeout")
+    ap.add_argument("--mode", default="uv", choices=["uv", "image"])
+    ap.add_argument("--image", default=None, help=f"image of --mode image (default {PINNED_IMAGE})")
     a = ap.parse_args(argv)
     job = Path(a.job)
     text = job.read_text()
@@ -74,7 +104,7 @@ def main() -> None:
         tmp = Path(tempfile.mkdtemp(prefix="neoteny-job-")) / job.name
         tmp.write_text(text)
         job = tmp
-    cmd = build_command(job, meta, a.ref, extra, a.detach, a.name)
+    cmd = build_command(job, meta, a.ref, extra, a.detach, a.name, a.flavor, a.timeout, a.mode, a.image, Path(a.job).name)
     print(shlex.join(cmd), flush=True)
     if a.dry_run:
         return
