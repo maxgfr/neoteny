@@ -1,0 +1,21 @@
+# neoteny
+
+Poucet is a small (about 30M parameters) decoder-only language model with an episodic memory.
+By day it lays down *pebbles* (short verbatim spans with keys) and reads them through a pointer
+port; it keeps, for every pebble, an exact account of how much that pebble helped on later text.
+By night, the pebbles that kept helping are folded into adapter weights by self-distillation.
+
+Scope: a BabyLM-level language model with a memory. Expect BLiMP around 70-78% and no world
+knowledge. It is not an assistant.
+
+The authoritative specification is [`docs/SPEC.md`](docs/SPEC.md). Implementation notes on the
+specification are in [`docs/SPEC-NOTES.md`](docs/SPEC-NOTES.md); data provenance is in
+[`docs/DATA.md`](docs/DATA.md); Mac-side gate results are in [`docs/M0.md`](docs/M0.md).
+
+## Quick start
+
+```sh
+uv sync
+uv run pytest
+uv run python scripts/gen_world.py --out data/world
+```
