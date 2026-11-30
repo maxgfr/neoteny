@@ -1,0 +1,163 @@
+"""Poucet backbone (SPEC §2.2): decoder-only, pre-norm, RMSNorm (eps 1e-5), RoPE (base 10,000,
+rotate-half pairing), no biases, gelu_tanh MLP, tied embeddings. The port lives in port.py.
+"""
+
+from __future__ import annotations
+
+import math
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+from neoteny.config import ModelConfig
+
+
+class RMSNorm(nn.Module):
+    """RMSNorm(x) = g * x / sqrt(mean(x^2) + eps)."""
+
+    def __init__(self, d: int, eps: float = 1e-5) -> None:
+        super().__init__()
+        self.eps = eps
+        self.weight = nn.Parameter(torch.ones(d))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        ms = x.pow(2).mean(dim=-1, keepdim=True)
+        return self.weight * (x / torch.sqrt(ms + self.eps))
+
+
+def gelu_tanh(x: torch.Tensor) -> torch.Tensor:
+    return F.gelu(x, approximate="tanh")
+
+
+def rope_tables(n: int, d_head: int, base: float, device=None) -> tuple[torch.Tensor, torch.Tensor]:
+    """cos, sin of shape [n, d_head/2]; frequency i is base^(-2i/d_head), positions 0..n-1."""
+    half = d_head // 2
+    inv = 1.0 / (base ** (torch.arange(0, half, dtype=torch.float32, device=device) * 2.0 / d_head))
+    pos = torch.arange(n, dtype=torch.float32, device=device)
+    ang = pos[:, None] * inv[None, :]
+    return torch.cos(ang), torch.sin(ang)
+
+
+def apply_rope(x: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor) -> torch.Tensor:
+    """Rotate-half RoPE: pairs (i, i + d_head/2). x: [B, H, T, d_head]; cos/sin: [T, d_head/2]."""
+    half = x.shape[-1] // 2
+    x1, x2 = x[..., :half], x[..., half:]
+    return torch.cat([x1 * cos - x2 * sin, x1 * sin + x2 * cos], dim=-1)
+
+
+class Attention(nn.Module):
+    def __init__(self, cfg: ModelConfig) -> None:
+        super().__init__()
+        self.n_heads = cfg.n_heads
+        self.d_head = cfg.d_head
+        self.q = nn.Linear(cfg.d, cfg.d, bias=False)
+        self.k = nn.Linear(cfg.d, cfg.d, bias=False)
+        self.v = nn.Linear(cfg.d, cfg.d, bias=False)
+        self.o = nn.Linear(cfg.d, cfg.d, bias=False)
+
+    def forward(self, x: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor) -> torch.Tensor:
+        B, T, D = x.shape
+        q = self.q(x).view(B, T, self.n_heads, self.d_head).transpose(1, 2)
+        k = self.k(x).view(B, T, self.n_heads, self.d_head).transpose(1, 2)
+        v = self.v(x).view(B, T, self.n_heads, self.d_head).transpose(1, 2)
+        q, k = apply_rope(q, cos, sin), apply_rope(k, cos, sin)
+        y = F.scaled_dot_product_attention(q, k, v, is_causal=True)
+        return self.o(y.transpose(1, 2).reshape(B, T, D))
+
+
+class MLP(nn.Module):
+    def __init__(self, cfg: ModelConfig) -> None:
+        super().__init__()
+        self.up = nn.Linear(cfg.d, cfg.d_mlp, bias=False)
+        self.down = nn.Linear(cfg.d_mlp, cfg.d, bias=False)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.down(gelu_tanh(self.up(x)))
+
+
+class Block(nn.Module):
+    def __init__(self, cfg: ModelConfig) -> None:
+        super().__init__()
+        self.attn_norm = RMSNorm(cfg.d, cfg.rms_eps)
+        self.attn = Attention(cfg)
+        self.mlp_norm = RMSNorm(cfg.d, cfg.rms_eps)
+        self.mlp = MLP(cfg)
+
+    def forward(self, x: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor) -> torch.Tensor:
+        x = x + self.attn(self.attn_norm(x), cos, sin)
+        x = x + self.mlp(self.mlp_norm(x))
+        return x
+
+
+class Backbone(nn.Module):
+    def __init__(self, cfg: ModelConfig) -> None:
+        super().__init__()
+        self.cfg = cfg
+        self.tok_emb = nn.Embedding(cfg.vocab, cfg.d)
+        self.blocks = nn.ModuleList([Block(cfg) for _ in range(cfg.n_blocks)])
+        self.out_norm = RMSNorm(cfg.d, cfg.rms_eps)
+        self._rope: dict = {}
+        self.reset_parameters()
+
+    def reset_parameters(self) -> None:
+        std = self.cfg.init_std
+        nn.init.normal_(self.tok_emb.weight, std=std)
+        out_std = std / math.sqrt(2 * self.cfg.n_blocks)
+        for b in self.blocks:
+            for lin in (b.attn.q, b.attn.k, b.attn.v, b.mlp.up):
+                nn.init.normal_(lin.weight, std=std)
+            for lin in (b.attn.o, b.mlp.down):
+                nn.init.normal_(lin.weight, std=out_std)
+
+    def rope(self, T: int, device) -> tuple[torch.Tensor, torch.Tensor]:
+        key = (T, str(device))
+        if key not in self._rope:
+            self._rope[key] = rope_tables(T, self.cfg.d_head, self.cfg.rope_base, device)
+        return self._rope[key]
+
+    def forward(self, ids: torch.Tensor, reader_only: bool = False) -> dict[str, torch.Tensor]:
+        """ids [B, T] -> {"h_reader": [B,T,d], and unless reader_only: "logits": [B,T,V]}."""
+        T = ids.shape[1]
+        cos, sin = self.rope(T, ids.device)
+        x = self.tok_emb(ids)
+        out: dict[str, torch.Tensor] = {}
+        for i, blk in enumerate(self.blocks):
+            x = blk(x, cos, sin)
+            if i == self.cfg.n_reader - 1:
+                out["h_reader"] = x
+                if reader_only:
+                    return out
+        h = self.out_norm(x)
+        out["logits"] = h @ self.tok_emb.weight.t()
+        return out
+
+    def reader_parameters(self):
+        yield self.tok_emb.weight
+        for b in self.blocks[: self.cfg.n_reader]:
+            yield from b.parameters()
+
+    def habit_parameters(self):
+        for b in self.blocks[self.cfg.n_reader :]:
+            yield from b.parameters()
+        yield from self.out_norm.parameters()
+
+
+class Poucet(nn.Module):
+    """Backbone + port. `forward` returns the closed-book logits and the port's per-position states."""
+
+    def __init__(self, cfg: ModelConfig) -> None:
+        super().__init__()
+        from neoteny.port import Port  # the port imports RMSNorm from this module
+
+        self.cfg = cfg
+        self.backbone = Backbone(cfg)
+        self.port = Port(cfg)
+
+    def forward(self, ids: torch.Tensor, reader_only: bool = False, exact_pool: bool = False) -> dict[str, torch.Tensor]:
+        out = self.backbone(ids, reader_only=reader_only)
+        rho = self.port.states(out["h_reader"])
+        out["rho"] = rho
+        if not reader_only:
+            out["a"], out["q"] = self.port.queries(rho, exact=exact_pool)
+        return out
