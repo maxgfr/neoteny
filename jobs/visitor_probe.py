@@ -13,7 +13,8 @@
 """Visitor-phrasing probe of M6 (issue #20): how the canonical base reads facts and questions
 typed the way a visitor types them into the browser demo. No training; CPU, fp32.
 
-Items: `visitor_probe/visitor_probe.jsonl` of the dataset maxgfr/neoteny-world (GLM 5.3 flash,
+Base: `poucet-30.q8_0.gguf` of the public model repository maxgfr/poucet (the canonical base,
+sha256 checked). Items: `visitor_probe/visitor_probe.jsonl` of the dataset maxgfr/neoteny-world (GLM 5.3 flash,
 scripts/glm_visitor.py): a first-person fact, a question, and a gold answer that is a verbatim span
 of the fact. Items are shuffled (seed) and cut into visits of `--group` facts. Each visit starts
 from an empty store with the derived day constants (runs/thr/gates.derived.yaml) and the browser
@@ -32,7 +33,8 @@ final punctuation dropped. The first visit is the reference of the browser gate 
 are written to `w1.json`). Outputs: `<out>/summary.json`, `<out>/rows.jsonl`, `<out>/w1.json`.
 
     uv run scripts/launch.py jobs/visitor_probe.py --ref <commit> --detach -- \\
-        --gates-sha256 d92413469013901238ec81ce8e09e374710b0890750220652383683ae407676d
+        --gates-sha256 d92413469013901238ec81ce8e09e374710b0890750220652383683ae407676d \\
+        --revision e61421693da02c318934cea1b47ae9b5bebc4b44
 """
 
 from __future__ import annotations
@@ -61,7 +63,10 @@ def em(text: str, answer: str) -> bool:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--base", default="/mnt/runs/g0/seed0/base.q8_0.gguf")
+    ap.add_argument("--base", default=None, help="a local base file instead of the model repository's")
+    ap.add_argument("--model-repo", default="maxgfr/poucet")
+    ap.add_argument("--model-revision", default="485880dfc13fd911489dcff3d704b7717360df2a")
+    ap.add_argument("--base-sha256", default="6ce261973265aec6feda1bae9b9d5f2b49fd287b1b8d8658f91aab4407a8fb69")
     ap.add_argument("--gates", default="/mnt/runs/thr/gates.derived.yaml")
     ap.add_argument("--gates-sha256", required=True)
     ap.add_argument("--dataset", default="maxgfr/neoteny-world")
@@ -81,8 +86,14 @@ def main() -> None:
     g = gates_for_job(a.gates, a.gates_sha256)
     consts = day_constants(g, live_cap=a.live_cap, reserve_cap=a.reserve_cap)
 
+    from huggingface_hub import hf_hub_download
+
     from neoteny.export.gguf import load_gguf
 
+    if a.base is None:
+        a.base = hf_hub_download(a.model_repo, "poucet-30.q8_0.gguf", revision=a.model_revision)
+    if sha256_file(a.base) != a.base_sha256:
+        raise SystemExit(f"{a.base}: sha256 {sha256_file(a.base)}, expected {a.base_sha256}")
     base = load_gguf(a.base)
     model, tok = base.model.float().eval(), base.tokenizer
     newline = tok.encode("\n")
@@ -92,8 +103,6 @@ def main() -> None:
     if a.items:
         path = Path(a.items)
     else:
-        from huggingface_hub import hf_hub_download
-
         path = Path(hf_hub_download(a.dataset, "visitor_probe/visitor_probe.jsonl", repo_type="dataset",
                                     revision=a.revision))
     items = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
@@ -164,6 +173,7 @@ def main() -> None:
     out = Path(a.out)
     summary = {
         "env": env_info(), "gates_sha256": g.sha256, "base": a.base, "base_sha256": sha256_file(a.base),
+        "model_repo": a.model_repo, "model_revision": a.model_revision,
         "dataset": a.dataset, "revision": a.revision, "items_sha256": sha256_file(path), "seed": a.seed,
         "group": a.group, "clock": a.clock, "consts": {k: getattr(consts, k) for k in consts.__dataclass_fields__},
         "all": block(rows),
