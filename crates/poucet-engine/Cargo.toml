@@ -1,0 +1,17 @@
+[package]
+name = "poucet-engine"
+description = "The day half of Poucet: model, tokenizer, port, pebble store, ledger, day loop, habit and PBS1 state"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+scalar-reference = ["poucet-core/scalar-reference"]
+
+[dependencies]
+poucet-gguf.workspace = true
+poucet-core.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+wasm-bindgen-test = "0.3"

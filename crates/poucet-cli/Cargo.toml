@@ -1,0 +1,20 @@
+[package]
+name = "poucet-cli"
+description = "Command line of the Poucet engine: run, replay, parity dump, bench, fixture"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "poucet"
+path = "src/main.rs"
+
+[dependencies]
+poucet-gguf.workspace = true
+poucet-core.workspace = true
+poucet-engine.workspace = true
+
+[features]
+# Index-order sums everywhere (the reference path of SPEC §9.3).
+scalar-reference = ["poucet-engine/scalar-reference"]

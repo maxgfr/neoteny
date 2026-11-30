@@ -1,0 +1,18 @@
+[package]
+name = "poucet-core"
+description = "fp32 kernels of the Poucet engine: dot and matrix products in a fixed reduction order, deterministic math, RMSNorm, RoPE attention with a KV cache, gelu_tanh, softmax, sampler"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+# Every dot product sums in plain index order (the reference path of SPEC §9.3) instead of the
+# 4-lane order shared by the SIMD128 and native builds.
+scalar-reference = []
+
+[dependencies]
+poucet-gguf.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+wasm-bindgen-test = "0.3"
