@@ -339,38 +339,35 @@ class _PyRng:
 # ----------------------------------------------------------------- store and read
 
 
-def encode_store(model, peb_ids: torch.Tensor, peb_start: torch.Tensor, peb_len: torch.Tensor, max_span: int):
-    """Run the reader on the pebble sequences (with gradient) and return A [P,A], K [P,L,A], mask, tokens."""
+def encode_store(model, peb_ids: torch.Tensor, peb_start: torch.Tensor, peb_len: torch.Tensor, max_span: int) -> dict:
+    """Run the reader on the pebble sequences (with gradient). Returns A [P,A], K [P,L,A], mask
+    [P,L], tok [P,L]; for the cross-attention port (Amendment 4) the latents C [P,L,r] replace K."""
     out = model(peb_ids, reader_only=True)
-    A, K, mask = model.port.pebble_keys(out["rho"], peb_start, peb_len, max_len=max_span)
     ar = torch.arange(max_span, device=peb_ids.device)
     pos = torch.clamp(peb_start[:, None] + ar[None, :], max=peb_ids.shape[1] - 1)
     ztok = torch.gather(peb_ids, 1, pos)
-    return A, K, mask, ztok
+    if model.cfg.port_kind == "xattn":  # Amendment 4: one MLA latent per memory token
+        A, mask = model.port.pebble_addresses(out["rho"], peb_start, peb_len, max_span)
+        return {"A": A, "C": model.xread.latents(out["rho"], peb_start, peb_len, max_span), "mask": mask, "tok": ztok}
+    A, K, mask = model.port.pebble_keys(out["rho"], peb_start, peb_len, max_len=max_span)
+    return {"A": A, "K": K, "mask": mask, "tok": ztok}
 
 
-def port_read(
-    port,
+def select_read(
     a: torch.Tensor,
-    q: torch.Tensor,
     A: torch.Tensor,
-    K: torch.Tensor,
-    zmask: torch.Tensor,
-    ztok: torch.Tensor,
     allowed: torch.Tensor,
-    logpc_gold: torch.Tensor,
-    gold_tok: torch.Tensor,
     force: torch.Tensor | None = None,
     fact_key: torch.Tensor | None = None,
     date: torch.Tensor | None = None,
     top_k: int = 4,
-    loo: bool = False,
-) -> dict:
-    """Batched read for N positions against a store of P pebbles.
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Read sets of N positions against a store of P pebbles (the same for both ports).
 
     allowed [N, P] restricts each position to its group's store. force [N] (pebble index or -1)
     forces a pebble into the read set. fact_key/date resolve conflicts by the oracle rule (same
-    fact: the later date is read)."""
+    fact: the later date is read). Returns idx [N, k], addr [N, k] = a.A (0 for dropped slots)
+    and slot_ok [N, k]."""
     N, P = allowed.shape
     k = min(top_k, P)
     scores = a @ A.t()
@@ -392,6 +389,30 @@ def port_read(
                     drop[:, i] |= (fk[:, i] >= 0) & (fk[:, i] == fk[:, j]) & (dt[:, i] < dt[:, j]) & slot_ok[:, j]
         slot_ok = slot_ok & ~drop
     addr = torch.where(slot_ok, addr, torch.zeros_like(addr))
+    return idx, addr, slot_ok
+
+
+def port_read(
+    port,
+    a: torch.Tensor,
+    q: torch.Tensor,
+    A: torch.Tensor,
+    K: torch.Tensor,
+    zmask: torch.Tensor,
+    ztok: torch.Tensor,
+    allowed: torch.Tensor,
+    logpc_gold: torch.Tensor,
+    gold_tok: torch.Tensor,
+    force: torch.Tensor | None = None,
+    fact_key: torch.Tensor | None = None,
+    date: torch.Tensor | None = None,
+    top_k: int = 4,
+    loo: bool = False,
+) -> dict:
+    """Batched pointer read (SPEC §2.3) for N positions against a store of P pebbles."""
+    N = allowed.shape[0]
+    idx, addr, slot_ok = select_read(a, A, allowed, force, fact_key, date, top_k)
+    k = idx.shape[1]
     keys = K[idx]  # [N, k, L, A]
     L = keys.shape[2]
     s = torch.einsum("na,nkla->nkl", q, keys) / port.tau + port.lam * addr[:, :, None]
@@ -403,6 +424,33 @@ def port_read(
     out["valid"] = valid.reshape(N, k * L)
     out["tok"] = tok.reshape(N, k * L)
     out["idx"] = idx
+    return out
+
+
+def xattn_read(
+    model,
+    h: torch.Tensor,
+    a: torch.Tensor,
+    store: dict,
+    allowed: torch.Tensor,
+    force: torch.Tensor | None = None,
+    fact_key: torch.Tensor | None = None,
+    date: torch.Tensor | None = None,
+    top_k: int = 4,
+) -> dict:
+    """Batched cross-attention read (Amendment 4) for N positions: h [N, d] the residual after
+    block B, a [N, A] the address queries. Returns the injection [N, d] and, per head, the scores
+    and weights over the read set's memory tokens (flattened [N, H, k*L]), plus valid, tok, idx."""
+    N = allowed.shape[0]
+    idx, addr, slot_ok = select_read(a, store["A"], allowed, force, fact_key, date, top_k)
+    k = idx.shape[1]
+    valid = store["mask"][idx] & slot_ok[:, :, None]
+    out = model.xread.read(h, store["C"][idx], addr, valid)
+    L = valid.shape[2]
+    out["valid"] = valid.reshape(N, k * L)
+    out["tok"] = store["tok"][idx].reshape(N, k * L)
+    out["idx"] = idx
+    out["slot_ok"] = slot_ok
     return out
 
 
@@ -427,23 +475,37 @@ def gestation_losses(model, batch: dict, w: LossWeights = LossWeights()) -> dict
     l_closed = -(lp_gold * closed_mask).sum() / closed_mask.sum().clamp(min=1)
 
     # store
-    A, K, zmask, ztok = encode_store(model, b["peb_ids"], b["peb_start"], b["peb_len"], cfg.max_span)
+    store = encode_store(model, b["peb_ids"], b["peb_start"], b["peb_len"], cfg.max_span)
+    A = store["A"]
     ep = slice(nh, None)
     Be, T = b["ep_ids"].shape[0], b["ep_ids"].shape[1] - 1
     om = b["open"].reshape(-1)
     pos = om.nonzero()[:, 0]
-    seqs = pos // T
-    a = out["a"][ep].reshape(Be * T, -1)[pos]
-    q = out["q"][ep].reshape(Be * T, -1)[pos]
-    allowed = b["seq_group"][seqs][:, None] == b["peb_group"][None, :]
     gold_tok = tgt[ep].reshape(-1)[pos]
-    rd = port_read(
-        model.port, a, q, A, K, zmask, ztok, allowed, lp_gold[ep].reshape(-1)[pos], gold_tok,
-        force=b["force"].reshape(-1)[pos], fact_key=b["peb_fact"], date=b["peb_date"], top_k=cfg.top_k,
-    )
+    if cfg.port_kind == "xattn":
+        # the read runs at every episode position (blocks B+1..N attend to earlier positions, whose
+        # residuals carry their own reads); the losses then use the open positions
+        seqs_all = torch.arange(Be * T, device=dev) // T
+        allowed = b["seq_group"][seqs_all][:, None] == b["peb_group"][None, :]
+        xr = xattn_read(model, out["h_keep"][ep].reshape(Be * T, -1), out["a"][ep].reshape(Be * T, -1), store, allowed,
+                        force=b["force"].reshape(-1), fact_key=b["peb_fact"], date=b["peb_date"], top_k=cfg.top_k)
+        open_logits = model.open_logits(out["h_keep"][ep], xr["inj"].reshape(Be, T, -1))
+        lpo = torch.gather(torch.log_softmax(open_logits.float(), dim=-1), 2, tgt[ep][:, :, None])[:, :, 0]
+        rd = {"logpo": lpo.reshape(-1)[pos], "s": xr["s"][pos, 0], "valid": xr["valid"][pos], "tok": xr["tok"][pos],
+              "idx": xr["idx"][pos], "log_alpha0": xr["log_beta0"][pos, 0]}  # L_read and the stats use head 1
+    else:
+        seqs = pos // T
+        a = out["a"][ep].reshape(Be * T, -1)[pos]
+        q = out["q"][ep].reshape(Be * T, -1)[pos]
+        allowed = b["seq_group"][seqs][:, None] == b["peb_group"][None, :]
+        rd = port_read(
+            model.port, a, q, A, store["K"], store["mask"], store["tok"], allowed, lp_gold[ep].reshape(-1)[pos], gold_tok,
+            force=b["force"].reshape(-1)[pos], fact_key=b["peb_fact"], date=b["peb_date"], top_k=cfg.top_k,
+        )
     l_open = -rd["logpo"].mean()
 
     # read-back loss on value tokens whose gold pebble is in the store and holds the gold token
+    # (pointer: the pointer's weights; cross-attention: the weights of head 1)
     gold_p = b["gold"].reshape(-1)[pos]
     match = rd["valid"] & (rd["tok"] == gold_tok[:, None])
     has = (gold_p >= 0) & match.any(1)
@@ -536,6 +598,16 @@ def generate_answers(
             logits = out["logits"][ar, last].float()
             if store is None:
                 nxt = logits.argmax(-1)
+            elif model.cfg.port_kind == "xattn":
+                # every position reads; positions after a row's end are padding and never feed an
+                # earlier position through the causal blocks B+1..N
+                B, T = x.shape
+                g = torch.tensor([groups[i] for i in idx], device=dev)
+                allowed = (g[:, None] == store["group"][None, :])[:, None, :].expand(B, T, -1).reshape(B * T, -1)
+                xr = xattn_read(model, out["h_keep"].reshape(B * T, -1), out["a"].reshape(B * T, -1), store, allowed,
+                                top_k=model.cfg.top_k)
+                ol = model.open_logits(out["h_keep"], xr["inj"].reshape(B, T, -1))
+                nxt = ol[ar, last].float().argmax(-1)
             else:
                 a, q = out["a"][ar, last], out["q"][ar, last]
                 g = torch.tensor([groups[i] for i in idx], device=dev)
@@ -605,13 +677,13 @@ def encode_eval_store(model, builder: EpisodeBuilder, peb: Pebbles) -> dict:
     peb_ids = torch.full((len(peb.seqs), L), PAD, dtype=torch.long)
     for i, s in enumerate(peb.seqs):
         peb_ids[i, : len(s)] = torch.tensor(s)
-    A, K, mask, ztok = [], [], [], []
+    parts = []
     for c0 in range(0, len(peb.seqs), 256):
-        a_, k_, m_, z_ = encode_store(model, peb_ids[c0 : c0 + 256].to(dev), torch.tensor(peb.span_start[c0 : c0 + 256], device=dev),
-                                      torch.tensor(peb.span_len[c0 : c0 + 256], device=dev), model.cfg.max_span)
-        A.append(a_), K.append(k_), mask.append(m_), ztok.append(z_)
-    return {"A": torch.cat(A), "K": torch.cat(K), "mask": torch.cat(mask), "tok": torch.cat(ztok),
-            "group": torch.tensor(peb.group, device=dev)}
+        parts.append(encode_store(model, peb_ids[c0 : c0 + 256].to(dev), torch.tensor(peb.span_start[c0 : c0 + 256], device=dev),
+                                  torch.tensor(peb.span_len[c0 : c0 + 256], device=dev), model.cfg.max_span))
+    store = {k: torch.cat([p_[k] for p_ in parts]) for k in parts[0]}
+    store["group"] = torch.tensor(peb.group, device=dev)
+    return store
 
 
 @torch.no_grad()

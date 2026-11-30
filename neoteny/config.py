@@ -46,6 +46,18 @@ class ModelConfig:
     lambda_init: float = 5.0
     b0_init: float = 7.0
     init_std: float = 0.02
+    # port kind (Amendment 4): "xattn", the cross-attention read before the last two blocks (the
+    # fallback port of SPEC §7 risk 1, default), or "pointer", the sentinel pointer of SPEC §2.3
+    port_kind: str = "xattn"
+    xattn_heads: int = 4
+    xattn_head_dim: int = 64
+    xattn_latent: int = 128  # MLA latent per memory token, stored as q8
+    xattn_gate_init: float = 0.1
+
+    @property
+    def xattn_after(self) -> int:
+        """Number of blocks before the cross-attention read: all but the last two."""
+        return self.n_blocks - 2
 
     @property
     def n_blocks(self) -> int:
@@ -59,7 +71,15 @@ class ModelConfig:
         d, m = self.d, self.d_mlp
         block = 4 * d * d + 3 * d * m + 2 * d  # attention + SwiGLU (gate, up, down) + 2 norms
         # port tensors only; the three learned scalars (tau, lambda, b_0) are file metadata
-        port = 5 * self.addr_dim * d + 3 * self.addr_dim + d
+        A = self.addr_dim
+        port = d + A * d + A  # RMSNorm_port, W_a, b_a (shared by both ports)
+        if self.port_kind == "pointer":
+            port += 4 * A * d + 2 * A  # W_q, b_q, U_q, W_k, b_k, U_k
+        else:
+            # Amendment 4: span-position embedding, RMSNorm_m, W_dkv; RMSNorm_x, W_x, b_x; W_uk,
+            # W_uv; W_o. The four learned scalars (tau_x, lambda_x, b_x0, g_x) are file metadata
+            H, dh, r = self.xattn_heads, self.xattn_head_dim, self.xattn_latent
+            port += self.max_span * d + d + r * d + d + H * dh * d + H * dh + 2 * H * dh * r + d * H * dh
         emb = self.vocab * d
         return {
             "blocks": self.n_blocks * block,

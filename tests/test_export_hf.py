@@ -34,10 +34,10 @@ def test_transformers_llama_matches_poucet(tmp_path):
 
 def test_export_round_trip(tmp_path):
     torch.manual_seed(4)
-    m = Poucet(FIXTURE).float().eval()
+    m = Poucet(FIXTURE).float().eval()  # the cross-attention port (Amendment 4)
     with torch.no_grad():
-        m.port.lam.fill_(3.5)
-        m.port.b0.fill_(6.25)
+        m.xread.lam.fill_(3.5)
+        m.xread.b0.fill_(6.25)
     export_hf(m, tmp_path)
     m2 = load_hf(tmp_path).eval()
     for (n1, p1), (n2, p2) in zip(m.state_dict().items(), m2.state_dict().items()):

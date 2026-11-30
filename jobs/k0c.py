@@ -62,6 +62,7 @@ def main() -> None:
     ap.add_argument("--eval-facts", type=int, default=512)
     ap.add_argument("--max-minutes", type=float, default=52.0)
     ap.add_argument("--human-memmap", default=None)
+    ap.add_argument("--port", default=None, choices=["xattn", "pointer"], help="port kind (Amendment 4); default xattn")
     args = ap.parse_args()
 
     import torch
@@ -90,7 +91,7 @@ def main() -> None:
             "--world", str(data / "world"), "--human-memmap", hm, "--raw", str(data / "raw"),
             "--eval-every", str(args.eval_every), "--eval-facts", str(args.eval_facts),
             "--log-every", "50", "--max-minutes", str(args.max_minutes), "--out", str(out),
-        ]
+        ] + (["--port", args.port] if args.port else [])
         t0 = time.monotonic()
         print("+", " ".join(cmd), flush=True)
         with open(out / "train.log", "w") as log:

@@ -116,8 +116,11 @@ class Backbone(nn.Module):
             self._rope[key] = rope_tables(T, self.cfg.d_head, self.cfg.rope_base, device)
         return self._rope[key]
 
-    def forward(self, ids: torch.Tensor, reader_only: bool = False) -> dict[str, torch.Tensor]:
-        """ids [B, T] -> {"h_reader": [B,T,d], and unless reader_only: "logits": [B,T,V]}."""
+    def forward(self, ids: torch.Tensor, reader_only: bool = False, keep: int | None = None) -> dict[str, torch.Tensor]:
+        """ids [B, T] -> {"h_reader": [B,T,d], and unless reader_only: "logits": [B,T,V]}.
+
+        keep = b also returns "h_keep", the residual after the first b blocks (the input of the
+        cross-attention read of Amendment 4)."""
         T = ids.shape[1]
         cos, sin = self.rope(T, ids.device)
         x = self.tok_emb(ids)
@@ -128,9 +131,18 @@ class Backbone(nn.Module):
                 out["h_reader"] = x
                 if reader_only:
                     return out
+            if keep is not None and i == keep - 1:
+                out["h_keep"] = x
         h = self.out_norm(x)
         out["logits"] = h @ self.tok_emb.weight.t()
         return out
+
+    def tail(self, x: torch.Tensor, start: int) -> torch.Tensor:
+        """Logits of blocks start+1..N, the output norm and the tied head on a residual x [B, T, d]."""
+        cos, sin = self.rope(x.shape[1], x.device)
+        for blk in self.blocks[start:]:
+            x = blk(x, cos, sin)
+        return self.out_norm(x) @ self.tok_emb.weight.t()
 
     def reader_parameters(self):
         yield self.tok_emb.weight
@@ -148,16 +160,25 @@ class Poucet(nn.Module):
 
     def __init__(self, cfg: ModelConfig) -> None:
         super().__init__()
-        from neoteny.port import Port  # the port imports RMSNorm from this module
+        from neoteny.port import Port, XRead  # the port imports RMSNorm from this module
 
         self.cfg = cfg
         self.backbone = Backbone(cfg)
         self.port = Port(cfg)
+        if cfg.port_kind == "xattn":
+            self.xread = XRead(cfg)
+        elif cfg.port_kind != "pointer":
+            raise ValueError(f"unknown port kind {cfg.port_kind!r}")
 
     def forward(self, ids: torch.Tensor, reader_only: bool = False, exact_pool: bool = False) -> dict[str, torch.Tensor]:
-        out = self.backbone(ids, reader_only=reader_only)
+        keep = self.cfg.xattn_after if self.cfg.port_kind == "xattn" else None
+        out = self.backbone(ids, reader_only=reader_only, keep=keep)
         rho = self.port.states(out["h_reader"])
         out["rho"] = rho
         if not reader_only:
             out["a"], out["q"] = self.port.queries(rho, exact=exact_pool)
         return out
+
+    def open_logits(self, h_keep: torch.Tensor, inj: torch.Tensor) -> torch.Tensor:
+        """Open-book logits of the cross-attention port: blocks B+1..N on h^B + injection [B, T, d]."""
+        return self.backbone.tail(h_keep + inj, self.cfg.xattn_after)
