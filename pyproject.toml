@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Poucet: a small language model that lays down pebbles by day and folds them into habit by night"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "MIT" }
+license = { text = "Apache-2.0" }
 dependencies = [
   "torch>=2.4",
   "numpy>=1.26",

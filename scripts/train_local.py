@@ -1,9 +1,10 @@
-"""Minimal local gestation (SPEC §3.5) on MPS or CPU, for the M0 gates K0g and K0c.
+"""Minimal gestation (SPEC §3.5) for the M0 gates K0g and K0c, on CUDA (HF Jobs, via jobs/k0c.py),
+or on MPS / CPU for fixture-size dry runs.
 
     uv run python scripts/train_local.py --size poucet-7 --steps 2000 --seed 0 --device mps \
         --store-start 16 --store-end 64 --out runs/k0c-s0
 
-fp32 everywhere (no autocast, no torch.compile on MPS). The port is initialised from the data on
+fp32 everywhere (no autocast; a T4 has no bf16; no torch.compile). The port is initialised from the data on
 the first batch, on CPU. Writes metrics.jsonl, k0g.json, eval.json and a final checkpoint.
 """
 
@@ -64,7 +65,10 @@ def main() -> None:
     ap.add_argument("--size", default="poucet-7")
     ap.add_argument("--steps", type=int, default=2000)
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--device", default="mps" if torch.backends.mps.is_available() else "cpu")
+    ap.add_argument(
+        "--device",
+        default="cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu",
+    )
     ap.add_argument("--n-human", type=int, default=12)
     ap.add_argument("--n-episode", type=int, default=8)
     ap.add_argument("--seq-len", type=int, default=256)
@@ -145,7 +149,7 @@ def main() -> None:
         gn = torch.nn.utils.clip_grad_norm_(model.parameters(), g["grad_clip"])
         opt.step()
         if step % args.log_every == 0 or step == args.steps - 1:
-            rec = {k: float(v) for k, v in res.items()}
+            rec = {k: float(v.detach()) for k, v in res.items()}
             rec.update(step=step, lr=lr, store=size, force=force_p, grad_norm=float(gn),
                        tau=float(model.port.tau), lam=float(model.port.lam), b0=float(model.port.b0),
                        seconds=round(time.monotonic() - t0, 1))
