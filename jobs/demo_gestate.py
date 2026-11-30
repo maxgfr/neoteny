@@ -27,6 +27,10 @@ kept; a relaunch resumes from the latest.
 
 from __future__ import annotations
 
+import os
+
+os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+
 import argparse
 import json
 from pathlib import Path
@@ -64,9 +68,9 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--steps", type=int, default=3000)
     ap.add_argument("--ckpt-every", type=int, default=1000)
-    ap.add_argument("--n-human", type=int, default=77)
-    ap.add_argument("--n-episode", type=int, default=90)
-    ap.add_argument("--n-visitor", type=int, default=89)
+    ap.add_argument("--n-human", type=int, default=58)
+    ap.add_argument("--n-episode", type=int, default=67)
+    ap.add_argument("--n-visitor", type=int, default=67)
     ap.add_argument("--store", type=int, default=512)
     ap.add_argument("--visitor-store", type=int, default=256)
     ap.add_argument("--visitor-seqs-per-group", type=int, default=15)
