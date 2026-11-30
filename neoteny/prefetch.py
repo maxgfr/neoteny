@@ -57,8 +57,15 @@ def _produce(builder, args_of: Callable[[int], tuple], start: int, end: int, put
 
 def _process_main(builder, args_of, start, end, q, parent) -> None:
     # The child builds batches with numpy and Python only (no torch thread pool, no CUDA), which
-    # keeps a fork of a process that holds them safe.
-    _produce(builder, args_of, start, end, q.put, None, parent)
+    # keeps a fork of a process that holds them safe. Tensors go through the queue as numpy arrays:
+    # torch would send them as shared-memory file descriptors that this process must serve from a
+    # thread, which waits for the GIL while the next batch is built, so the training loop would
+    # wait for every build (M1, round 4: 0.33 s of wait per step for a 0.33 s build).
+    def put(item, timeout):
+        step, batch, state, built = item
+        q.put((step, {k: v.numpy() for k, v in batch.items()}, state, built), timeout=timeout)
+
+    _produce(builder, args_of, start, end, put, None, parent)
 
 
 class Prefetcher:
@@ -109,6 +116,10 @@ class Prefetcher:
                     raise RuntimeError("the batch prefetcher stopped")
         if s != step:
             raise RuntimeError(f"prefetcher produced step {s} for step {step}")
+        if self.mode == "process":
+            import torch
+
+            batch = {k: torch.from_numpy(v) for k, v in batch.items()}
         return batch, state
 
     def close(self) -> None:

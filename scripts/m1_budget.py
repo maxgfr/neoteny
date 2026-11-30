@@ -16,11 +16,14 @@ PRICE = {"a10g-small": 1.00, "l40sx1": 1.80, "cpu-upgrade": 0.03}
 CAP = 8.0
 SPENT_M1 = 0.58  # docs/M1.md, "Jobs and cost"
 SETUP = 90  # s per job: environment, data, memmap copy, base export
+PREFETCHED_L40S = 0.917  # s per spec step on l40sx1 with prefetch (round 3, docs/M1.md)
+NIGHT_JOB_SETUP = 150  # s per night job of the split pilot: environment, data, base, 4 workers' context
 
 # Measured (docs/M1.md). Gestation: one spec step of 256 x 256 tokens, bf16.
+# `prefetched`: seconds per step with the batches built ahead in a forked process (neoteny.prefetch).
 GEST = {
-    "l40sx1": {"gpu": 0.725, "build": 0.273},  # full batch fits (33.5 GB); round 2, 117 steady steps
-    "a10g-small": {"gpu": 2 * 0.622, "build": 0.29},  # two half batches; needs accumulation (not implemented)
+    "l40sx1": {"gpu": 0.725, "build": 0.273, "prefetched": PREFETCHED_L40S},  # full batch fits (33.5 GB)
+    "a10g-small": {"gpu": 2 * 0.622, "build": 0.29, "prefetched": None},  # two half batches; needs accumulation (not implemented)
 }
 TWIN_GPU_FACTOR = 0.7  # 256 human sequences, no port and no store encoding
 EVAL_G0_PER_CKPT = 120  # s on a10g-small, all 67k BLiMP pairs included
@@ -44,18 +47,19 @@ def night_seconds(flavor: str, steps: int, views: int = 24, M: int = 48) -> floa
 
 
 def m5(mode: str, steps: int) -> list[tuple[str, str, float]]:
-    if mode == "split":  # days on cpu-upgrade, nights and evaluations on a10g-small
-        gpu = (NIGHTS * night_seconds("a10g-small", steps) + EVALS * 30) / GPU_SHARE
-        return [("M5 pilot nights and evaluations", "a10g-small", gpu), ("M5 pilot days", "cpu-upgrade", DAY_EVENTS / 10.7)]
+    if mode == "split":  # days on cpu-upgrade (the driver job), each night and its evaluation in an a10g-small job
+        gpu = (NIGHTS * night_seconds("a10g-small", steps) + EVALS * 30) / GPU_SHARE + 10 * NIGHT_JOB_SETUP
+        cpu = DAY_EVENTS / 10.7 + SETUP + gpu  # the driver waits for each night job
+        return [("M5 pilot nights and evaluations (10 jobs)", "a10g-small", gpu), ("M5 pilot days (driver)", "cpu-upgrade", cpu)]
     flavor = {"l40s": "l40sx1", "a10g": "a10g-small"}[mode]
     rate = {"l40sx1": 14.0, "a10g-small": 5.0}[flavor]  # day events per second, 4 processes
     gpu = (NIGHTS * night_seconds(flavor, steps) + EVALS * (20 if flavor == "l40sx1" else 30)) / GPU_SHARE
     return [("M5 pilot", flavor, OVERLAP * max(DAY_EVENTS / rate, gpu))]
 
 
-def plan(steps: int, gest: str = "l40sx1", prefetch: bool = False, pilot: str = "l40s", night_steps: int = 400):
+def plan(steps: int, gest: str = "l40sx1", prefetch: bool = True, pilot: str = "split", night_steps: int = 400):
     g = GEST[gest]
-    step_s = g["gpu"] + (0.0 if prefetch else g["build"])
+    step_s = g["prefetched"] if prefetch else g["gpu"] + g["build"]
     twin_steps = round(steps * 0.25 * 154 / 256)
     items = [
         ("M2 gestation", gest, steps * step_s + math.ceil(steps / 400) * 6 + SETUP),
@@ -85,9 +89,15 @@ def main() -> None:
     print(f"  {'M1 (spent)':36s} {'':12s} {'':7s}      ${SPENT_M1:.2f}")
     print(f"  with 100 night steps in M5: ${plan(steps, night_steps=100)[1]:.2f}")
     print(f"spec plan (12,800 steps): ${plan(12800)[1]:.2f}")
-    for label, kw in [("prefetched batches", {"prefetch": True}), ("pilot days on cpu-upgrade", {"pilot": "split"}),
-                      ("both", {"prefetch": True, "pilot": "split"}), ("pilot on a10g-small", {"pilot": "a10g"})]:
-        print(f"{label}: {largest(**kw)} steps")
+    for label, kw in [("without prefetch and split (v1 draft)", {"prefetch": False, "pilot": "l40s"}),
+                      ("prefetch only", {"pilot": "l40s"}), ("split only", {"prefetch": False}),
+                      ("ideal prefetch (step = GPU time)", {}), ]:
+        if label.startswith("ideal"):
+            GEST["l40sx1"]["prefetched"], keep = GEST["l40sx1"]["gpu"], GEST["l40sx1"]["prefetched"]
+            print(f"{label}: {largest(**kw)} steps")
+            GEST["l40sx1"]["prefetched"] = keep
+        else:
+            print(f"{label}: {largest(**kw)} steps")
 
 
 if __name__ == "__main__":
