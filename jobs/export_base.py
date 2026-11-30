@@ -1,3 +1,15 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = [
+#   "neoteny @ https://github.com/maxgfr/neoteny/archive/NEOTENY_COMMIT.zip",
+# ]
+#
+# [tool.hf-jobs]
+# flavor  = "cpu-upgrade"
+# timeout = "20m"
+# volumes = ["hf://buckets/maxgfr/neoteny:/mnt"]
+# secrets = ["HF_TOKEN"]
+# ///
 """Export the canonical base of a gestation for publication (SPEC §8.1, Amendment 1).
 
 Inputs: the final gestation checkpoint and the canonical base `base.q8_0.gguf` that
@@ -12,10 +24,11 @@ Inputs: the final gestation checkpoint and the canonical base `base.q8_0.gguf` t
   `port.safetensors`, `poucet_port.json` (checked: reloaded, it gives the canonical base's logits);
 - `export.json`: sha256 and size of every file, and the checks.
 
-Runs on a laptop CPU in seconds (no training).
+With `--repo` and `--card`, the folder is uploaded to that model repository with the card as its
+README.md (the job's HF_TOKEN must be allowed to write to it).
 
-    uv run python scripts/export_base.py --ckpt runs/g0/seed0/ckpt_6000.pt --base runs/g0/seed0/base.q8_0.gguf \\
-        --tokenizer data/tokenizer/tokenizer.json --out runs/poucet
+    uv run scripts/launch.py jobs/export_base.py --ref <commit> -- --ckpt /mnt/runs/g0/seed0/ckpt_6000.pt \\
+        --base /mnt/runs/g0/seed0/base.q8_0.gguf --out /mnt/runs/g0/seed0/export --repo maxgfr/poucet --card /mnt/runs/g0/seed0/README.md
 """
 
 from __future__ import annotations
@@ -29,7 +42,7 @@ import torch
 
 from neoteny.export.gguf import TokenizerData, export_gguf, load_gguf
 from neoteny.export.hf import export_hf, load_hf
-from neoteny.jobsutil import load_model_ckpt, sha256_file, write_json
+from neoteny.jobsutil import env_info, load_model_ckpt, sha256_file, write_json
 from neoteny.tokenizer import PoucetTokenizer
 
 
@@ -37,10 +50,12 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--ckpt", required=True)
     ap.add_argument("--base", required=True, help="base.q8_0.gguf written by jobs/eval_g0.py")
-    ap.add_argument("--tokenizer", required=True)
+    ap.add_argument("--tokenizer", default="/mnt/k0c/data-a3/tokenizer/tokenizer.json")
     ap.add_argument("--gates", default=None, help="gates file named in poucet_port.json (default: prereg/gates.yaml)")
     ap.add_argument("--out", required=True)
     ap.add_argument("--name", default="poucet-30")
+    ap.add_argument("--repo", default=None, help="model repository to upload the folder to")
+    ap.add_argument("--card", default=None, help="model card, uploaded as README.md")
     a = ap.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -56,11 +71,9 @@ def main() -> None:
     checks["q8_0_reexport_identical"] = again == Path(a.base).read_bytes()
     if not checks["q8_0_reexport_identical"]:
         raise SystemExit("re-exporting the checkpoint at Q8_0 does not give the canonical base's bytes")
-    files = {f"{a.name}.q8_0.gguf": None, f"{a.name}.f32.gguf": "f32", f"{a.name}.f16.gguf": "f16"}
     shutil.copyfile(a.base, out / f"{a.name}.q8_0.gguf")
-    for fname, quant in files.items():
-        if quant:
-            export_gguf(model, tok, out / fname, quant=quant, values=base.values)
+    for quant in ("f32", "f16"):
+        export_gguf(model, tok, out / f"{a.name}.{quant}.gguf", quant=quant, values=base.values)
 
     # Hugging Face export of the canonical base (what every later step reads)
     canon = base.model.eval()
@@ -75,11 +88,22 @@ def main() -> None:
     checks["f32_gguf_vs_checkpoint_max_abs_logit_diff"] = float((f32(x)["logits"] - model(x)["logits"]).abs().max())
     checks["q8_0_vs_checkpoint_max_abs_logit_diff"] = float((l0 - model(x)["logits"]).abs().max())
 
-    manifest = {"checkpoint": str(a.ckpt), "checkpoint_step": ck.get("step"), "gguf_keys": base.values, "checks": checks,
+    manifest = {"env": env_info(), "checkpoint": str(a.ckpt), "checkpoint_step": ck.get("step"), "gguf_keys": base.values,
+                "checks": checks,
                 "files": {p.name: {"bytes": p.stat().st_size, "sha256": sha256_file(p)} for p in sorted(out.iterdir())
-                          if p.is_file() and p.name != "export.json"}}
+                          if p.is_file() and p.suffix != ".tmp" and p.name not in ("export.json", "README.md")}}
     write_json(out / "export.json", manifest)
-    print(json.dumps({k: v for k, v in manifest.items() if k != "gguf_keys"}, indent=1))
+    print("EXPORT", json.dumps({k: v for k, v in manifest.items() if k not in ("gguf_keys", "env")}), flush=True)
+
+    if a.repo:
+        from huggingface_hub import HfApi
+
+        if a.card:
+            shutil.copyfile(a.card, out / "README.md")
+        info = HfApi().upload_folder(repo_id=a.repo, repo_type="model", folder_path=str(out),
+                                     allow_patterns=["*.gguf", "*.json", "*.safetensors", "README.md"],
+                                     commit_message=f"Poucet-30 canonical base (step {ck.get('step')})")
+        print("UPLOADED", a.repo, getattr(info, "oid", info), flush=True)
 
 
 if __name__ == "__main__":

@@ -211,11 +211,13 @@ class GLMClient:
             )
         dt = time.monotonic() - t0
         if proc.returncode != 0:
+            # The reason is taken from the JSON envelope only; stderr carries the launcher's own
+            # banner and warnings, which are not part of the call's record.
             try:
-                why = reply_text(proc.stdout)[-300:]
+                why = reply_text(proc.stdout)[-300:] if proc.stdout.strip() else "no output"
             except TransportError as e:
                 why = str(e)
-            raise TransportError(f"exit {proc.returncode}: {why} | {proc.stderr.strip()[-200:]}")
+            raise TransportError(f"exit {proc.returncode}: {why}")
         return proc.stdout, dt
 
     def _attempt(self, prompt: str, validator: Validator | None, attempt: int) -> dict:
