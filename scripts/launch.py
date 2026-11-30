@@ -20,6 +20,7 @@ Two launch modes (SPEC §4 M1):
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import shlex
 import subprocess
@@ -30,6 +31,22 @@ from pathlib import Path
 
 REPO = "maxgfr/neoteny"
 PINNED_IMAGE = "pytorch/pytorch:2.15.0-cuda13.2-cudnn9-runtime"
+ARGV_ENV = "NEOTENY_ARGV"
+# `hf jobs uv run` treats every script argument ending in .py, .sh, .yaml, .yml or .toml as a local
+# file to upload, and refuses one that does not exist here (a bucket path such as
+# /mnt/runs/g1/gates.final.yaml). In uv mode the arguments therefore travel as JSON in an
+# environment variable, and a line put in the temporary copy of the job restores them.
+ARGV_SHIM = (f"import json as _json, os as _os, sys as _sys; "
+             f"_sys.argv[1:] = _json.loads(_os.environ['{ARGV_ENV}']) if '{ARGV_ENV}' in _os.environ else _sys.argv[1:]\n")
+
+
+def with_argv_shim(text: str) -> str:
+    """The job's text with ARGV_SHIM after `from __future__ import annotations` (or after the
+    PEP 723 block when the job has none)."""
+    m = re.search(r"(?m)^from __future__ import annotations\s*$\n", text) or BLOCK.search(text)
+    return text[: m.end()] + ARGV_SHIM + text[m.end() :]
+
+
 BLOCK = re.compile(r"(?m)^# /// script\s*$\n(?P<body>(?:^#(?: .*)?$\n)+?)^# ///\s*$")
 
 
@@ -67,6 +84,8 @@ def build_command(job: Path, meta: dict, ref: str | None, args: list[str], detac
         cmd += ["--name", name]
     if detach:
         cmd.append("--detach")
+    if mode == "uv" and args and ARGV_SHIM in job.read_text():
+        return cmd + ["-e", f"{ARGV_ENV}={json.dumps(args)}", str(job)]
     if mode == "image":
         # the image's Python is system-managed (PEP 668); the container is disposable
         script = (f"set -e; python3 -m pip install -q --root-user-action=ignore --break-system-packages "
@@ -102,7 +121,7 @@ def main() -> None:
     if any("NEOTENY_COMMIT" in d for d in deps):
         if not a.ref:
             raise SystemExit("this job pins neoteny with NEOTENY_COMMIT: pass --ref <pushed commit>")
-        text = text.replace("NEOTENY_COMMIT", a.ref)
+        text = with_argv_shim(text.replace("NEOTENY_COMMIT", a.ref))
         tmp = Path(tempfile.mkdtemp(prefix="neoteny-job-")) / job.name
         tmp.write_text(text)
         job = tmp

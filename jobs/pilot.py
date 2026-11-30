@@ -138,7 +138,8 @@ def launch_night(a, args: list[str], n: int) -> None:
     """Run the night phase of night n elsewhere and wait for it: an HF job at the pinned commit
     (scripts/launch.py, the same header and dependencies), or a local subprocess (dry runs)."""
     if a.night_runner == "local":
-        rc = subprocess.call([sys.executable, str(Path(__file__).resolve()), *args])
+        env = {k: v for k, v in os.environ.items() if k != "NEOTENY_ARGV"}  # scripts/launch.py's argument channel
+        rc = subprocess.call([sys.executable, str(Path(__file__).resolve()), *args], env=env)
         if rc != 0:
             raise SystemExit(f"night {n}: the night process failed with code {rc}")
         return
