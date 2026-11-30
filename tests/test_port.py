@@ -111,5 +111,6 @@ def test_fixture_param_count_and_keys(fixture_model):
 def test_poucet_param_counts_match_spec():
     from neoteny.config import POUCET_7, POUCET_30
 
-    assert abs(POUCET_30.param_count()["total"] - 29.70e6) < 0.01e6
-    assert abs(POUCET_7.param_count()["total"] - 6.98e6) < 0.01e6
+    # Amendment 1 (SwiGLU, intermediate 1408 / 704): 30.22M and 7.08M
+    assert POUCET_30.param_count()["total"] == 30_221_699
+    assert POUCET_7.param_count()["total"] == 7_081_859

@@ -125,11 +125,7 @@ class Pebble:
 
 
 class Store:
-    """Live store and reserve, keyed by pebble id.
-
-    The live store is read in ascending id order. The reserve is kept in release order (oldest
-    released first), which is the order the reserve cap deletes in.
-    """
+    """Live store and reserve, keyed by pebble id. Both are read in ascending id order."""
 
     def __init__(self, ring_size: int = 512, addr_dim: int = 128) -> None:
         self.live: dict[int, Pebble] = {}
@@ -236,7 +232,7 @@ class Store:
             "ring_count": self.ring_count,
             "ring": self.ring.astype(float).tolist(),
             "live": [self.live[i].to_dict() for i in sorted(self.live)],
-            "reserve": [p.to_dict() for p in self.reserve.values()],  # release order
+            "reserve": [self.reserve[i].to_dict() for i in sorted(self.reserve)],
         }
 
     @classmethod

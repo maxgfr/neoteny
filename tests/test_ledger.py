@@ -150,19 +150,18 @@ def test_eviction_order():
     for p in (qneg, q_old, folded_busy, folded_idle, earned_low, earned_high, q_new):
         s.add(p)
     done = evict(s, c)
-    # 4 evictions: qneg, q_old, q_new (quarantine oldest first), folded_idle (to reserve)
+    # quarantine with r - h < 0, then quarantine oldest first, then the idlest folded (to reserve)
     assert [d[0] for d in done[:4]] == [1, 2, 7, 4]
-    assert sorted(s.live) == [3, 5, 6]
-    assert list(s.reserve) == [4]
+    assert sorted(s.live) == [3, 5, 6] and list(s.reserve) == [4]
     s.add(peb(8, status=Status.EARNED, E=F32(0.0)))
     done = evict(s, c)
-    # the remaining folded pebble goes first; then the reserve cap deletes the oldest released
-    assert done == [(3, "reserve"), (4, "deleted")]
-    assert sorted(s.live) == [5, 6, 8] and list(s.reserve) == [3]
-    s.add(peb(9, status=Status.EARNED, E=F32(0.0)))
+    # the remaining folded pebble goes; the reserve cap deletes the oldest by (created_unix, id)
+    assert done == [(3, "reserve"), (3, "deleted")]
+    assert sorted(s.live) == [5, 6, 8] and list(s.reserve) == [4]
+    s.add(peb(9, status=Status.EARNED, E=F32(0.0), created=5))
     done = evict(s, c)
-    # earned and unfolded: the lowest E goes to the reserve
-    assert done == [(8, "reserve"), (3, "deleted")]
+    # earned and unfolded: the lowest E, oldest on ties (8 is older than 9)
+    assert done == [(8, "reserve"), (4, "deleted")]
 
 
 def test_percentile_and_ring():

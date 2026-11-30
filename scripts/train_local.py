@@ -159,7 +159,10 @@ def main() -> None:
         stop = args.max_minutes and (time.monotonic() - t0) > 60 * args.max_minutes
         if (args.eval_every and (step + 1) % args.eval_every == 0) or step == args.steps - 1 or stop:
             ev = evaluate_reading(model, builder, n_facts=args.eval_facts, store_size=args.store_end)
-            ev.update(step=step + 1, seconds=round(time.monotonic() - t0, 1))
+            # diagnostic only: the same held-out facts asked with train question frames
+            diag = evaluate_reading(model, builder, n_facts=args.eval_facts, store_size=args.store_end, frames="train")
+            ev.update(step=step + 1, seconds=round(time.monotonic() - t0, 1),
+                      em_open_train_frames=diag["em_open"], em_closed_train_frames=diag["em_closed"])
             evals.append(ev)
             print("EVAL", json.dumps({k: v for k, v in ev.items() if k != "examples"}), flush=True)
             (out / "eval.json").write_text(json.dumps(evals, indent=2))

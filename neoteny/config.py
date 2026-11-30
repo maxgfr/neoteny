@@ -57,7 +57,7 @@ class ModelConfig:
 
     def param_count(self) -> dict[str, int]:
         d, m = self.d, self.d_mlp
-        block = 4 * d * d + 2 * d * m + 2 * d
+        block = 4 * d * d + 3 * d * m + 2 * d  # attention + SwiGLU (gate, up, down) + 2 norms
         port = 5 * self.addr_dim * d + 3 * self.addr_dim + d + 3
         emb = self.vocab * d
         return {
@@ -69,9 +69,10 @@ class ModelConfig:
         }
 
 
-POUCET_30 = ModelConfig("poucet-30", d=512, n_reader=4, n_habit=4, n_heads=8, d_mlp=2048, vocab=8192, context=256)
-POUCET_7 = ModelConfig("poucet-7", d=256, n_reader=3, n_habit=3, n_heads=4, d_mlp=1024, vocab=8192, context=256)
-FIXTURE = ModelConfig("fixture", d=64, n_reader=2, n_habit=2, n_heads=2, d_mlp=256, vocab=512, context=64)
+# MLP widths of Amendment 1 (SwiGLU; multiples of 32 for Q8_0 blocks).
+POUCET_30 = ModelConfig("poucet-30", d=512, n_reader=4, n_habit=4, n_heads=8, d_mlp=1408, vocab=8192, context=256)
+POUCET_7 = ModelConfig("poucet-7", d=256, n_reader=3, n_habit=3, n_heads=4, d_mlp=704, vocab=8192, context=256)
+FIXTURE = ModelConfig("fixture", d=64, n_reader=2, n_habit=2, n_heads=2, d_mlp=192, vocab=512, context=64)
 
 MODEL_CONFIGS = {c.name: c for c in (POUCET_30, POUCET_7, FIXTURE)}
 

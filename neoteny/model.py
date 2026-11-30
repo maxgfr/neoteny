@@ -1,5 +1,6 @@
-"""Poucet backbone (SPEC §2.2): decoder-only, pre-norm, RMSNorm (eps 1e-5), RoPE (base 10,000,
-rotate-half pairing), no biases, gelu_tanh MLP, tied embeddings. The port lives in port.py.
+"""Poucet backbone (SPEC §2.2 with Amendment 1): a plain llama decoder. Pre-norm RMSNorm (eps 1e-5),
+RoPE (base 10,000, rotate_half pairing), multi-head attention without biases, SwiGLU MLP
+`down(silu(gate(x)) * up(x))` without biases, tied embeddings. The port lives in port.py.
 """
 
 from __future__ import annotations
@@ -22,12 +23,8 @@ class RMSNorm(nn.Module):
         self.weight = nn.Parameter(torch.ones(d))
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        ms = x.pow(2).mean(dim=-1, keepdim=True)
-        return self.weight * (x / torch.sqrt(ms + self.eps))
-
-
-def gelu_tanh(x: torch.Tensor) -> torch.Tensor:
-    return F.gelu(x, approximate="tanh")
+        inv = 1.0 / torch.sqrt(x.pow(2).mean(dim=-1, keepdim=True) + self.eps)
+        return (x * inv) * self.weight
 
 
 def rope_tables(n: int, d_head: int, base: float, device=None) -> tuple[torch.Tensor, torch.Tensor]:
@@ -67,13 +64,16 @@ class Attention(nn.Module):
 
 
 class MLP(nn.Module):
+    """llama SwiGLU: down(silu(gate(x)) * up(x))."""
+
     def __init__(self, cfg: ModelConfig) -> None:
         super().__init__()
+        self.gate = nn.Linear(cfg.d, cfg.d_mlp, bias=False)
         self.up = nn.Linear(cfg.d, cfg.d_mlp, bias=False)
         self.down = nn.Linear(cfg.d_mlp, cfg.d, bias=False)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return self.down(gelu_tanh(self.up(x)))
+        return self.down(F.silu(self.gate(x)) * self.up(x))
 
 
 class Block(nn.Module):
@@ -105,7 +105,7 @@ class Backbone(nn.Module):
         nn.init.normal_(self.tok_emb.weight, std=std)
         out_std = std / math.sqrt(2 * self.cfg.n_blocks)
         for b in self.blocks:
-            for lin in (b.attn.q, b.attn.k, b.attn.v, b.mlp.up):
+            for lin in (b.attn.q, b.attn.k, b.attn.v, b.mlp.gate, b.mlp.up):
                 nn.init.normal_(lin.weight, std=std)
             for lin in (b.attn.o, b.mlp.down):
                 nn.init.normal_(lin.weight, std=out_std)

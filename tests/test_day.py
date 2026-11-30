@@ -10,7 +10,7 @@ NL = 9
 
 
 def make_day(model, **kw):
-    base = dict(tau_open=-1.0, tau_same=0.999, epsilon=0.05, jaccard_max=0.5, write_percentile=0.5,
+    base = dict(tau_open=-1.0, tau_same=0.99, epsilon=0.05, jaccard_max=0.5, write_percentile=0.5,
                 returns_required=1, live_cap=64, reserve_cap=64)
     base.update(kw)
     with torch.no_grad():
@@ -25,6 +25,18 @@ def ctx_noise(day, seed, n=12):
     day._advance([int(x) for x in g.integers(300, 500, n)] + [NL])
 
 
+def test_events_of_keeps_newline_in_the_event(fixture_model):
+    class Tok:
+        def encode(self, s):
+            return [9 if ch == "\n" else 100 + ord(ch) % 50 for ch in s]
+
+    d = make_day(fixture_model)
+    d.tok = Tok()
+    ev = d.events_of("ab. cd\nef")
+    assert ev == [Tok().encode("ab."), Tok().encode(" cd\n"), Tok().encode("ef")]
+    assert d.events_of("x" * 70) == [Tok().encode("x" * 32), Tok().encode("x" * 32), Tok().encode("x" * 6)]
+
+
 def test_split_line():
     assert split_line("A b. C d? E!") == ["A b.", " C d?", " E!"]
     assert split_line("No split.Here") == ["No split.Here"]
@@ -37,11 +49,31 @@ def test_first_event_writes_and_teach(fixture_model):
     p = d.store.live[1]
     assert p.status == Status.QUARANTINE and p.span == [20, 21, 22, 23, 24, 25]
     assert p.keys.shape == (6, 128) and p.keys.dtype == np.int8 and p.cue == [0]
-    # identical span with the same address is not written twice (teach bypasses only the gate)
+    # identical span with the same address is not written twice
     d.reset_context()
     rep2 = d.feed_event([20, 21, 22, 23, 24, 25], force_write=True)
     assert rep2.wrote is None
     assert len(d.store.ring_values()) == 2
+
+
+def test_teach_uses_a_fresh_context_and_rekey_reproduces_it(fixture_model):
+    class Tok:  # token ids written as text
+        def encode(self, s):
+            return [int(x) for x in s.split()]
+
+    d = make_day(fixture_model)
+    d.tok = Tok()
+    ctx_noise(d, 7)
+    ring = len(d.store.ring_values())
+    pid = d.teach("40 41 42", "60 61 62 63")
+    assert len(d.store.ring_values()) == ring  # teach does not push into the ring
+    p = d.store.live[pid]
+    assert p.cue == [40, 41, 42] and p.span == [60, 61, 62, 63]
+    assert d.teach("40 41 42", "60 61 62 63") == pid  # identical pebble returned
+    a, k = p.addr.copy(), p.keys.copy()
+    p.addr[:] = 0
+    d.rekey()
+    assert np.array_equal(p.addr, a) and np.array_equal(p.keys, k)
 
 
 def test_relief_matches_recomputation_without_the_pebble(fixture_model):

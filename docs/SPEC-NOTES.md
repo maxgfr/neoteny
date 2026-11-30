@@ -7,9 +7,9 @@ wherever the note touches the day, the port or the numerics (marked **parity**).
 ## Model and port
 
 1. **Fixture size.** §2.2 gives 0.25M parameters for the fixture, but with the declared key
-   width of 128 (§2.9) the fixture has 271,363 parameters (port 5 × 128 × 64). 0.25M would need a
-   port width of 64. The declared constant wins: the fixture uses 128. Poucet-30 (29,697,411) and
-   Poucet-7 (6,983,555) match §2.2.
+   width of 128 (§2.9) the port alone is 41k. With the SwiGLU widths of Amendment 1
+   (docs/AMENDMENTS.md) the counts are 287,747 (fixture), 7,081,859 (Poucet-7) and 30,221,699
+   (Poucet-30), port and its three learned scalars included. The declared key width is kept.
 2. **RoPE pairing (parity).** §2.2 does not say which dimensions are rotated together. The
    implementation uses the rotate-half convention (GPT-NeoX): dimension `i` is paired with
    `i + d_head/2`, frequency `base^(-2i/d_head)` for `i < d_head/2`, positions counted from 0 in
@@ -26,35 +26,38 @@ wherever the note touches the day, the port or the numerics (marked **parity**).
 5. **`q8` rounding (parity).** `floor(127·x + 0.5)` rounds halves up, so `q8(0.5) = 64/127` but
    `q8(−0.5) = −63/127`. Implemented exactly as written; the tests pin it.
 6. **Address cosine between stored pebbles (parity).** The conflict rule (§2.5 step 3) and the
-   write de-duplication (step 5) compare two *stored* addresses with `τ_same`. `q8` codes of a
-   unit vector do not have unit norm (measured: 0.997), so the plain dot product of two identical
-   addresses is about 0.995 and a `τ_same` near 1 would never fire. The implementation uses the
-   true cosine computed exactly: integer dot products of the int8 codes, then
-   `f32(dot) / sqrt(f32(|a|²) · f32(|b|²))` in float32. Identical codes give exactly 1. The read
-   score `a_tᵀÂ_i` (query against a stored address, compared with `τ_open`) stays the plain dot
-   product of §2.3.
-7. **Keys come from the in-context pass, re-keying from text does not reproduce them.** §2.3 and
-   §0.1 say keys are the states of the pass that read the span (in its context); §8.3 says the
-   night recomputes keys from `cue` and `span` alone. Because the reader attends to the whole
-   context, keys recomputed from `[cue, span]` differ from the written ones. The day writes the
-   in-context keys, as §2.3 says. A re-key or the night must therefore be treated as producing a
-   slightly different store; if exact reproducibility is wanted, the simplest fix is to define
-   keys as those of a pass over `<|bos|> + cue + span` everywhere (one extra forward of at most 49
-   tokens per write). Left for the owner to decide; not changed here.
+   write de-duplication (step 5) compare two *stored* addresses with `τ_same`. Aligned with the
+   engine (SPEC-NOTES-ENGINE 14): the float32 dot product of the two dequantised q8 addresses,
+   without renormalisation. Caveat: `q8` codes of a unit vector do not have unit norm (measured
+   0.997), so two identical addresses give about 0.995, not 1. This is harmless as long as `τ_same`
+   is derived on the same statistic (§2.9), but a `τ_same` above about 0.995 would make the
+   identical-span de-duplication silently fail. An exact integer cosine was the first Python
+   reading; it was dropped for parity.
+
+7. **Keys at write time and at re-keying (parity).** §2.3 and §0.1 say keys are the states of the
+   pass that read the span, in its running context; §8.3 says the night recomputes keys from `cue`
+   and `span`. Both are implemented, as in the engine: a day write uses the in-context states;
+   `teach()` and re-keying (`Day.rekey`) use a fresh context `<|bos|> + cue + span`. The two do not
+   give the same keys (the reader attends to the whole context), so a re-keyed store is slightly
+   different from the written one. If exact reproducibility across re-keying is wanted, the
+   simplest fix is to key every write in a fresh context (one extra forward of at most 49 tokens);
+   left to the owner.
 
 ## The day
 
-8. **Events and newlines (parity).** §2.5 splits at newlines and after `. ? !` followed by a
-   space. The implementation: every input line is followed by one newline token that belongs to
-   no event (it is read as context but never scored or written); within a line the cut keeps the
-   space with the next piece (`"A b. C d."` → `"A b."`, `" C d."`), so every piece tokenises as in
-   running text; pieces longer than 32 tokens are cut every 32 tokens. The context starts with
-   `<|bos|>`. The predictions of an event are those of its tokens, the first one predicted at the
-   position just before the event.
-9. **Context shift (parity).** §9.3: when appending a token makes the context 256 tokens long,
-   the oldest 128 are dropped and the remaining 128 (which include the new token) are recomputed
-   from position 0. Outputs of tokens appended before the shift are the ones computed before it.
-   The model therefore never predicts from more than 255 tokens.
+8. **Events and newlines (parity).** Aligned with the engine (SPEC-NOTES-ENGINE 13): a newline
+   ends the event that contains it and is that event's last token (it is scored and written);
+   after `. ? !` followed by a space the event ends and the space opens the next piece
+   (`"A b. C d\n"` → `"A b."`, `" C d\n"`); each piece is tokenised separately, cut every 32
+   tokens, and empty pieces are dropped. Nothing is added to the text: a stream line is fed with its
+   newline. The context starts with `<|bos|>`. The predictions of an event are those of its tokens,
+   the first predicted at the position just before the event.
+
+9. **Context shift (parity).** Aligned with the engine (SPEC-NOTES-ENGINE 9): before a token is
+   appended to a full context (256 tokens), the oldest 128 are dropped and the remaining 128
+   recomputed from position 0; the new token goes at position 128. The state that predicted it was
+   computed before the shift; `<|bos|>` is not re-inserted.
+
 10. **Cue.** The cue of a pebble (and of a kept return) is the last ≤ 16 tokens fed before the
     event, taken from the token history (not from the shifted context), `<|bos|>` included.
 11. **A pebble needs a state before its span.** `k_{i,1}` uses `ρ` at the token before the span;
@@ -73,8 +76,10 @@ wherever the note touches the day, the port or the numerics (marked **parity**).
     such position. Argmax ties go to the lowest token id.
 15. **`idle`.** Incremented only when `|u| ≤ ε` and `need(o) ≤ ε`, as written; a consulted pebble
     on an event where memory was needed (another pebble helped) is not idle.
-16. **`recur`.** Uses the address query at the position of the event's last token, against every
-    live pebble (read or not), with the same distinctness test as returns.
+16. **`recur` (parity).** Uses the address at the event's last token against every live pebble
+    (read or not), with the store and the stored returns as they were at the start of the event
+    (counted before crediting, so the event's own new return never makes it non-distinct).
+
 17. **Surprise `g`.** Sum of the 3 largest `−log p^o` of the event; events of 1–2 tokens sum what
     they have. Sorted descending, summed in that order in float32.
 18. **Float32 sums (parity).** `relief_i(o)`, `need(o)` and `g(o)` are summed in float32 in
@@ -84,21 +89,36 @@ wherever the note touches the day, the port or the numerics (marked **parity**).
     values in the ring, computed before the current event's `g` is pushed. With an empty ring
     there is no threshold and the event is admitted. `g` is pushed for every learning event
     (origin world, user or parent), written or not.
-20. **`teach()`** bypasses the surprise gate, not the identical-span de-duplication; it returns
-    `None` for a duplicate.
-21. **Reinstatement.** Only pebbles with status *reserve* (released by a night or evicted while
-    earned) can be reinstated; *retired* pebbles (superseded or harmful) cannot. Candidates are
-    reserve pebbles whose best `a_tᵀÂ` over the event passes `τ_open`, tried in order (score
-    descending, id ascending), at most `K`; the first whose inclusion yields relief > ε is
-    reinstated (one per event), as earned with the flag lapsed.
-22. **Eviction.** Step 7 does not say where an earned, unfolded pebble goes. Quarantine evictions
-    erase; folded and earned evictions move to the reserve with status *reserve* (so they can come
-    back by step 6). Ties: lowest id first. Pinned pebbles are never evicted.
-23. **Reserve order (parity).** "The oldest released pebble" needs a release date that §2.4 does
-    not store. The reserve is kept in release order (oldest first), and the store file must keep
-    reserve records in that order; the reserve cap deletes the first one, whatever its status.
-24. **Parent expiry.** Checked when the day changes (`set_day`): a parent pebble with no world or
-    user return (`r == 0`), not pinned, created 7 or more days earlier, is erased and logged.
+20. **`teach()`** (parity, SPEC-NOTES-ENGINE 28) bypasses the write gate; keys come from a fresh
+    context `<|bos|>` + the cue's last 16 tokens + the text's first 32 tokens; `g` is the open-book
+    surprise of that pass against the live store; an identical live pebble (same span, address
+    cosine ≥ `τ_same`) is returned instead of a duplicate; neither the running context nor the ring
+    changes.
+
+21. **Reinstatement (parity, SPEC-NOTES-ENGINE 24).** Only status *reserve* is searched (retired
+    pebbles were harmful or superseded). The candidate is the single reserve pebble with the
+    highest address score at any prediction position of the event (lowest id on ties), if that
+    score passes `τ_open`. Inclusion appends it at the end of the event's recorded read sets, at
+    the positions where its score passes `τ_open`, without displacing the top K or applying the
+    conflict rule; it returns (as earned, flag lapsed) if the relief it earns there exceeds ε. The
+    step is skipped when any credited pebble, shadow included, had `u > ε`.
+
+22. **Eviction (parity, SPEC-NOTES-ENGINE 25).** Step 7 does not say where an earned, unfolded
+    pebble goes. Quarantine evictions erase; folded and earned evictions move to the reserve with
+    status *reserve* (so they can come back by step 6). Ties go to the oldest by
+    `(created_unix, id)`. Pinned pebbles are never evicted.
+
+23. **Reserve cap (parity).** "The oldest released pebble" needs a release date that §2.4 does not
+    store. Aligned with the engine: the reserve cap deletes the oldest reserve or retired pebble by
+    `(created_unix, id)`, and logs the deletion. (A first Python reading kept the reserve in
+    release order; it was dropped for parity. Consequence: a pebble just released can be the one
+    deleted if it is the oldest.)
+
+24. **Parent expiry and the day (parity, SPEC-NOTES-ENGINE 26–27).** Checked at the start of each
+    learning event: a parent pebble with no world or user return (`r == 0`), not pinned, with
+    `day − p.day ≥ 7`, is erased and reported. `Day.set_clock` sets
+    `day = floor((clock − birth_unix) / 86400)`, never decreasing, `birth_unix` taken from the first
+    call on a fresh store.
 
 ## Gestation (§3.5)
 
@@ -173,46 +193,34 @@ wherever the note touches the day, the port or the numerics (marked **parity**).
     rule and fails otherwise. The tokenizer therefore saw names of the provisional world, drawn
     from the same syllable inventory, not the final names; it is the same distribution.
 
-## Gates
+## Gates and runs
 
-45. **K0g on a scalar.** "Never < 1e-6" over 200 steps is fragile for `b_0`: a scalar's
-    gradient crosses zero when its sign changes, and one step in 200 can land arbitrarily close to
-    0 (observed: 2.3e-7 at step 148 of the fixture run, median 7e-3). The gate is reported as
-    written (fail) together with the per-step trace; a windowed criterion (e.g. the median over
-    10 steps) would test what the gate means. Not changed, since gates are pre-registered.
-
-## Local runs
-
-43. **K0c batch.** The K0c jobs (`jobs/k0c.py`, one seed per t4-small job) use 24 human + 16
+43. **K0c protocol.** The K0c jobs (`jobs/k0c.py`, one seed per t4-small job) use 24 human + 16
     episode sequences of 256 tokens per step (not 154 + 102) to fit a T4 in fp32 (no bf16 on a
     T4); the store grows from 16 to 64 over the first 30% of steps; warm-up is 200 steps; each run
     stops and evaluates after 45 minutes if it has not reached 2,000 steps. Held-out train-world
     facts (2% by hash) never appear in gestation and are asked with held-out question frames, 16
-    per store of 64 (48 distractors, half of them siblings).
+    per store of 64 (48 distractors, half of them siblings). The same facts asked with train
+    question frames are reported as a diagnostic, not as the gate.
+45. **K0g on a scalar.** "Never < 1e-6" over 200 steps is fragile for `b_0`: a scalar's gradient
+    crosses zero when its sign changes, and one step in 200 can land arbitrarily close to 0
+    (observed: 2.3e-7 at step 148 of the fixture run, median 7e-3). The gate is reported as written
+    (fail) together with the per-step trace; a windowed criterion (e.g. the median over 10 steps)
+    would test what the gate means. Not changed, since gates are pre-registered.
 
-## Tokenizer and the 3-token rule
+## Alignment with the engine (docs/SPEC-NOTES-ENGINE.md)
 
-44. **Names of 3 syllables are rarely 3 tokens.** Byte-level BPE does not cut invented names at
-    syllable boundaries: with the tokenizer trained as §3.4 says, 60% of the names (and 7 of the
-    40 GLM craft words) were 4–6 tokens, so the build failed as §3.1 requires. The fix keeps the
-    tokenizer of §3.4 and moves the rule into the world build: (1) a provisional world gives the
-    rendered text and name lists, (2) the tokenizer is trained on the human sample plus that text
-    seen 4 times, (3) the final world draws names by rejection until every name is at most 3
-    tokens, and removes class words longer than 3 tokens (4 crafts, 36 left), then asserts the
-    rule and fails otherwise. The tokenizer therefore saw names of the provisional world, drawn
-    from the same syllable inventory, not the final names; it is the same distribution.
-
-## Gates
-
-45. **K0g on a scalar.** "Never < 1e-6" over 200 steps is fragile for `b_0`: a scalar's
-    gradient crosses zero when its sign changes, and one step in 200 can land arbitrarily close to
-    0 (observed: 2.3e-7 at step 148 of the fixture run, median 7e-3). The gate is reported as
-    written (fail) together with the per-step trace; a windowed criterion (e.g. the median over
-    10 steps) would test what the gate means. Not changed, since gates are pre-registered.
-
-## Local runs
-
-43. **K0c batch.** The local K0c runs use 12 human + 8 episode sequences of 256 tokens per step
-    (not 154 + 102) to fit the Mac; the store grows from 16 to 64 over the first 30% of steps;
-    warm-up is 200 steps. Held-out train-world facts (2% by hash) never appear in gestation and are
-    asked with held-out question frames, 16 per store of 64 (48 distractors, half of them siblings).
+46. Items aligned in Python after reading the engine notes: context shift (9), event cutting with
+    the newline inside the event (8), address cosine as a plain dot product (6), `recur` before
+    crediting (16), reinstatement of a single candidate appended to the read sets (21), eviction
+    and reserve-cap ties by `(created_unix, id)` (22, 23), parent expiry per learning event and the
+    clock-derived day (24), `teach` and re-keying in a fresh `<|bos|> + cue + span` context (7,
+    20), RMSNorm computed as `(x · inv) · g`. Already identical: 0-indexed pooling window including
+    the current state, `rotate_half` RoPE, leave-one-out by recomputing the softmax (entry order:
+    sentinel, read set by address score then id, `j` ascending), write percentile as a fraction,
+    `succ` needing at least one position with `m_t > 0.5`, shadow and direct relief summed and
+    credited once, supersession of an earned winner only.
+47. Remaining differences, within the parity bounds of §10 but not bit-exact: PyTorch matmuls and
+    softmaxes do not use the engine's 4-lane reduction order nor its Cephes transcendentals; `log`
+    of a vanishing probability is computed in log space (`log_softmax`, `logsumexp`) rather than as
+    `ln(max(p, f32::MIN_POSITIVE))`, which only differs when a probability underflows float32.

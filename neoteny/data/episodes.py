@@ -569,7 +569,7 @@ def normalise_answer(s: str) -> str:
 
 @torch.no_grad()
 def evaluate_reading(model, builder: EpisodeBuilder, n_facts: int = 512, store_size: int = 64, per_group: int = 16,
-                     sib_frac: float = 0.5, seed: int = 1234) -> dict:
+                     sib_frac: float = 0.5, seed: int = 1234, frames: str = "heldout") -> dict:
     """Open-book and closed-book EM of greedy answers on held-out train-world facts (gate K0c).
 
     Each group of `per_group` facts shares a store of `store_size` pebbles: their gold pebbles in
@@ -592,7 +592,7 @@ def evaluate_reading(model, builder: EpisodeBuilder, n_facts: int = 512, store_s
         for f in grp:
             date[0] += 1
             peb.add(builder._cue(), builder._pebble_span(f), g, builder.fact_index[f.id], date[0])
-            fr = builder._choice(builder.bank.get(f.relation, "question", "heldout"))
+            fr = builder._choice(builder.bank.get(f.relation, "question", frames))
             prompt, answer = split_question(render(fr.text, f.entity_name, f.value))
             prompts.append([BOS] + builder._enc(prompt)[0])
             max_new.append(len(builder._enc(" " + answer)[0]) + 1)
@@ -633,4 +633,4 @@ def evaluate_reading(model, builder: EpisodeBuilder, n_facts: int = 512, store_s
         for i in range(min(8, len(answers)))
     ]
     return {"em_open": em_open, "em_closed": em_closed, "em_trivial": em_trivial, "n": len(facts),
-            "store_size": store_size, "examples": examples}
+            "store_size": store_size, "question_frames": frames, "examples": examples}

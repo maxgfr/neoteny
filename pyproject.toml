@@ -12,10 +12,11 @@ dependencies = [
   "tokenizers>=0.20",
   "huggingface_hub>=0.25",
   "datasets>=3.0",
+  "safetensors>=0.4",
 ]
 
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "transformers>=4.45"]
 
 [build-system]
 requires = ["hatchling"]

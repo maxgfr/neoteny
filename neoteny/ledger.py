@@ -120,13 +120,10 @@ def beats(a: Pebble, b: Pebble, returns_required: int) -> bool:
 
 
 def addr_cos(a: np.ndarray, b: np.ndarray) -> np.float32:
-    """Cosine of two stored int8 addresses: exact integer dot products, then one float32 division:
-    dot / sqrt(|a|^2 * |b|^2). Identical codes give exactly 1."""
-    ai, bi = a.astype(np.int64), b.astype(np.int64)
-    dot, na, nb = int(ai @ bi), int(ai @ ai), int(bi @ bi)
-    if na == 0 or nb == 0:
-        return F32(0.0)
-    return F32(F32(dot) / np.sqrt(F32(na) * F32(nb), dtype=np.float32))
+    """"Address cosine" of two stored int8 addresses, as the engine computes it: the float32 dot
+    product of the dequantised q8 vectors, without renormalisation (consistent with a_t.A_i).
+    Two identical codes give |q8(A)|^2, slightly below 1 (about 0.995)."""
+    return F32(np.dot(a.astype(np.float32) / F32(127.0), b.astype(np.float32) / F32(127.0)))
 
 
 def conflict_components(
@@ -202,10 +199,11 @@ def erase_or_retire(store: Store, p: Pebble, c: DayConstants) -> str | None:
 
 
 def evict(store: Store, c: DayConstants) -> list[tuple[int, str]]:
-    """Step 7: bring the live store to its cap, then the reserve to its cap."""
+    """Step 7: bring the live store to its cap, then the reserve to its cap. Ties go to the oldest
+    pebble by (created_unix, id); the reserve cap deletes the oldest reserve or retired pebble."""
     done = []
     while len(store.live) > c.live_cap:
-        live = [p for _, p in sorted(store.live.items()) if not p.has(Flag.PINNED)]
+        live = sorted((p for p in store.live.values() if not p.has(Flag.PINNED)), key=date_key)
         q_neg = [p for p in live if p.status == Status.QUARANTINE and p.net < 0]
         if q_neg:
             store.erase(q_neg[0].id, "evict:quarantine-negative")
@@ -218,19 +216,19 @@ def evict(store: Store, c: DayConstants) -> list[tuple[int, str]]:
             continue
         folded = [p for p in live if p.has(Flag.FOLDED)]
         if folded:
-            p = min(folded, key=lambda x: (-x.idle, x.id))
+            p = min(folded, key=lambda x: (-x.idle, date_key(x)))
             store.to_reserve(p.id, Status.RESERVE)
             done.append((p.id, "reserve"))
             continue
         earned = [p for p in live if p.status == Status.EARNED and not p.has(Flag.FOLDED)]
         if earned:
-            p = min(earned, key=lambda x: (float(x.E), x.id))
+            p = min(earned, key=lambda x: (float(x.E), date_key(x)))
             store.to_reserve(p.id, Status.RESERVE)
             done.append((p.id, "reserve"))
             continue
         break  # only pinned pebbles left
     while len(store.reserve) > c.reserve_cap:
-        oldest = next(iter(store.reserve))  # the reserve is kept in release order
+        oldest = min(store.reserve.values(), key=date_key).id
         store.erase(oldest, "evict:reserve-cap")
         done.append((oldest, "deleted"))
     return done
