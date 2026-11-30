@@ -32,7 +32,8 @@ fn the_api_round_trips_a_day() {
     let mut w = Words::new(5);
     let fact = w.sentence(7);
     let ids = p.tokenize(&fact);
-    assert_eq!(p.detokenize(&ids), fact);
+    // decoding keeps the line prefix space of Amendment 3
+    assert_eq!(p.detokenize(&ids), format!(" {fact}"));
 
     let id = p.teach("", &fact, "user").unwrap();
     assert_eq!(id, 1);

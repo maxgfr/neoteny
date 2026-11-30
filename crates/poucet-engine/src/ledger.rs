@@ -43,8 +43,49 @@ pub fn keep_return(p: &mut Pebble, ret: Return) {
     p.returns.truncate(MAX_RETURNS);
 }
 
+/// The branch of step 2 that a relief `u` takes: `u > ε`, `u < −ε`, or neither.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Relief {
+    Positive,
+    Harm,
+    Small,
+}
+
+impl Relief {
+    pub fn of(u: f32, eps: f32) -> Self {
+        if u > eps {
+            Relief::Positive
+        } else if u < -eps {
+            Relief::Harm
+        } else {
+            Relief::Small
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "positive" => Some(Relief::Positive),
+            "harm" => Some(Relief::Harm),
+            "small" => Some(Relief::Small),
+            _ => None,
+        }
+    }
+}
+
 /// Apply step 2 to pebble `p` that held mass above the floor during event `ev`, with relief `u`.
 pub fn credit(p: &mut Pebble, u: f32, shadow: bool, ev: &EventView<'_>, g: &Gates) -> Credit {
+    credit_as(p, u, Relief::of(u, g.epsilon), shadow, ev, g)
+}
+
+/// [`credit`] with the branch given (`class`), for the guard-band forcing of gate P5.
+pub fn credit_as(
+    p: &mut Pebble,
+    u: f32,
+    class: Relief,
+    shadow: bool,
+    ev: &EventView<'_>,
+    g: &Gates,
+) -> Credit {
     let distinct = is_distinct(ev.bigrams, p, g.jaccard_max);
     p.hits = p.hits.saturating_add(1);
     p.last_hit_day = ev.day;
@@ -53,7 +94,7 @@ pub fn credit(p: &mut Pebble, u: f32, shadow: bool, ev: &EventView<'_>, g: &Gate
     } else {
         1.0
     };
-    if u > g.epsilon {
+    if class == Relief::Positive {
         p.e += c_w * u;
         if distinct {
             if ev.origin == Origin::Parent {
@@ -76,7 +117,7 @@ pub fn credit(p: &mut Pebble, u: f32, shadow: bool, ev: &EventView<'_>, g: &Gate
                 p.status = Status::Earned;
             }
         }
-    } else if u < -g.epsilon {
+    } else if class == Relief::Harm {
         p.e += u;
         p.h = p.h.saturating_add(1);
     } else if ev.need <= g.epsilon {

@@ -1,7 +1,8 @@
 //! `poucet-engine`: the day half of Poucet, forward-only, native and WebAssembly (SPEC §2–§9).
 //!
 //! * [`model`]: the backbone (§2.2) with its context shift (§9.3);
-//! * [`tokenizer`]: byte-level BPE with the space-prefix scanner (§3.4);
+//! * [`tokenizer`]: byte-level BPE with the line prefix space and the punctuation
+//!   pre-tokens of Amendments 2 and 3 (§3.4, `line-prefix-punct-v3`);
 //! * [`port`]: addresses, keys, the sentinel mixture and its leave-one-out (§2.3);
 //! * [`store`], [`ledger`], [`conflict`], [`day`]: the pebble table and the day loop (§2.4–2.5);
 //! * [`need`]: the three-way readout (§2.7);

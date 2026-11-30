@@ -1,15 +1,23 @@
-//! Byte-level BPE tokenizer read from the GGUF `tokenizer.ggml.*` keys (SPEC §3.4).
+//! Byte-level BPE tokenizer read from the GGUF `tokenizer.ggml.*` keys (SPEC §3.4, with
+//! Amendments 2 and 3 of docs/AMENDMENTS.md; rule name `line-prefix-punct-v3`).
 //!
 //! The Hugging Face pipeline it mirrors:
 //!
 //! * normaliser NFC: **not applied here**. The caller passes NFC text (the web crate calls
 //!   `String.prototype.normalize("NFC")`; see docs/SPEC-NOTES-ENGINE.md);
-//! * pre-tokeniser `Split(Regex(" ?[^ \n]+|\n| "), behavior="isolated")`, implemented by the
-//!   hand-written scanner [`pretokenize`];
+//! * the line prefix space of Amendment 3 ([`prefix_lines`]): a space before the first character
+//!   of the text and after every newline, when that character is neither a space nor a newline
+//!   (`tokenizer.json` writes it as four normalisers: `NFC`, `Replace("\n(?=[^ \n])", "\n ")`,
+//!   `Prepend(" ")`, and a `Replace` that removes the prepended space again before a space, a
+//!   newline or the end of the text);
+//! * pre-tokeniser `Split(Regex(" ?[^ \n!-/:-@\[-`{-~]+| ?[!-/:-@\[-`{-~]+|\n| "),
+//!   behavior="isolated")` (Amendment 2: ASCII punctuation is its own pre-token), implemented by
+//!   the hand-written scanner [`pretokenize`];
 //! * `ByteLevel(add_prefix_space=False, use_regex=False)`: the GPT-2 byte-to-unicode map;
 //! * BPE merges in rank order;
 //! * added tokens (`token_type` 3 control or 4 user-defined) are matched literally in the raw text
-//!   before pre-tokenisation, as `tokenizers` does for added tokens.
+//!   first, as `tokenizers` does for added tokens; the normaliser and the pre-tokeniser then run on
+//!   each segment between them (so every segment gets its own line prefix space).
 
 use std::collections::HashMap;
 
@@ -40,33 +48,78 @@ pub fn bytes_to_unicode() -> [char; 256] {
     map
 }
 
-/// Split text into the pieces of `Split(Regex(" ?[^ \n]+|\n| "), behavior="isolated")`.
+/// Name of the tokenizer rule this engine implements (`poucet.tokenizer.pre`): the line prefix
+/// space of Amendment 3 and the punctuation pre-tokens of Amendment 2. No other value is accepted.
+pub const PRE_TOKENIZER: &str = "line-prefix-punct-v3";
+
+/// The line prefix space of Amendment 3 (reference: `neoteny.tokenizer.prefix_lines`): a space is
+/// inserted at every position `p` such that `p` is 0 or follows a newline, and the character at
+/// `p` exists and is neither a space nor a newline. Both bytes are ASCII, so scanning bytes is
+/// exact for UTF-8.
+pub fn prefix_lines(s: &str) -> std::borrow::Cow<'_, str> {
+    let b = s.as_bytes();
+    let opens = |p: usize| (p == 0 || b[p - 1] == b'\n') && b[p] != b' ' && b[p] != b'\n';
+    if !(0..b.len()).any(opens) {
+        return std::borrow::Cow::Borrowed(s);
+    }
+    let mut out = String::with_capacity(s.len() + 8);
+    let mut start = 0;
+    for p in 0..b.len() {
+        if opens(p) {
+            out.push_str(&s[start..p]);
+            out.push(' ');
+            start = p;
+        }
+    }
+    out.push_str(&s[start..]);
+    std::borrow::Cow::Owned(out)
+}
+
+/// Byte classes of the pre-tokeniser (Amendment 2).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Class {
+    Space,
+    Newline,
+    /// The 32 ASCII punctuation characters (Python's `string.punctuation`).
+    Punct,
+    /// Every other byte, all non-ASCII bytes included.
+    Word,
+}
+
+fn class(c: u8) -> Class {
+    match c {
+        b' ' => Class::Space,
+        b'\n' => Class::Newline,
+        0x21..=0x2f | 0x3a..=0x40 | 0x5b..=0x60 | 0x7b..=0x7e => Class::Punct,
+        _ => Class::Word,
+    }
+}
+
+/// Split text into the pieces of
+/// `Split(Regex(" ?[^ \n!-/:-@\[-`{-~]+| ?[!-/:-@\[-`{-~]+|\n| "), behavior="isolated")`.
 ///
-/// At each position, in this order: a space followed by a character other than space or newline
-/// starts a piece made of that space and the longest run of characters other than space and
-/// newline; a newline is a piece; a lone space is a piece; any other character starts a piece made
-/// of the longest such run. Space and newline are ASCII, so scanning bytes is exact for UTF-8.
+/// Scanning left to right: a space followed by a word or punctuation byte starts a piece made of
+/// that space and the longest run of bytes of that following byte's class; a newline is a piece;
+/// any other space is a piece on its own; a word or punctuation byte starts a piece made of the
+/// longest run of its class. Every class boundary is an ASCII byte, so the scan never splits a
+/// multi-byte character. Reference: `neoteny.tokenizer.pretokenize`.
 pub fn pretokenize(s: &str) -> Vec<&str> {
     let b = s.as_bytes();
     let n = b.len();
-    let word = |c: u8| c != b' ' && c != b'\n';
     let mut out = Vec::new();
     let mut i = 0;
     while i < n {
         let start = i;
-        if b[i] == b' ' {
+        if b[i] == b' ' && i + 1 < n && matches!(class(b[i + 1]), Class::Word | Class::Punct) {
             i += 1;
-            if i < n && word(b[i]) {
-                while i < n && word(b[i]) {
-                    i += 1;
-                }
-            }
-        } else if b[i] == b'\n' {
-            i += 1;
-        } else {
-            while i < n && word(b[i]) {
+        }
+        let k = class(b[i]);
+        if matches!(k, Class::Word | Class::Punct) {
+            while i < n && class(b[i]) == k {
                 i += 1;
             }
+        } else {
+            i += 1;
         }
         out.push(&s[start..i]);
     }
@@ -174,11 +227,14 @@ impl Tokenizer {
                 )))
             }
         }
-        if let Some(pre) = g.get_str("poucet.tokenizer.pre") {
-            if pre != "space-prefix-v1" {
+        match g.get_str("poucet.tokenizer.pre") {
+            Some(PRE_TOKENIZER) => {}
+            other => {
                 return Err(Error::Format(format!(
-                    "poucet.tokenizer.pre {pre:?} is not supported"
-                )));
+                    "poucet.tokenizer.pre is {other:?}; this engine implements only \
+                     {PRE_TOKENIZER:?} (Amendments 2 and 3: punctuation pre-tokens and the line \
+                     prefix space)"
+                )))
             }
         }
         let tokens: Vec<String> = g
@@ -258,13 +314,19 @@ impl Tokenizer {
         out.extend_from_slice(&syms);
     }
 
+    /// Encode a segment that holds no added token: line prefix space, pre-tokeniser, BPE.
     fn encode_plain(&self, text: &str, out: &mut Vec<u32>) {
-        for piece in pretokenize(text) {
+        if text.is_empty() {
+            return;
+        }
+        let text = prefix_lines(text);
+        for piece in pretokenize(&text) {
             self.bpe(piece, out);
         }
     }
 
-    /// Token ids of `text` (expected in NFC).
+    /// Token ids of `text` (expected in NFC). The line prefix space is applied here, to each
+    /// segment between added tokens, so every caller (events, `teach`, prompts) gets it.
     pub fn encode(&self, text: &str) -> Vec<u32> {
         let mut out = Vec::new();
         if self.added.is_empty() {
@@ -373,6 +435,40 @@ mod tests {
         assert_eq!(pretokenize("é\tà b"), vec!["é\tà", " b"]);
         assert_eq!(pretokenize(""), Vec::<&str>::new());
         assert_eq!(pretokenize("x "), vec!["x", " "]);
+        // the cases of tests/test_tokenizer.py::test_pieces (Amendment 2)
+        assert_eq!(
+            pretokenize("Is Togon the mentor? Togon.\n"),
+            vec!["Is", " Togon", " the", " mentor", "?", " Togon", ".", "\n"]
+        );
+        assert_eq!(
+            pretokenize(" (x), y's"),
+            vec![" (", "x", "),", " y", "'", "s"]
+        );
+        assert_eq!(pretokenize("é—ç!"), vec!["é—ç", "!"]);
+        assert_eq!(pretokenize(" "), vec![" "]);
+        assert_eq!(pretokenize("\n\n"), vec!["\n", "\n"]);
+        assert_eq!(pretokenize("a ... b"), vec!["a", " ...", " b"]);
+    }
+
+    #[test]
+    fn every_ascii_punctuation_byte_is_punct() {
+        let punct: Vec<u8> = (0u8..128).filter(|&c| class(c) == Class::Punct).collect();
+        assert_eq!(punct, b"!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~".to_vec());
+    }
+
+    #[test]
+    fn line_prefix_space_matches_the_reference() {
+        // the cases of tests/test_tokenizer.py::test_line_prefix_normaliser_matches_the_reference
+        assert_eq!(
+            prefix_lines("Togon is.\nRed is\n\n x\ny"),
+            " Togon is.\n Red is\n\n x\n y"
+        );
+        assert_eq!(prefix_lines(""), "");
+        assert_eq!(prefix_lines(" a"), " a");
+        assert_eq!(prefix_lines("\n"), "\n");
+        assert_eq!(prefix_lines("a\n"), " a\n");
+        assert_eq!(prefix_lines("\na"), "\n a");
+        assert_eq!(prefix_lines("é"), " é");
     }
 
     #[test]
@@ -405,24 +501,27 @@ mod tests {
     #[test]
     fn bpe_applies_merges_by_rank() {
         let t = toy();
-        let ids = t.encode("ab ab aaa");
+        let ids = t.encode(" ab ab aaa");
         let s: Vec<&str> = ids.iter().map(|&i| t.token(i).unwrap()).collect();
         // " ab": `a b` (rank 0) wins over `Ġ a` (rank 1), and no merge joins `Ġ` and `ab`
-        assert_eq!(s, vec!["ab", "Ġ", "ab", "Ġa", "aa"]);
-        assert_eq!(t.decode(&ids), "ab ab aaa");
+        assert_eq!(s, vec!["Ġ", "ab", "Ġ", "ab", "Ġa", "aa"]);
+        assert_eq!(t.decode(&ids), " ab ab aaa");
+        // the line prefix space: the text opens a line, so "ab" is cut like " ab"
+        assert_eq!(t.encode("ab ab aaa"), ids);
+        // added tokens split the text first; each segment gets its own prefix (as `tokenizers`)
         let ids = t.encode("x<|bos|>ab");
-        assert_eq!(ids[1], 0);
-        assert_eq!(t.decode(&ids), "xab");
-        let uni = "héllo — ✓";
+        assert_eq!(ids[2], 0);
+        assert_eq!(t.decode(&ids), " x ab");
+        let uni = " héllo — ✓";
         assert_eq!(t.decode(&t.encode(uni)), uni);
     }
 
     #[test]
     fn stream_decoder_waits_for_whole_characters() {
         let t = toy();
-        let ids = t.encode("é✓");
+        let ids = t.encode(" é✓");
         let mut d = StreamDecoder::default();
         let s: String = ids.iter().map(|&i| d.push(&t, i)).collect();
-        assert_eq!(s, "é✓");
+        assert_eq!(s, " é✓");
     }
 }

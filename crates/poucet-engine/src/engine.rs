@@ -162,6 +162,8 @@ pub struct Engine {
     pub(crate) base_backup: Vec<(usize, String, Vec<f32>)>,
     /// Night and file hash of the applied habit.
     pub habit: Option<(u32, [u8; 32])>,
+    /// Guard-band forcing of gate P5 (parity runs only; `None` otherwise).
+    pub forcing: Option<crate::day::Forcing>,
 }
 
 impl Engine {
@@ -219,6 +221,7 @@ impl Engine {
             buf: Vec::new(),
             base_backup: Vec::new(),
             habit: None,
+            forcing: None,
             info: BaseInfo {
                 n_params: model.n_params(),
                 ..Default::default()

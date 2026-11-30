@@ -74,6 +74,65 @@ fn pre_amendment_activation_is_refused() {
     }
 }
 
+/// Amendments 2–3: only the `line-prefix-punct-v3` tokenizer is accepted; Amendment 5: a
+/// cross-attention base is refused with a message naming the note that specifies it.
+#[test]
+fn other_tokenizer_rules_and_the_xattn_port_are_refused() {
+    let (_, bytes) = fixture();
+    let g = Gguf::parse(&bytes).unwrap();
+    for (key, value, needle) in [
+        (
+            "poucet.tokenizer.pre",
+            "space-prefix-v1",
+            "line-prefix-punct-v3",
+        ),
+        (
+            "poucet.tokenizer.pre",
+            "space-prefix-punct-v2",
+            "line-prefix-punct-v3",
+        ),
+        ("poucet.port.kind", "xattn", "note 51"),
+    ] {
+        let mut w = GgufWriter::from_gguf(&g).unwrap();
+        w.add_kv(key, value);
+        match Engine::load(&w.to_bytes().unwrap()) {
+            Ok(_) => panic!("{key} = {value} must be refused"),
+            Err(e) => assert!(e.to_string().contains(needle), "{e}"),
+        }
+    }
+    let mut w = GgufWriter::from_gguf(&g).unwrap();
+    w.add_kv("poucet.port.kind", "pointer");
+    assert!(Engine::load(&w.to_bytes().unwrap()).is_ok());
+}
+
+/// Gate P5: a forced decision replaces the engine's own and is counted.
+#[test]
+fn guard_band_forcing_sets_the_reference_decision() {
+    use poucet_engine::day::{Forced, Forcing};
+    use poucet_engine::ledger::Relief;
+    let text = Words::new(3).sentence(6);
+    let mut free = engine();
+    let first = free.feed(&text, Origin::World, true).unwrap();
+    assert!(
+        first[0].wrote.is_some(),
+        "the empty ring admits the first event"
+    );
+    let mut e = engine();
+    let mut f = Forcing::default();
+    f.events.insert(
+        0,
+        Forced {
+            write: Some(false),
+            credits: vec![(1, Relief::Positive)],
+        },
+    );
+    e.forcing = Some(f);
+    let rep = e.feed(&text, Origin::World, true).unwrap();
+    assert_eq!(rep[0].wrote, None);
+    let f = e.forcing.as_ref().unwrap();
+    assert_eq!((f.next_event, f.forced_events, f.changed), (1, 1, 1));
+}
+
 #[test]
 fn tokenizer_round_trips_text() {
     let e = engine();
@@ -81,11 +140,26 @@ fn tokenizer_round_trips_text() {
     for _ in 0..50 {
         let s = w.sentence(7);
         let ids = e.tok.encode(&s);
-        assert_eq!(e.tok.decode(&ids), s);
+        // decoding keeps the line prefix space of Amendment 3
+        assert_eq!(e.tok.decode(&ids), format!(" {s}"));
         assert!(ids.len() < s.len(), "merges compress the text");
     }
     let mixed = "Zoé  à\tla\n\nplage — 3 × 4 ✓ 🙂";
-    assert_eq!(e.tok.decode(&e.tok.encode(mixed)), mixed);
+    assert_eq!(
+        e.tok.decode(&e.tok.encode(mixed)),
+        " Zoé  à\tla\n\n plage — 3 × 4 ✓ 🙂"
+    );
+    // punctuation is its own pre-token: a word is cut the same way before any punctuation
+    let word = w.word();
+    let base = e.tok.encode(&format!(" {word}"));
+    for p in [".", ",", "?", "!", ")", "'s", ":"] {
+        let ids = e.tok.encode(&format!(" {word}{p}"));
+        assert_eq!(&ids[..base.len()], &base[..], "{word}{p}");
+    }
+    // and a word that opens a line is cut like the same word inside a sentence
+    assert_eq!(e.tok.encode(&word), base);
+    let ids = e.tok.encode(&format!("x.\n{word}"));
+    assert_eq!(&ids[ids.len() - base.len()..], &base[..]);
 }
 
 /// A batched forward and a token-by-token forward give the same bits.

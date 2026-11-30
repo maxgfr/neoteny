@@ -214,6 +214,22 @@ impl ModelConfig {
                 )));
             }
         }
+        match g.get_str("poucet.port.kind") {
+            None | Some("pointer") => {}
+            Some("xattn") => {
+                return Err(Error::Format(
+                    "poucet.port.kind \"xattn\" (the cross-attention read of Amendment 4) is not \
+                     implemented by this engine, which reads with the pointer port of SPEC §2.3 \
+                     (Amendment 5; docs/SPEC-NOTES.md note 51)"
+                        .into(),
+                ))
+            }
+            Some(k) => {
+                return Err(Error::Format(format!(
+                    "poucet.port.kind {k:?} is unknown (expected \"pointer\")"
+                )))
+            }
+        }
         if g.get_bool("poucet.tie_embeddings") == Some(false) {
             return Err(Error::Format("untied embeddings are not supported".into()));
         }

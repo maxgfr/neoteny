@@ -432,6 +432,42 @@ pub fn dump_logits(base: &[u8], sequences: &str) -> Result<Vec<f32>, JsError> {
         .collect())
 }
 
+/// The parity dump of SPEC §10 (`poucet parity dump`, docs/PARITY.md) from the same engine code:
+/// load `base`, apply `habit`, restore `state`, then dump the strings (P1), sequences (P2, P3) and
+/// stream (P4–P6) given as the text of their files. Returns an object mapping each file name
+/// (`manifest.json`, `tokens.jsonl`, `logits.f32`, `reads.jsonl`, `events.jsonl`, `state.pbs`,
+/// `pebbles.jsonl`, `restored.pbs`) to its bytes. Strings are tokenised as given (no NFC), as the
+/// CLI does, so both sides see the same input.
+#[wasm_bindgen(js_name = parityDump)]
+pub fn parity_dump(
+    base: &[u8],
+    habit: Option<Box<[u8]>>,
+    state: Option<Box<[u8]>>,
+    strings: Option<String>,
+    tokens: Option<String>,
+    stream: Option<String>,
+) -> Result<Object, JsError> {
+    let mut e = Engine::load(base).map_err(err)?;
+    if let Some(h) = habit {
+        e.apply_habit(&h).map_err(err)?;
+    }
+    if let Some(s) = state {
+        e.restore(&s).map_err(err)?;
+    }
+    let inputs = poucet_engine::parity::DumpInputs {
+        strings,
+        tokens,
+        stream,
+        force: None,
+    };
+    let files = poucet_engine::parity::dump(&mut e, &inputs).map_err(err)?;
+    let o = Object::new();
+    for (name, bytes) in files {
+        set(&o, &name, js_sys::Uint8Array::from(bytes.as_slice()));
+    }
+    Ok(o)
+}
+
 /// `true` when this module was built with relaxed SIMD.
 #[wasm_bindgen(js_name = relaxedSimd)]
 pub fn relaxed_simd() -> bool {
