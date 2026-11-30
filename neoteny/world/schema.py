@@ -59,3 +59,15 @@ def load_schema(assets: str | Path = ASSETS) -> Schema:
     if len(relations) != 40 or len({r.id for r in relations}) != 40:
         raise ValueError("the schema must hold 40 distinct relations")
     return Schema(relations, classes)
+
+
+def load_world_schema(world_dir: str | Path, assets: str | Path = ASSETS) -> Schema:
+    """The schema as a generated world used it: closed classes restricted to the words that passed
+    the tokenizer's length limit (`classes_used.json` written by scripts/gen_world.py)."""
+    schema = load_schema(assets)
+    p = Path(world_dir) / "classes_used.json"
+    if p.exists():
+        used = json.loads(p.read_text())["classes"]
+        for c, vals in used.items():
+            schema.classes[c] = list(vals)
+    return schema

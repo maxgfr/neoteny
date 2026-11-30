@@ -81,9 +81,11 @@ class Fact:
 
 
 def generate_names(
-    seed: int, syllables: list[str], counts: dict[str, int], forbidden: Iterable[str] = ()
+    seed: int, syllables: list[str], counts: dict[str, int], forbidden: Iterable[str] = (), accept=None
 ) -> dict[str, list[str]]:
-    """Return `counts[w]` distinct names for every world w, hash-disjoint across worlds."""
+    """Return `counts[w]` distinct names for every world w, hash-disjoint across worlds.
+
+    `accept(name)`, if given, filters candidates (the tokenizer's length limit)."""
     forbidden_l = {f.lower() for f in forbidden}
     rng = _rng(seed, "names")
     out: dict[str, list[str]] = {w: [] for w in counts}
@@ -98,6 +100,9 @@ def generate_names(
         name = "".join(rng.choice(syllables) for _ in range(n_syl)).capitalize()
         key = name.lower()
         if key in seen or key in forbidden_l or len(name) < 4:
+            continue
+        if accept is not None and not accept(name):
+            seen.add(key)
             continue
         w = name_world(name)
         if need.get(w, 0) <= 0:
@@ -171,14 +176,31 @@ class World:
 
 
 def generate_worlds(
-    schema: Schema, seed: int, sizes: dict[str, tuple[int, int]] | None = None, forbidden: Iterable[str] = ()
+    schema: Schema,
+    seed: int,
+    sizes: dict[str, tuple[int, int]] | None = None,
+    forbidden: Iterable[str] = (),
+    max_tokens: int | None = None,
+    tokenizer=None,
 ) -> tuple[list[str], dict[str, World]]:
+    """Generate the four worlds. With a tokenizer, every name and closed-class value is at most
+    `max_tokens` tokens in running text (leading space): names are re-drawn, longer class words
+    are removed from the schema in place (and reported by the caller)."""
     sizes = sizes or DEFAULT_SIZES
     syllables = syllable_inventory(seed)
     forbidden = set(forbidden)
     for vals in schema.classes.values():
         forbidden.update(vals)
-    names = generate_names(seed, syllables, {w: sizes[w][0] for w in sizes}, forbidden)
+    accept = None
+    if tokenizer is not None:
+        limit = max_tokens or 3
+
+        def accept(s: str) -> bool:
+            return tokenizer.n_tokens(" " + s) <= limit
+
+        for cls in list(schema.classes):
+            schema.classes[cls] = [v for v in schema.classes[cls] if accept(v)]
+    names = generate_names(seed, syllables, {w: sizes[w][0] for w in sizes}, forbidden, accept)
     worlds = {}
     for w in sizes:
         ents = generate_entities(w, names[w], seed)

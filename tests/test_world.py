@@ -94,7 +94,9 @@ def test_d0_values_at_most_three_tokens():
     if not path.exists():
         pytest.skip("tokenizer not built")
     tok = PoucetTokenizer.from_file(path)
-    schema = load_schema()
+    from neoteny.world.schema import load_world_schema
+
+    schema = load_world_schema("data/world")
     vals = [v for vs in schema.classes.values() for v in vs]
     names = []
     wdir = Path("data/world")

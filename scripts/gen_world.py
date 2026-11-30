@@ -43,6 +43,7 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=20261130)
     ap.add_argument("--small", action="store_true", help="tiny worlds for tests")
     ap.add_argument("--assets", default=None, help="assets directory (default: neoteny/world/assets)")
+    ap.add_argument("--tokenizer", default=None, help="final build: names and values at most 3 tokens")
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -54,7 +55,21 @@ def main() -> None:
     sizes = DEFAULT_SIZES
     if args.small:
         sizes = {"train": (800, 2000), "canon": (200, 600), "dev": (1200, 4000), "test": (1500, 5000)}
-    syllables, worlds = generate_worlds(schema, args.seed, sizes)
+    tok = None
+    full_classes = {k: list(v) for k, v in schema.classes.items()}
+    if args.tokenizer:
+        from neoteny.tokenizer import PoucetTokenizer
+
+        tok = PoucetTokenizer.from_file(args.tokenizer)
+    syllables, worlds = generate_worlds(schema, args.seed, sizes, tokenizer=tok)
+    dropped_values = {c: [v for v in full_classes[c] if v not in schema.classes[c]] for c in full_classes}
+    if tok is not None:
+        # SPEC 3.1: the build fails if any name or value is longer than 3 tokens.
+        long = [s for s in [v for vs in schema.classes.values() for v in vs] + [e.name for W in worlds.values() for e in W.entities]
+                if tok.n_tokens(" " + s) > 3]
+        if long:
+            raise SystemExit(f"{len(long)} names or values longer than 3 tokens: {long[:10]}")
+    (out / "classes_used.json").write_text(json.dumps({"classes": schema.classes, "dropped": dropped_values}, indent=1))
     (out / "syllables.json").write_text(json.dumps(syllables))
     for w, world in worlds.items():
         write_jsonl(out / f"{w}_entities.jsonl", (asdict(e) for e in world.entities))
@@ -93,6 +108,8 @@ def main() -> None:
     manifest = {
         "seed": args.seed,
         "sizes": {w: list(s) for w, s in sizes.items()},
+        "tokenizer_sha256": hashlib.sha256(Path(args.tokenizer).read_bytes()).hexdigest() if args.tokenizer else None,
+        "dropped_class_values": dropped_values,
         "summary": summary,
         "files": {p.name: sha256(p) for p in sorted(out.iterdir()) if p.name != "manifest.json"},
         "seconds": round(time.monotonic() - t0, 1),

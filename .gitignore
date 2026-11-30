@@ -1,5 +1,5 @@
-data/
-runs/
+/data/
+/runs/
 .impeccable/
 __pycache__/
 *.pyc
