@@ -55,8 +55,9 @@ def public_record(r: dict) -> dict:
             reply = r["raw"]
     errors = []
     for e in r.get("errors") or []:
-        errors.append("transport failure" if e.startswith(("RuntimeError: exit", "TimeoutExpired", "FileNotFoundError",
-                                                           "OSError")) else e)
+        transport = r.get("transport") or e.startswith(("TransportError", "RuntimeError: exit", "TimeoutExpired",
+                                                         "FileNotFoundError", "OSError"))
+        errors.append("transport failure" if transport else e)
     parsed = r.get("parsed")
     try:
         parsed = unwrap(parsed) if parsed is not None else None
@@ -64,7 +65,8 @@ def public_record(r: dict) -> dict:
         parsed = None
     return {"sha256": r["sha256"], "attempt": r["attempt"], "model": r.get("model", MODEL), "ts": r.get("ts"),
             "prompt": r["prompt"], "reply": reply, "parsed": parsed, "value": r.get("value"), "errors": errors,
-            "ok": r.get("ok", False), "seconds": r.get("seconds"), "transport": reply is None}
+            "ok": r.get("ok", False), "seconds": r.get("seconds"),
+            "transport": bool(r.get("transport")) or reply is None}
 
 
 def unwrap(parsed):

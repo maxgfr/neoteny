@@ -27,5 +27,48 @@
     "frames_dropped_invalid": 1,
     "frames_dropped_duplicate": 113,
     "frame_reject_rate": 0.0356
+  },
+  "T2_dev": {
+    "prompts": 1296,
+    "attempts": 1511,
+    "accepted_prompts": 1296,
+    "rejected_attempts": 215,
+    "reject_rate": 0.14228987425545997,
+    "transport_failures": 213,
+    "reply_attempts": 1298,
+    "rejected_replies": 2,
+    "reply_reject_rate": 0.0015408320493066256,
+    "mean_seconds": 5.816558371904308,
+    "task": "T2",
+    "stream": "dev",
+    "model": "zai/glm-5.3-flash",
+    "facts": 1296,
+    "filled": 1296,
+    "failed_items": [],
+    "per_class": {
+      "RET": {
+        "items": 400,
+        "filled": 400
+      },
+      "LIEREP": {
+        "items": 170,
+        "filled": 170
+      },
+      "ONE": {
+        "items": 400,
+        "filled": 400
+      },
+      "LIE1": {
+        "items": 200,
+        "filled": 200
+      },
+      "REV": {
+        "items": 126,
+        "filled": 126
+      }
+    },
+    "wall_seconds": 2145.2,
+    "duplicate_questions_note": "72 questions repeat across items of the same fact (a RET item and its LIE/LIEREP items share the question, not the answer)",
+    "invocation": "ccs with zai/glm-5.3-flash -p <prompt> --output-format json"
   }
 }

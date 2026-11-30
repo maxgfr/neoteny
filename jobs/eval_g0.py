@@ -14,6 +14,11 @@
 G0c, G0k, and the language probes (BLiMP, human perplexity). One result file per checkpoint, so a
 relaunched job skips the checkpoints already read.
 
+At the last checkpoint (100% of the steps) the job also writes the canonical base of SPEC §8.1,
+`base.q8_0.gguf` next to the checkpoints (the file every later step reads), loads it back
+dequantised to fp32 and reads G0 on it: PREREG §6 (SPEC §7 risk 11) switches the canonical base
+to F16 if G0 drops by more than 1 point at Q8_0 against F32.
+
     uv run scripts/launch.py jobs/eval_g0.py --ref <commit> -- --run g0 --gates-sha256 <sha>   # checkpoints at 25/50/75/100% of gestation.steps
     # fixture dry run:
     uv run python jobs/eval_g0.py --data runs/j0/data --tokenizer-name tokenizer-fixture --out-root runs/j0/out --gates-sha256 unregistered --run gest \\
@@ -31,7 +36,27 @@ import numpy as np
 from neoteny.eval.blimp import blimp_accuracy, load_blimp, sample_pairs
 from neoteny.eval.metrics import perplexity
 from neoteny.eval.reading_gates import address_pairs, dev_builder, g0, g0c, g0k, k0b
-from neoteny.jobsutil import Timer, device_auto, env_info, gates_for_job, load_data, load_model_ckpt, maybe_kill, write_json
+from neoteny.jobsutil import (Timer, device_auto, env_info, gates_for_job, load_data, load_model_ckpt, maybe_kill, sha256_file,
+                              write_json)
+
+Q8_DROP_POINTS = 1.0  # PREREG §6, SPEC §7 risk 11
+
+
+def canonical_base_reading(model, data, g, run: Path, step: int, seed: int, n_facts: int, store_size: int, em_f32: float,
+                           device: str) -> dict:
+    """Write run/base.q8_0.gguf from the final checkpoint and read G0 on it (risk 11)."""
+    from neoteny.export.gguf import TokenizerData, canonical_base, values_from_gates
+
+    job = run / "job.json"
+    commit = (json.loads(job.read_text()).get("ref") if job.exists() else None) or ""
+    values = {**values_from_gates(g), "neoteny.commit": commit, "neoteny.seed": seed, "neoteny.steps": step}
+    dst = run / "base.q8_0.gguf"
+    base = canonical_base(model.cpu(), TokenizerData.from_tokenizer(data.tok), "q8_0", values, path=dst)
+    q8 = base.model.to(device).eval()
+    r = g0(q8, dev_builder(data, q8.cfg.context, seed=seed), n_facts, store_size)
+    drop = 100 * (em_f32 - r["em_open"])
+    return {"file": str(dst), "sha256": sha256_file(dst), "bytes": dst.stat().st_size, "values": values, "g0": r,
+            "drop_points": drop, "q8_0_canonical": bool(drop <= Q8_DROP_POINTS)}
 
 
 def main() -> None:
@@ -89,6 +114,9 @@ def main() -> None:
             "G0c": bool(r["g0c"]["canon_closed_em"] >= g["g0c_canon_em"]),
             "G0k": bool(r["g0k"]["auc"] >= g["g0k_auc"]) if r["g0k"]["auc"] == r["g0k"]["auc"] else False,
         }
+        if step == max(ckpts):
+            r["canonical_base"] = canonical_base_reading(model, data, g, run, step, a.seed, a.n_facts, a.store_size,
+                                                         r["g0"]["em_open"], dev)
         r["seconds"] = t()
         write_json(dst, r)
         results[step] = r

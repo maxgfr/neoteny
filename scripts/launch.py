@@ -44,7 +44,8 @@ def with_argv_shim(text: str) -> str:
     """The job's text with ARGV_SHIM after `from __future__ import annotations` (or after the
     PEP 723 block when the job has none)."""
     m = re.search(r"(?m)^from __future__ import annotations\s*$\n", text) or BLOCK.search(text)
-    return text[: m.end()] + ARGV_SHIM + text[m.end() :]
+    sep = "" if text[m.end() - 1] == "\n" else "\n"  # the PEP 723 block's match ends before its newline
+    return text[: m.end()] + sep + ARGV_SHIM + text[m.end() :]
 
 
 BLOCK = re.compile(r"(?m)^# /// script\s*$\n(?P<body>(?:^#(?: .*)?$\n)+?)^# ///\s*$")
