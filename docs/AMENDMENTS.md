@@ -309,3 +309,11 @@ Learned scalars are not counted.
 
 **K0c.** Rerun on `k0c/data-a3` with the same three seeds and protocol (`jobs/k0c.py`; the port
 kind is the new default). If it fails, it is reported and work stops.
+
+**Outcome (added after the run).** K0c fails with the fallback port: open EM 22.1%, 19.3%, 17.6%
+at step 2,000 against 90%, closed EM within the bound (docs/M0.md, "K0c with the fallback port").
+The read finds the gold memory token (head-1 read-back loss 0.04–0.05 nats, mass ≈ 1), but in the
+pre-registered 2,000 steps the last two blocks have not learnt to turn it into the token
+(open-book value loss 2.2–2.3 nats; EM still rising, 4–7% at step 1,500). Nothing was tuned. The
+next decision, for example a longer step budget for this port, which would be a protocol change,
+is left to the owner.
