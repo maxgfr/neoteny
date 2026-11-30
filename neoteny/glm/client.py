@@ -1,12 +1,17 @@
 """Client for GLM 5.3 flash through the `ccs` command line.
 
-Every call is `ccs with zai/glm-5.3-flash -p "<prompt>" < /dev/null`, run from an empty
-temporary directory so that no project file can leak into the model's context.
+Every call is `ccs with zai/glm-5.3-flash -p "<prompt>" --output-format json < /dev/null`, run
+from an empty temporary directory so that no project file can leak into the model's context. The
+model is always named. With `--output-format json` the command prints one JSON envelope
+(`{"type": "result", "is_error": false, "result": "<reply text>", ...}`); the reply text is its
+`result` field. Output that is not such an envelope (the plain-text replies of the T0/T1 runs,
+and the test hook) is taken as the reply text itself.
 
-The cache is an append-only JSONL file. Each line records one attempt:
+The cache is an append-only JSONL file keyed by the sha256 of the prompt, so replies cached
+before the switch to the JSON envelope (T0, T1) stay valid. Each line records one attempt:
 
-    {"sha256": ..., "attempt": n, "ok": bool, "raw": ..., "parsed": ..., "errors": [...],
-     "seconds": ..., "ts": ...}
+    {"sha256": ..., "attempt": n, "ok": bool, "raw": <stdout>, "reply": <reply text>,
+     "parsed": ..., "errors": [...], "seconds": ..., "ts": ...}
 
 A prompt whose sha256 already has an accepted attempt is never sent again, and a prompt that
 already used up its attempts (1 + max_retries) is not retried either, so a batch can be killed
@@ -52,6 +57,26 @@ def extract_json(text: str) -> Any:
             except json.JSONDecodeError:
                 continue
     raise ValueError("no JSON value found in reply")
+
+
+def reply_text(stdout: str) -> str:
+    """The reply text of one `ccs ... --output-format json` call.
+
+    The envelope is the last stdout line that parses as a JSON object with a `result` field. An
+    envelope with `is_error` raises. Anything else is returned unchanged (plain-text output)."""
+    for line in reversed(stdout.strip().splitlines()):
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            env = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(env, dict) and "result" in env and env.get("type", "result") == "result":
+            if env.get("is_error"):
+                raise RuntimeError(f"ccs reported an error: {str(env.get('result'))[:500]}")
+            return str(env["result"])
+    return stdout
 
 
 @dataclass
@@ -127,11 +152,14 @@ class GLMClient:
     # ------------------------------------------------------------------ calls
     def call_raw(self, prompt: str) -> tuple[str, float]:
         """Send one prompt; return (stdout, seconds). No cache, no validation."""
-        cmd = self.command or ["ccs", "with", self.model, "-p"]
+        if self.command:
+            cmd = self.command + [prompt]
+        else:
+            cmd = ["ccs", "with", self.model, "-p", prompt, "--output-format", "json"]
         t0 = time.monotonic()
         with tempfile.TemporaryDirectory(prefix="glm-") as cwd:
             proc = subprocess.run(
-                cmd + [prompt],
+                cmd,
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
@@ -156,7 +184,8 @@ class GLMClient:
             raw, dt = self.call_raw(prompt)
             rec["raw"] = raw
             rec["seconds"] = dt
-            parsed = extract_json(raw)
+            rec["reply"] = reply_text(raw)
+            parsed = extract_json(rec["reply"])
             rec["parsed"] = parsed
             if validator is None:
                 rec["value"], errors = parsed, []
