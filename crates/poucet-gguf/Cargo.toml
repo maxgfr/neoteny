@@ -1,0 +1,17 @@
+[package]
+name = "poucet-gguf"
+description = "Zero-copy GGUF v3 reader and writer with F32/F16/BF16/Q8_0/Q4_0/I8 support (vendored from skycmd's sky-gguf)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+
+[[bin]]
+name = "gguf-inspect"
+path = "src/bin/gguf-inspect.rs"
+
+[[bin]]
+name = "gguf-set"
+path = "src/bin/gguf-set.rs"

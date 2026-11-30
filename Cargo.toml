@@ -1,0 +1,37 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/poucet-gguf",
+    "crates/poucet-core",
+    "crates/poucet-engine",
+    "crates/poucet-cli",
+    "crates/poucet-web",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+repository = "https://github.com/maxgfr/neoteny"
+rust-version = "1.88"
+
+[workspace.dependencies]
+poucet-gguf = { path = "crates/poucet-gguf" }
+poucet-core = { path = "crates/poucet-core" }
+poucet-engine = { path = "crates/poucet-engine" }
+# The wasm-bindgen crate must match the wasm-bindgen CLI used by scripts/build_wasm.sh exactly.
+wasm-bindgen = "=0.2.128"
+js-sys = "0.3"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+debug = false
+
+[profile.test]
+opt-level = 2
+
+[profile.bench]
+debug = true
