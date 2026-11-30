@@ -98,7 +98,11 @@ def gestation_phase(model, builder, opt, dev: str, precision: str, n_human: int,
         reset_peak(dev)
         times, n, t0 = [], 0, time.monotonic()
         nh, ne = n_human, n_episode
-        pre = Prefetcher(builder, lambda step: (nh, ne, store, 0.0, 0.5), 0, 10**9, prefetch)
+        mode, _, threads = prefetch.partition("@")  # "process@2": torch.set_num_threads(2) in this phase
+        threads0 = torch.get_num_threads()
+        if threads:
+            torch.set_num_threads(int(threads))
+        pre = Prefetcher(builder, lambda step: (nh, ne, store, 0.0, 0.5), 0, 10**9, mode)
         try:
             while time.monotonic() - t0 < seconds or n < warmup + 3:
                 ts = time.monotonic()
@@ -131,11 +135,14 @@ def gestation_phase(model, builder, opt, dev: str, precision: str, n_human: int,
                 return {"precision": precision, "oom": ooms}
             n_human, n_episode = max(1, n_human // 2), max(1, n_episode // 2)
             print(f"OOM at {precision}: batch halved to {n_human} + {n_episode}", flush=True)
+    torch.set_num_threads(threads0)
+    builds = pre.build_seconds[warmup:] or pre.build_seconds
     steady = times[warmup:] or times
     sps = sum(t for t, _ in steady) / len(steady)
     bs = sum(b for _, b in steady) / len(steady)
     tok = (n_human + n_episode) * builder.T
-    return {"precision": precision, "prefetch": pre.mode, "n_human": n_human, "n_episode": n_episode, "steps": n, "warmup_steps": warmup,
+    return {"precision": precision, "prefetch": prefetch, "torch_threads": int(threads) if threads else threads0,
+            "producer_build_seconds": round(sum(builds) / len(builds), 4) if builds else None, "n_human": n_human, "n_episode": n_episode, "steps": n, "warmup_steps": warmup,
             "seconds_per_step": round(sps, 4), "batch_seconds": round(bs, 4), "gpu_seconds_per_step": round(sps - bs, 4),
             "tokens_per_second": round(tok / sps, 1), "gpu_tokens_per_second": round(tok / max(1e-9, sps - bs), 1),
             "peak_memory_gb": peak_gb(dev), "oom": ooms}

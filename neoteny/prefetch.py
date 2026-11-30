@@ -20,6 +20,7 @@ import os
 import queue
 import sys
 import threading
+import time
 from typing import Callable
 
 MODES = ("off", "thread", "process", "auto")
@@ -39,11 +40,13 @@ def _produce(builder, args_of: Callable[[int], tuple], start: int, end: int, put
             return
         if parent is not None and os.getppid() != parent:  # the training process is gone
             os._exit(0)
+        t0 = time.perf_counter()
         batch = builder.make_batch(*args_of(step))
         state = copy.deepcopy(builder.rng.bit_generator.state)
+        built = time.perf_counter() - t0
         while True:
             try:
-                put((step, batch, state), timeout=1.0)
+                put((step, batch, state, built), timeout=1.0)
                 break
             except queue.Full:
                 if stop is not None and stop.is_set():
@@ -69,6 +72,7 @@ class Prefetcher:
         self.args_of = args_of
         self._stop = None
         self._worker = None
+        self.build_seconds: list[float] = []  # producer time per batch (diagnostic)
         if self.mode == "off" or start >= end:
             self.mode = "off"
             return
@@ -97,7 +101,8 @@ class Prefetcher:
             return batch, copy.deepcopy(self.builder.rng.bit_generator.state)
         while True:
             try:
-                s, batch, state = self._q.get(timeout=5.0)
+                s, batch, state, built = self._q.get(timeout=5.0)
+                self.build_seconds.append(built)
                 break
             except queue.Empty:
                 if not self._worker.is_alive():
