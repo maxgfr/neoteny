@@ -87,15 +87,17 @@ def sync(dev: str) -> None:
 
 
 def gestation_phase(model, builder, opt, dev: str, precision: str, n_human: int, n_episode: int, store: int,
-                    seconds: float, rep: dict) -> dict:
-    """Steps at one precision for `seconds` (at least 3 steps); halves the batch on out-of-memory."""
+                    seconds: float, rep: dict, warmup: int = 2) -> dict:
+    """Steps at one precision for `seconds` (at least `warmup` + 3 steps); halves the batch on
+    out-of-memory. The batch is built on the CPU, then the step runs on the GPU (synchronised): the
+    two times are reported apart, since the build could overlap the step with a prefetching worker."""
     amp = torch.autocast("cuda", dtype=torch.bfloat16) if (precision == "bf16" and cuda(dev)) else None
     ooms = []
     while True:
         reset_peak(dev)
         times, n, t0 = [], 0, time.monotonic()
         try:
-            while time.monotonic() - t0 < seconds or n < 3:
+            while time.monotonic() - t0 < seconds or n < warmup + 3:
                 ts = time.monotonic()
                 batch = builder.make_batch(n_human, n_episode, store, 0.0, 0.5)
                 tb = time.monotonic()
@@ -124,12 +126,14 @@ def gestation_phase(model, builder, opt, dev: str, precision: str, n_human: int,
                 return {"precision": precision, "oom": ooms}
             n_human, n_episode = max(1, n_human // 2), max(1, n_episode // 2)
             print(f"OOM at {precision}: batch halved to {n_human} + {n_episode}", flush=True)
-    steady = times[1:] or times
+    steady = times[warmup:] or times
     sps = sum(t for t, _ in steady) / len(steady)
+    bs = sum(b for _, b in steady) / len(steady)
     tok = (n_human + n_episode) * builder.T
-    return {"precision": precision, "n_human": n_human, "n_episode": n_episode, "steps": n,
-            "seconds_per_step": round(sps, 4), "batch_seconds": round(sum(b for _, b in steady) / len(steady), 4),
-            "tokens_per_second": round(tok / sps, 1), "peak_memory_gb": peak_gb(dev), "oom": ooms}
+    return {"precision": precision, "n_human": n_human, "n_episode": n_episode, "steps": n, "warmup_steps": warmup,
+            "seconds_per_step": round(sps, 4), "batch_seconds": round(bs, 4), "gpu_seconds_per_step": round(sps - bs, 4),
+            "tokens_per_second": round(tok / sps, 1), "gpu_tokens_per_second": round(tok / max(1e-9, sps - bs), 1),
+            "peak_memory_gb": peak_gb(dev), "oom": ooms}
 
 
 def main() -> None:
@@ -147,6 +151,7 @@ def main() -> None:
     ap.add_argument("--seq-len", type=int, default=256)
     ap.add_argument("--store-size", type=int, default=512)
     ap.add_argument("--precisions", default="bf16,fp32", help="gestation precisions, each for an equal share of the time")
+    ap.add_argument("--warmup-steps", type=int, default=2, help="untimed steps per precision")
     ap.add_argument("--eval-facts", type=int, default=512)
     ap.add_argument("--probe-items", type=int, default=456, help="closed-book probes (G1 reads 256 facts + 200 canon)")
     ap.add_argument("--sentences", type=int, default=2000, help="sentence log-probabilities (1,000 BLiMP pairs)")
@@ -159,7 +164,10 @@ def main() -> None:
     dev = device_auto(a.device)
     budget = 60 * a.minutes
     g = gates_for_job(a.gates, a.gates_sha256)
+    td = time.monotonic()
     data = load_data(a.data, a.tokenizer_name)
+    data.human_tokens("train")
+    data_seconds = round(time.monotonic() - td, 2)
     cfg = MODEL_CONFIGS[a.size]
     torch.manual_seed(0)
     model = Poucet(cfg).to(dev)
@@ -168,14 +176,15 @@ def main() -> None:
     opt = torch.optim.AdamW(model.parameters(), lr=1e-4)
     rep = {"env": env_info(), "size": a.size, "flavor_device": dev, "args": vars(a), "gates_sha256": g.sha256,
            "gates_registered": g.registered, "process_start_unix": round(T_UNIX, 1),
-           "import_torch_seconds": round(T_IMPORTED - T_PROCESS, 2)}
+           "import_torch_seconds": round(T_IMPORTED - T_PROCESS, 2),
+           "data_seconds": data_seconds, "memmap_copy_seconds": data.copy_seconds}
     if cuda(dev):
         rep["gpu_memory_gb"] = round(torch.cuda.get_device_properties(0).total_memory / 2**30, 2)
     precisions = [p for p in a.precisions.split(",") if p]
     share = budget * 0.4 / max(1, len(precisions))
     rep["gestation_by_precision"] = {}
     for prec in precisions:
-        r = gestation_phase(model, builder, opt, dev, prec, a.n_human, a.n_episode, a.store_size, share, rep)
+        r = gestation_phase(model, builder, opt, dev, prec, a.n_human, a.n_episode, a.store_size, share, rep, a.warmup_steps)
         rep["gestation_by_precision"][prec] = r
         print("GESTATION", json.dumps(r), flush=True)
     ok = [r for r in rep["gestation_by_precision"].values() if "tokens_per_second" in r]

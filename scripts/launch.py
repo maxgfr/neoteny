@@ -68,10 +68,12 @@ def build_command(job: Path, meta: dict, ref: str | None, args: list[str], detac
     if detach:
         cmd.append("--detach")
     if mode == "image":
-        script = (f"set -e; pip install -q --root-user-action=ignore 'neoteny @ https://github.com/{REPO}/archive/{ref}.zip'; "
-                  f"python -c 'import sys, urllib.request; urllib.request.urlretrieve(sys.argv[1], \"/tmp/job.py\")' "
+        # the image's Python is system-managed (PEP 668); the container is disposable
+        script = (f"set -e; python3 -m pip install -q --root-user-action=ignore --break-system-packages "
+                  f"'neoteny @ https://github.com/{REPO}/archive/{ref}.zip'; "
+                  f"python3 -c 'import sys, urllib.request; urllib.request.urlretrieve(sys.argv[1], \"/tmp/job.py\")' "
                   f"https://raw.githubusercontent.com/{REPO}/{ref}/jobs/{job_name}; "
-                  f"exec python /tmp/job.py {shlex.join(args)}")
+                  f"exec python3 /tmp/job.py {shlex.join(args)}")
         return cmd + [image or PINNED_IMAGE, "bash", "-c", script]
     return cmd + [str(job)] + args
 
