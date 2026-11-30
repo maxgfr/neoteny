@@ -25,7 +25,9 @@ Exploratory options (issue #22, outside prereg-v1; every default keeps the regis
   `neoteny.replay`) on top of the human windows, with the loss β_canon · KL(p^c_gestation ‖ p^c_student)
   summed over their tokens;
 - `probe_all_scales`: the commit line search tries every a in `scales` (suite, need and the
-  caller's `on_scale` reading) and still commits the largest a that passes.
+  caller's `on_scale` reading) and still commits the largest a that passes;
+- `SuiteItems.record_bits` (issue #26): the suite keeps the per-pair BLiMP results, and each try of
+  the line search records the paired change against the suite before the night (`neoteny.suite`).
 
 Loss variants for the arms of §5.2: ``fold`` (above), ``span_ce`` (arm D: cross-entropy on the
 verbatim span, no teacher) and ``stream_ce`` (arm E: cross-entropy on the raw day stream).
@@ -49,6 +51,7 @@ from neoteny.eval.metrics import em, perplexity
 from neoteny.habit import Habit, bare_copy
 from neoteny.reading import Reader, StoreTensors, open_probs, read_mixture, read_sets
 from neoteny.store import Flag, Status, Store
+from neoteny.suite import blimp_bits, paired_change
 
 
 @dataclass
@@ -268,6 +271,7 @@ class SuiteItems:
     cloze: list[dict]
     ppl_tokens: np.ndarray
     ppl_seq_len: int
+    record_bits: bool = False  # exploratory (issue #26): keep per-pair BLiMP results for the paired change
 
 
 @torch.no_grad()
@@ -282,14 +286,17 @@ def closed_em(model, tok, items: list[dict], newline: int) -> float:
 @torch.no_grad()
 def run_suite(model, tok, suite: SuiteItems, folded_items: list[dict], newline: int) -> dict:
     t0 = time.monotonic()
+    bl = blimp_accuracy(model, tok, suite.blimp) if suite.blimp else {"accuracy": float("nan")}
     out = {
         "folded_em": closed_em(model, tok, folded_items, newline),
         "canon_em": closed_em(model, tok, suite.canon, newline),
-        "blimp": blimp_accuracy(model, tok, suite.blimp)["accuracy"] if suite.blimp else float("nan"),
+        "blimp": bl["accuracy"],
         "cloze_em": closed_em(model, tok, suite.cloze, newline),
         "ppl": perplexity(model, suite.ppl_tokens, suite.ppl_seq_len) if len(suite.ppl_tokens) > 1 else float("nan"),
         "n_folded": len(folded_items),
     }
+    if suite.record_bits and suite.blimp:
+        out["blimp_bits"] = blimp_bits(bl["right"])
     out["seconds"] = round(time.monotonic() - t0, 2)
     return out
 
@@ -467,6 +474,8 @@ class Night:
             ok_suite, fails = suite_passes(suite_before, sa, ppl_gest)
             ok_need = (not na) or mean_na < need_before
             tries.append({"a": a, "suite": sa, "need": mean_na, "suite_ok": ok_suite, "fails": fails, "need_ok": ok_need})
+            if "blimp_bits" in sa and "blimp_bits" in (suite_before or {}):
+                tries[-1]["blimp_paired"] = paired_change(suite_before["blimp_bits"], sa["blimp_bits"])
             if on_scale is not None:
                 tries[-1]["probe"] = on_scale(a, model, habit)
             if ok_suite and ok_need and not committed:
