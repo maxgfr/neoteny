@@ -26,7 +26,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Iterable, Iterator
 
-from tokenizers import Regex, Tokenizer, decoders, models, normalizers, pre_tokenizers, trainers
+from tokenizers import AddedToken, Regex, Tokenizer, decoders, models, normalizers, pre_tokenizers, trainers
 
 from neoteny.config import BOS, EOS, PAD, SEP, SPECIAL_TOKENS
 
@@ -70,8 +70,8 @@ def pretokenize(text: str) -> list[str]:
     return out
 
 
-def new_tokenizer() -> Tokenizer:
-    tok = Tokenizer(models.BPE())
+def new_tokenizer(model: models.Model | None = None) -> Tokenizer:
+    tok = Tokenizer(model if model is not None else models.BPE())
     tok.normalizer = normalizers.Sequence(
         [
             normalizers.NFC(),
@@ -87,6 +87,29 @@ def new_tokenizer() -> Tokenizer:
         ]
     )
     tok.decoder = decoders.ByteLevel()
+    return tok
+
+
+def tokenizer_from_vocab(tokens: list[str], merges: list[str], types: list[int] | None = None) -> Tokenizer:
+    """The tokenizer of a GGUF base (`tokenizer.ggml.tokens`, `.merges`, `.token_type`) with the
+    pipeline above. Tokens of type 3 (control) become special added tokens and type 4
+    (user-defined) plain added tokens, both matched literally before normalisation, as the
+    engine does. The first occurrence of a duplicated token string keeps its id."""
+    vocab: dict[str, int] = {}
+    for i, t in enumerate(tokens):
+        vocab.setdefault(t, i)
+    pairs = [tuple(m.split(" ", 1)) for m in merges]
+    tok = new_tokenizer(models.BPE(vocab=vocab, merges=pairs))
+    types = types or [1] * len(tokens)
+    special = [AddedToken(t, special=True, normalized=False) for t, ty in zip(tokens, types) if ty == 3]
+    user = [AddedToken(t, special=False, normalized=False) for t, ty in zip(tokens, types) if ty == 4]
+    if special:
+        tok.add_special_tokens(special)
+    if user:
+        tok.add_tokens(user)
+    for t, ty in zip(tokens, types):
+        if ty in (3, 4) and tok.token_to_id(t) != vocab[t]:
+            raise ValueError(f"added token {t!r} got id {tok.token_to_id(t)}, expected {vocab[t]}")
     return tok
 
 

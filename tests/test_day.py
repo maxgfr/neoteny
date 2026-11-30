@@ -40,6 +40,7 @@ def test_events_of_keeps_newline_in_the_event(fixture_model):
 def test_split_line():
     assert split_line("A b. C d? E!") == ["A b.", " C d?", " E!"]
     assert split_line("No split.Here") == ["No split.Here"]
+    assert split_line("Yes.  No. ") == ["Yes.", "  No.", " "]  # as the engine's split_events
 
 
 def test_first_event_writes_and_teach(fixture_model):
@@ -48,7 +49,7 @@ def test_first_event_writes_and_teach(fixture_model):
     assert rep.wrote == 1  # the ring is empty: the first event is admitted
     p = d.store.live[1]
     assert p.status == Status.QUARANTINE and p.span == [20, 21, 22, 23, 24, 25]
-    assert p.keys.shape == (6, 128) and p.keys.dtype == np.int8 and p.cue == [0]
+    assert p.keys.shape == (6, 128) and p.keys.dtype == np.int8 and p.cue == []  # <|bos|> is not part of a cue
     # identical span with the same address is not written twice
     d.reset_context()
     rep2 = d.feed_event([20, 21, 22, 23, 24, 25], force_write=True)

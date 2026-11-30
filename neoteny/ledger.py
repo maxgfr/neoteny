@@ -98,10 +98,11 @@ def apply_credit(
 
 
 def keep_return(p: Pebble, ret: Return, n_keep: int) -> None:
-    """Keep the n_keep returns with the highest relief (ties: the earlier one stays)."""
+    """Keep the n_keep returns with the highest relief, highest first (ties: the earlier one stays
+    first), the order of the engine and of the PBS1 file (docs/STORE.md)."""
     p.returns.append(ret)
-    order = sorted(range(len(p.returns)), key=lambda i: (-float(p.returns[i].relief), i))
-    p.returns = [p.returns[i] for i in sorted(order[:n_keep])]
+    p.returns.sort(key=lambda r: -float(r.relief))  # stable
+    del p.returns[n_keep:]
 
 
 # ----------------------------------------------------------------- conflict
