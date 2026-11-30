@@ -144,7 +144,71 @@ def diagnose_reading(model, builder: EpisodeBuilder, n_facts: int = 512, store_s
         got = gtoks + ([nl] if len(gtoks) < es["max_new"][i] else [])
         k = next((k for k in range(len(want)) if k >= len(got) or got[k] != want[k]), None)
         first_err.append({"n_value": len(vt), "first_error": k if k is None else (k if k < len(vt) else "end")})
-    return {"rows": rows, "greedy": first_err, "summary": summarise(rows, first_err)}
+    errors = error_breakdown(builder, es, gen)
+    summary = summarise(rows, first_err)
+    summary["errors"] = errors["summary"]
+    return {"rows": rows, "greedy": first_err, "errors": errors["items"], "summary": summary}
+
+
+def _is_punct(text: str) -> bool:
+    from neoteny.tokenizer import ASCII_PUNCT
+
+    t = text.strip()
+    return bool(t) and all(c in ASCII_PUNCT for c in t)
+
+
+def error_breakdown(builder: EpisodeBuilder, es: dict, gen: list[list[int]]) -> dict:
+    """Classify every greedy answer the gate counts as wrong (normalised string mismatch).
+
+    - not_verbatim_sentence_initial: the answer's tokens are not in the gold pebble's span, and the
+      value opens the span (its tokens without the leading space, as written or capitalised);
+    - not_verbatim_other: not in the span for another reason;
+    - over_copy: verbatim, the value is produced in full and then more tokens follow; the first
+      extra token is recorded, whether it is ASCII punctuation, and whether it is the token that
+      follows the value in the gold pebble (a pebble continuation);
+    - early_stop: verbatim, the answer stops (newline) before the value ends;
+    - wrong_token: verbatim, a token inside the value differs (its index is recorded);
+    and items the gate counts right are "ok"."""
+    from neoteny.data.episodes import normalise_answer
+
+    peb, nl = es["peb"], builder.newline
+    items, counts = [], defaultdict(int)
+    for i, g in enumerate(gen):
+        ans = es["answers"][i]
+        vt = builder._enc(" " + ans)[0]
+        gp = es["gold_peb"][i]
+        span = peb.seqs[gp][peb.span_start[gp] : peb.span_start[gp] + peb.span_len[gp]]
+        v0 = _find(span, vt)
+        rec = {"item": i, "n_value": len(vt), "verbatim": v0 >= 0, "answer": ans, "output": builder.tok.decode(g)}
+        heads = {tuple(builder._enc(v)[0]) for v in (ans, ans[:1].upper() + ans[1:])}
+        rec["sentence_initial"] = v0 < 0 and any(tuple(span[: len(h)]) == h for h in heads)
+        counts["not_verbatim_items"] += v0 < 0
+        counts["not_verbatim_sentence_initial_items"] += rec["sentence_initial"]
+        if normalise_answer(builder.tok.decode(g)) == normalise_answer(ans):
+            cat = "ok"
+        elif v0 < 0:
+            cat = "not_verbatim_sentence_initial" if rec["sentence_initial"] else "not_verbatim_other"
+        elif g[: len(vt)] == vt and len(g) > len(vt):
+            cat = "over_copy"
+            extra = g[len(vt)]
+            nxt = span[v0 + len(vt)] if v0 + len(vt) < len(span) else None
+            rec.update(extra=builder.tok.decode([extra]), extra_is_punct=_is_punct(builder.tok.decode([extra])),
+                       extra_is_pebble_continuation=extra == nxt)
+        elif len(g) < len(vt) and g == vt[: len(g)]:
+            cat = "early_stop"
+        else:
+            cat = "wrong_token"
+            rec["index"] = next(k for k in range(len(vt)) if k >= len(g) or g[k] != vt[k])
+        rec["category"] = cat
+        counts[cat] += 1
+        if cat == "over_copy":
+            counts["over_copy_punct"] += rec["extra_is_punct"]
+            counts["over_copy_pebble_continuation"] += rec["extra_is_pebble_continuation"]
+        if cat == "wrong_token":
+            counts[f"wrong_token_at_{rec['index']}"] += 1
+        items.append(rec)
+    counts["n"] = len(gen)
+    return {"items": items, "summary": dict(counts)}
 
 
 def _agg(rows: list[dict]) -> dict:

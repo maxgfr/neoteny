@@ -55,3 +55,13 @@ def test_gestation_step_runs(builder):
     res = gestation_losses(model, batch)
     res["loss"].backward()
     assert torch.isfinite(res["loss"])
+
+
+def test_error_breakdown_counts_every_item(builder):
+    torch.manual_seed(0)
+    model = Poucet(FIXTURE).eval()
+    res = diagnose_reading(model, builder, n_facts=8, store_size=8, per_group=4)
+    e = res["summary"]["errors"]
+    cats = ("ok", "not_verbatim_sentence_initial", "not_verbatim_other", "over_copy", "early_stop", "wrong_token")
+    assert sum(e.get(c, 0) for c in cats) == e["n"] == 8
+    assert abs(e.get("ok", 0) / 8 - evaluate_reading(model, builder, n_facts=8, store_size=8, per_group=4)["em_open"]) < 1e-9
