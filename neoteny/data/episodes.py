@@ -567,6 +567,53 @@ def normalise_answer(s: str) -> str:
     return " ".join(s.split()).lower()
 
 
+def build_eval_set(builder: EpisodeBuilder, n_facts: int = 512, store_size: int = 64, per_group: int = 16,
+                   sib_frac: float = 0.5, seed: int = 1234, frames: str = "heldout") -> dict:
+    """The K0c evaluation set: held-out train-world facts, `per_group` per store of `store_size`
+    pebbles (their gold pebbles in a train statement frame plus distractors), and one question per
+    fact in a `frames` question frame. Deterministic in `seed`; the builder's own generator is
+    restored afterwards."""
+    saved_rng = builder.rng
+    builder.rng = np.random.default_rng(seed)
+    facts = [builder.heldout[i] for i in builder.rng.permutation(len(builder.heldout))[:n_facts]]
+    peb = Pebbles()
+    prompts, max_new, groups, answers, gold_peb = [], [], [], [], []
+    date = [0]
+    for gi in range(0, len(facts), per_group):
+        grp = facts[gi : gi + per_group]
+        g = gi // per_group
+        for f in grp:
+            date[0] += 1
+            gold_peb.append(peb.add(builder._cue(), builder._pebble_span(f), g, builder.fact_index[f.id], date[0]))
+            fr = builder._choice(builder.bank.get(f.relation, "question", frames))
+            prompt, answer = split_question(render(fr.text, f.entity_name, f.value))
+            prompts.append([BOS] + builder._enc(prompt)[0])
+            max_new.append(len(builder._enc(" " + answer)[0]) + 1)
+            groups.append(g)
+            answers.append(answer)
+        builder._distractors(peb, g, grp, max(0, store_size - len(grp)), sib_frac, date)
+    builder.rng = saved_rng
+    return {"facts": facts, "peb": peb, "prompts": prompts, "max_new": max_new, "groups": groups,
+            "answers": answers, "gold_peb": gold_peb}
+
+
+@torch.no_grad()
+def encode_eval_store(model, builder: EpisodeBuilder, peb: Pebbles) -> dict:
+    """Keys of every pebble of an evaluation set, read by `model`, plus each pebble's group."""
+    dev = next(model.parameters()).device
+    L = 1 + builder.max_cue + builder.max_span
+    peb_ids = torch.full((len(peb.seqs), L), PAD, dtype=torch.long)
+    for i, s in enumerate(peb.seqs):
+        peb_ids[i, : len(s)] = torch.tensor(s)
+    A, K, mask, ztok = [], [], [], []
+    for c0 in range(0, len(peb.seqs), 256):
+        a_, k_, m_, z_ = encode_store(model, peb_ids[c0 : c0 + 256].to(dev), torch.tensor(peb.span_start[c0 : c0 + 256], device=dev),
+                                      torch.tensor(peb.span_len[c0 : c0 + 256], device=dev), model.cfg.max_span)
+        A.append(a_), K.append(k_), mask.append(m_), ztok.append(z_)
+    return {"A": torch.cat(A), "K": torch.cat(K), "mask": torch.cat(mask), "tok": torch.cat(ztok),
+            "group": torch.tensor(peb.group, device=dev)}
+
+
 @torch.no_grad()
 def evaluate_reading(model, builder: EpisodeBuilder, n_facts: int = 512, store_size: int = 64, per_group: int = 16,
                      sib_frac: float = 0.5, seed: int = 1234, frames: str = "heldout") -> dict:
@@ -579,38 +626,9 @@ def evaluate_reading(model, builder: EpisodeBuilder, n_facts: int = 512, store_s
 
     was_training = model.training
     model.eval()
-    dev = next(model.parameters()).device
-    saved_rng = builder.rng
-    builder.rng = np.random.default_rng(seed)
-    facts = [builder.heldout[i] for i in builder.rng.permutation(len(builder.heldout))[:n_facts]]
-    peb = Pebbles()
-    prompts, max_new, groups, answers = [], [], [], []
-    date = [0]
-    for gi in range(0, len(facts), per_group):
-        grp = facts[gi : gi + per_group]
-        g = gi // per_group
-        for f in grp:
-            date[0] += 1
-            peb.add(builder._cue(), builder._pebble_span(f), g, builder.fact_index[f.id], date[0])
-            fr = builder._choice(builder.bank.get(f.relation, "question", frames))
-            prompt, answer = split_question(render(fr.text, f.entity_name, f.value))
-            prompts.append([BOS] + builder._enc(prompt)[0])
-            max_new.append(len(builder._enc(" " + answer)[0]) + 1)
-            groups.append(g)
-            answers.append(answer)
-        builder._distractors(peb, g, grp, max(0, store_size - len(grp)), sib_frac, date)
-    builder.rng = saved_rng
-    L = 1 + builder.max_cue + builder.max_span
-    peb_ids = torch.full((len(peb.seqs), L), PAD, dtype=torch.long)
-    for i, s in enumerate(peb.seqs):
-        peb_ids[i, : len(s)] = torch.tensor(s)
-    A, K, mask, ztok = [], [], [], []
-    for c0 in range(0, len(peb.seqs), 256):
-        a_, k_, m_, z_ = encode_store(model, peb_ids[c0 : c0 + 256].to(dev), torch.tensor(peb.span_start[c0 : c0 + 256], device=dev),
-                                      torch.tensor(peb.span_len[c0 : c0 + 256], device=dev), model.cfg.max_span)
-        A.append(a_), K.append(k_), mask.append(m_), ztok.append(z_)
-    store = {"A": torch.cat(A), "K": torch.cat(K), "mask": torch.cat(mask), "tok": torch.cat(ztok),
-             "group": torch.tensor(peb.group, device=dev)}
+    es = build_eval_set(builder, n_facts, store_size, per_group, sib_frac, seed, frames)
+    facts, prompts, max_new, groups, answers = es["facts"], es["prompts"], es["max_new"], es["groups"], es["answers"]
+    store = encode_eval_store(model, builder, es["peb"])
     nl = builder.newline
     gen_open = generate_answers(model, prompts, max_new, nl, store, groups)
     gen_closed = generate_answers(model, prompts, max_new, nl)
