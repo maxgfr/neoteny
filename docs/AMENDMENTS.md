@@ -161,3 +161,8 @@ risk 1, as a new amendment.
 
 **Engine.** The engine must implement the normaliser as well; see docs/SPEC-NOTES.md, "Amendment 2
 for the engine", note 50.
+
+**Outcome (added after the rerun).** K0c fails a third time: open EM 89.3%, 86.7%, 86.7% against
+90%, closed EM within the bound (docs/M0.md, "K0c rerun after Amendment 3"). Nothing was tuned
+after the result. As stated above, this triggers the cross-attention fallback of SPEC §7 risk 1;
+that amendment is left to the owner.
