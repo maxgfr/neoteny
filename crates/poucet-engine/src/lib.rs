@@ -9,6 +9,7 @@
 //! * [`habit`]: habit files (§8.2);
 //! * [`state`]: the PBS1 store file (§8.3);
 //! * [`engine`]: the engine behind the JavaScript API (§9.4);
+//! * [`external`]: an external backbone (webslm in the browser) feeding the port (Amendment 1);
 //! * [`fixture`]: seeded random models and streams for tests and benchmarks;
 //! * [`parity`], [`bench`], [`json`]: replay, parity dumps and benchmarks shared by the CLI and
 //!   the WebAssembly module.
@@ -18,6 +19,7 @@ pub mod config;
 pub mod conflict;
 pub mod day;
 pub mod engine;
+pub mod external;
 pub mod fixture;
 pub mod habit;
 pub mod hash;
@@ -33,7 +35,10 @@ pub mod tokenizer;
 
 pub use config::{Gates, ModelConfig, Origin, Status};
 pub use day::EventReport;
-pub use engine::{Engine, GenOptions, GenReport, PebbleFilter, RestoreReport, TokenTrace};
+pub use engine::{
+    Engine, GenOptions, GenReport, GenState, PebbleFilter, RestoreReport, TokenTrace,
+};
+pub use external::{PlannedSegment, Segment, SegmentKind};
 pub use habit::HabitReport;
 pub use need::Readout;
 

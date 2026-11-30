@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Poucet, a 30M-parameter language model with a pebble memory, running in this browser." />
+    <title>Poucet</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='9' r='5' fill='%236b7d8f'/%3E%3C/svg%3E" />
+      </head>
+  <body>
+    <header class="top">
+      <div class="brand">
+        <span class="name">Poucet</span>
+        <span class="tagline" data-i18n="brand.tagline"></span>
+      </div>
+      <div class="top-actions">
+        <label class="lang">
+          <span class="sr-only" data-i18n="lang.label"></span>
+          <select id="lang" data-i18n-label="lang.label"></select>
+        </label>
+        <button id="open-settings" class="ghost" type="button" data-i18n="settings.heading"></button>
+      </div>
+    </header>
+
+    <main>
+      <section id="intro" class="card intro" aria-labelledby="intro-h">
+        <h1 id="intro-h" data-i18n="intro.heading"></h1>
+        <p data-i18n="intro.what"></p>
+        <p class="strong" data-i18n="intro.not"></p>
+        <p class="local" data-i18n="intro.local"></p>
+        <h2 data-i18n="intro.how.heading"></h2>
+        <ul>
+          <li data-i18n="intro.how.tell"></li>
+          <li data-i18n="intro.how.ask"></li>
+          <li data-i18n="intro.how.colours"></li>
+        </ul>
+        <p class="muted" id="intro-size"></p>
+        <div class="start-row">
+          <button id="start" class="primary" type="button" data-i18n="intro.start"></button>
+          <div id="progress" class="progress" hidden>
+            <span id="progress-label"></span>
+            <progress id="progress-bar" max="1" value="0"></progress>
+            <span id="progress-mb" class="muted"></span>
+          </div>
+        </div>
+        <p id="load-error" class="error" role="alert" hidden></p>
+      </section>
+
+      <div id="visits" class="banner" role="status" hidden></div>
+
+      <div id="app" class="layout" hidden>
+        <section id="talk" class="card talk" aria-labelledby="talk-h">
+          <div class="talk-head">
+            <h2 id="talk-h" data-i18n="talk.heading"></h2>
+            <div class="legend" data-i18n-label="legend.heading">
+              <span class="chip memory" data-i18n="readout.memory"></span>
+              <span class="chip habit" data-i18n="readout.habit"></span>
+              <span class="chip unknown" data-i18n="readout.unknown"></span>
+            </div>
+          </div>
+          <ol id="transcript" class="transcript" aria-live="polite"></ol>
+          <p id="transcript-empty" class="muted" data-i18n="talk.empty"></p>
+          <form id="say" class="say">
+            <textarea id="line" rows="2" data-i18n-placeholder="talk.placeholder" data-i18n-label="talk.placeholder"></textarea>
+            <button id="send" class="primary" type="submit" data-i18n="talk.send"></button>
+          </form>
+          <p class="hint muted" data-i18n="talk.hint"></p>
+        </section>
+
+        <aside class="side">
+          <section id="pebbles" class="card" aria-labelledby="pebbles-h">
+            <div class="row">
+              <h2 id="pebbles-h" data-i18n="pebbles.heading"></h2>
+              <span id="pebble-count" class="muted"></span>
+            </div>
+            <label class="check muted"><input id="show-reserve" type="checkbox" /> <span data-i18n="pebbles.showReserve"></span></label>
+            <div class="table-wrap">
+              <table id="pebble-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="pebbles.col.text"></th>
+                    <th data-i18n="pebbles.col.origin"></th>
+                    <th data-i18n="pebbles.col.status"></th>
+                    <th class="num" data-i18n="pebbles.col.E"></th>
+                    <th class="num" data-i18n="pebbles.col.net"></th>
+                    <th class="num" data-i18n="pebbles.col.age"></th>
+                    <th data-i18n="pebbles.col.actions"></th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+            <p id="pebbles-empty" class="muted" data-i18n="pebbles.empty"></p>
+          </section>
+
+          <section id="life" class="card" aria-labelledby="life-h">
+            <div class="row">
+              <h2 id="life-h" data-i18n="life.heading"></h2>
+              <span id="life-day" class="muted"></span>
+            </div>
+            <p id="life-store" class="muted"></p>
+            <h3 data-i18n="life.own.heading"></h3>
+            <p class="small" data-i18n="life.own.text"></p>
+            <div class="buttons">
+              <button id="export" type="button" data-i18n="life.export"></button>
+              <label class="button">
+                <input id="import" type="file" accept=".pbs,application/octet-stream" hidden />
+                <span data-i18n="life.import"></span>
+              </label>
+              <button id="reset" class="ghost danger" type="button" data-i18n="life.reset"></button>
+            </div>
+            <p id="life-msg" class="small" role="status"></p>
+            <h3 data-i18n="life.scripted.heading"></h3>
+            <p class="small muted" data-i18n="life.scripted.text"></p>
+          </section>
+        </aside>
+      </div>
+    </main>
+
+    <footer class="foot">
+      <p data-i18n="footer.local"></p>
+      <p id="foot-model" class="muted small"></p>
+      <p id="foot-runtime" class="muted small"></p>
+      <p class="small"><a href="https://github.com/maxgfr/neoteny" data-i18n="footer.code"></a></p>
+    </footer>
+
+    <div id="tip" class="tip" role="tooltip" hidden></div>
+
+    <dialog id="settings">
+      <form method="dialog" class="settings">
+        <h2 data-i18n="settings.heading"></h2>
+        <fieldset>
+          <legend data-i18n="settings.runtime"></legend>
+          <label><input type="radio" name="runtime" value="webslm" /> <span data-i18n="settings.runtime.webslm"></span></label>
+          <label><input type="radio" name="runtime" value="engine" /> <span data-i18n="settings.runtime.engine"></span></label>
+        </fieldset>
+        <fieldset>
+          <legend data-i18n="settings.device"></legend>
+          <label><input type="radio" name="device" value="auto" /> <span data-i18n="settings.device.auto"></span></label>
+          <label><input type="radio" name="device" value="cpu" /> <span data-i18n="settings.device.cpu"></span></label>
+          <label><input type="radio" name="device" value="webgpu" /> <span data-i18n="settings.device.webgpu"></span></label>
+        </fieldset>
+        <div class="buttons">
+          <button value="apply" class="primary" data-i18n="settings.apply"></button>
+          <button value="cancel" class="ghost" data-i18n="settings.close"></button>
+        </div>
+      </form>
+    </dialog>
+
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

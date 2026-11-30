@@ -580,6 +580,19 @@ impl Engine {
         }
     }
 
+    /// The cue (last `max_cue` tokens) and span (first `max_span` tokens) of [`Engine::teach`].
+    pub(crate) fn teach_tokens(&self, cue: &str, text: &str) -> (Vec<u16>, Vec<u16>) {
+        let cfg = &self.model.cfg;
+        let ct = self.tok.encode(cue);
+        let cue16: Vec<u16> = ct[ct.len().saturating_sub(cfg.max_cue)..]
+            .iter()
+            .map(|&t| t as u16)
+            .collect();
+        let tt = self.tok.encode(text);
+        let span16: Vec<u16> = tt.iter().take(cfg.max_span).map(|&t| t as u16).collect();
+        (cue16, span16)
+    }
+
     /// Explicit write (SPEC §9.4 `teach`): bypasses the write gate. The keys come from a fresh
     /// context holding `<|bos|>`, the cue (last `max_cue` tokens) and the text (first `max_span`
     /// tokens). An identical live pebble is returned instead of a duplicate.
@@ -588,13 +601,7 @@ impl Engine {
             return Err(Error::Input("teach takes origin user or parent".into()));
         }
         let cfg = self.model.cfg.clone();
-        let ct = self.tok.encode(cue);
-        let cue16: Vec<u16> = ct[ct.len().saturating_sub(cfg.max_cue)..]
-            .iter()
-            .map(|&t| t as u16)
-            .collect();
-        let tt = self.tok.encode(text);
-        let span16: Vec<u16> = tt.iter().take(cfg.max_span).map(|&t| t as u16).collect();
+        let (cue16, span16) = self.teach_tokens(cue, text);
         if span16.is_empty() {
             return Err(Error::Input("teach needs a non-empty text".into()));
         }

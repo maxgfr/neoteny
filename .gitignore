@@ -10,3 +10,5 @@ web/dist/
 *.gguf
 *.pbs
 .DS_Store
+web/test-results/
+web/playwright-report/

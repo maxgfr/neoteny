@@ -7,6 +7,7 @@ use poucet_gguf::Gguf;
 
 use crate::config::{flags, Gates, HabitSpec, ModelConfig, Origin, Status};
 use crate::conflict::{self, Cand, Shadow};
+use crate::external::{plan_append, External, PlannedSegment, Segment, SegmentKind};
 use crate::hash::{hex, sha256};
 use crate::model::{Advanced, Context, Model, Scratch};
 use crate::need::{confidence, readout, Readout};
@@ -164,6 +165,20 @@ pub struct Engine {
     pub habit: Option<(u32, [u8; 32])>,
     /// Guard-band forcing of gate P5 (parity runs only; `None` otherwise).
     pub forcing: Option<crate::day::Forcing>,
+    /// The backbone runs elsewhere and its outputs are queued here ([`crate::external`]).
+    pub ext: Option<External>,
+    /// Contexts kept by [`Engine::context_save`].
+    pub(crate) saved: Vec<Option<(Context, PosState)>>,
+    /// Decoder and text of the current generation ([`Engine::gen_begin`]).
+    pub(crate) gen: GenState,
+}
+
+/// State of a step-wise generation: the incremental decoder and the text so far.
+#[derive(Clone, Debug, Default)]
+pub struct GenState {
+    pub(crate) dec: StreamDecoder,
+    pub text: String,
+    pub tokens: usize,
 }
 
 impl Engine {
@@ -200,6 +215,48 @@ impl Engine {
         Ok(e)
     }
 
+    /// Load a base GGUF for an external backbone ([`crate::external`]): tokenizer, port, gates and
+    /// the base hash, without the backbone weights. The context starts empty; call
+    /// [`Engine::reset_context`] with its segment queued before anything else.
+    pub fn load_port(base: &[u8]) -> Result<Self> {
+        let g = Gguf::parse(base).map_err(|e| Error::Format(e.to_string()))?;
+        let cfg = ModelConfig::from_gguf(&g)?;
+        let gates = Gates::from_gguf(&g)?;
+        let habit_spec = HabitSpec::from_gguf(&g);
+        let tok = Tokenizer::from_gguf(&g)?;
+        if tok.vocab_size() != cfg.vocab_size {
+            return Err(Error::Format(format!(
+                "{} tokens in the vocabulary, poucet.vocab_size is {}",
+                tok.vocab_size(),
+                cfg.vocab_size
+            )));
+        }
+        let model = Model::port_only_from_gguf(&g, cfg)?;
+        let s = |k: &str| g.get_str(k).unwrap_or("").to_string();
+        let info = BaseInfo {
+            name: s("general.name"),
+            version: s("general.version"),
+            license: s("general.license"),
+            prereg_sha256: s("neoteny.prereg_sha256"),
+            commit: s("neoteny.commit"),
+            seed: g.get_u64("neoteny.seed").unwrap_or(0),
+            steps: g.get_u64("neoteny.steps").unwrap_or(0),
+            n_params: model.n_params(),
+            file_bytes: base.len(),
+        };
+        let sha = sha256(base);
+        let mut e = Engine::assemble(
+            model,
+            tok,
+            gates,
+            habit_spec,
+            sha,
+            Some(External::default()),
+        );
+        e.info = info;
+        Ok(e)
+    }
+
     /// Assemble an engine from decoded parts (used by `load`, tests and benchmarks).
     pub fn from_parts(
         model: Model,
@@ -207,6 +264,19 @@ impl Engine {
         gates: Gates,
         habit_spec: HabitSpec,
         base_sha256: [u8; 32],
+    ) -> Self {
+        Engine::assemble(model, tok, gates, habit_spec, base_sha256, None)
+    }
+
+    /// [`Engine::from_parts`], with an external backbone when `ext` is `Some` (the context then
+    /// starts empty instead of holding `<|bos|>`).
+    pub fn assemble(
+        model: Model,
+        tok: Tokenizer,
+        gates: Gates,
+        habit_spec: HabitSpec,
+        base_sha256: [u8; 32],
+        ext: Option<External>,
     ) -> Self {
         let dim = model.cfg.address_dim;
         let ctx = Context::new(&model.cfg);
@@ -222,6 +292,9 @@ impl Engine {
             base_backup: Vec::new(),
             habit: None,
             forcing: None,
+            ext,
+            saved: Vec::new(),
+            gen: GenState::default(),
             info: BaseInfo {
                 n_params: model.n_params(),
                 ..Default::default()
@@ -232,7 +305,9 @@ impl Engine {
             habit_spec,
             base_sha256,
         };
-        e.reset_context();
+        if e.ext.is_none() {
+            e.reset_context();
+        }
         e
     }
 
@@ -277,6 +352,7 @@ impl Engine {
         let bos = self.tok.bos_id;
         run_tokens(
             &self.model,
+            self.ext.as_mut(),
             &mut self.ctx,
             &mut self.last,
             &mut self.sc,
@@ -303,6 +379,7 @@ impl Engine {
     pub fn append(&mut self, toks: &[u32]) {
         run_tokens(
             &self.model,
+            self.ext.as_mut(),
             &mut self.ctx,
             &mut self.last,
             &mut self.sc,
@@ -317,6 +394,7 @@ impl Engine {
         let mut pass = Pass::default();
         run_tokens(
             &self.model,
+            self.ext.as_mut(),
             &mut self.ctx,
             &mut self.last,
             &mut self.sc,
@@ -371,46 +449,11 @@ impl Engine {
         if !ptoks.is_empty() {
             self.append(&ptoks);
         }
-        let mut dec = StreamDecoder::default();
-        let mut text = String::new();
-        let mut scratch = Vec::new();
-        let mut conf_buf = Vec::new();
-        let mut n = 0;
+        self.gen_begin();
         let mut stopped = "max_tokens";
-        while n < opts.max_tokens {
-            let (dist, read) = if opts.memory {
-                self.open_probs()
-            } else {
-                (self.last.probs.clone(), PositionRead::default())
-            };
-            let id = sample_tempered(&dist, opts.temperature, &mut self.rng, &mut scratch) as u32;
-            let p_closed = self.last.probs[id as usize];
-            let p_open = dist[id as usize];
-            let conf = confidence(
-                &self.last.logits,
-                self.gates.need_temperature,
-                &mut conf_buf,
-            );
-            let mass = if opts.memory { read.mix.mass } else { 0.0 };
-            let masses = read.mix.item_mass(&read.scores);
-            let sources = read
-                .items
-                .iter()
-                .zip(&masses)
-                .map(|(c, &m)| (self.store.pebbles[c.0].id, m))
-                .collect();
-            let piece = dec.push(&self.tok, id);
-            text.push_str(&piece);
-            let trace = TokenTrace {
-                id,
-                text: piece,
-                p_open,
-                p_closed,
-                memory_mass: mass,
-                readout: readout(mass, conf, &self.gates),
-                sources,
-            };
-            n += 1;
+        while self.gen.tokens < opts.max_tokens {
+            let trace = self.gen_next(opts.memory, opts.temperature);
+            let id = trace.id;
             if id == self.tok.eos_id {
                 stopped = "eos";
                 on_token(&trace);
@@ -421,6 +464,7 @@ impl Engine {
                 stopped = "callback";
                 break;
             }
+            let text = &self.gen.text;
             if opts
                 .stop
                 .iter()
@@ -431,10 +475,212 @@ impl Engine {
             }
         }
         GenReport {
-            tokens: n,
-            text,
+            tokens: self.gen.tokens,
+            text: self.gen.text.clone(),
             stopped,
         }
+    }
+
+    /// Start a step-wise generation: reset the decoder and the text.
+    pub fn gen_begin(&mut self) {
+        self.gen = GenState::default();
+    }
+
+    /// The text generated since [`Engine::gen_begin`].
+    pub fn gen_text(&self) -> &str {
+        &self.gen.text
+    }
+
+    /// Pick the next token from the state of the last position (open book when `memory`), with
+    /// its provenance. Does not append it: call [`Engine::append`] with its id to continue
+    /// (unless it is `eos`). Never updates the ledger.
+    pub fn gen_next(&mut self, memory: bool, temperature: f32) -> TokenTrace {
+        let mut scratch = Vec::new();
+        let mut conf_buf = Vec::new();
+        let (dist, read) = if memory {
+            self.open_probs()
+        } else {
+            (self.last.probs.clone(), PositionRead::default())
+        };
+        let id = sample_tempered(&dist, temperature, &mut self.rng, &mut scratch) as u32;
+        let p_closed = self.last.probs[id as usize];
+        let p_open = dist[id as usize];
+        let conf = confidence(
+            &self.last.logits,
+            self.gates.need_temperature,
+            &mut conf_buf,
+        );
+        let mass = if memory { read.mix.mass } else { 0.0 };
+        let masses = read.mix.item_mass(&read.scores);
+        let sources = read
+            .items
+            .iter()
+            .zip(&masses)
+            .map(|(c, &m)| (self.store.pebbles[c.0].id, m))
+            .collect();
+        let piece = self.gen.dec.push(&self.tok, id);
+        self.gen.text.push_str(&piece);
+        self.gen.tokens += 1;
+        TokenTrace {
+            id,
+            text: piece,
+            p_open,
+            p_closed,
+            memory_mass: mass,
+            readout: readout(mass, conf, &self.gates),
+            sources,
+        }
+    }
+
+    /// Keep a copy of the running context (tokens, caches, last state); returns its slot.
+    pub fn context_save(&mut self) -> usize {
+        let item = Some((self.ctx.clone(), self.last.clone()));
+        if let Some(i) = self.saved.iter().position(Option::is_none) {
+            self.saved[i] = item;
+            i
+        } else {
+            self.saved.push(item);
+            self.saved.len() - 1
+        }
+    }
+
+    /// Make a saved context the running one again (the slot keeps its copy).
+    pub fn context_restore(&mut self, slot: usize) -> Result<()> {
+        let (ctx, last) = self
+            .saved
+            .get(slot)
+            .and_then(Option::as_ref)
+            .ok_or_else(|| Error::Input(format!("no saved context {slot}")))?
+            .clone();
+        self.ctx = ctx;
+        self.last = last;
+        Ok(())
+    }
+
+    /// Free a saved context.
+    pub fn context_drop(&mut self, slot: usize) {
+        if let Some(x) = self.saved.get_mut(slot) {
+            *x = None;
+        }
+    }
+
+    /// Replace the gate constants (for example by the values derived after gestation, which the
+    /// base file of a gestation does not carry).
+    pub fn set_gates(&mut self, g: Gates) {
+        self.gates = g;
+    }
+
+    // ------------------------------------------------------------ external backbone
+
+    /// Queue the backbone outputs of one forward call (external mode).
+    pub fn push_segment(&mut self, seg: Segment) -> Result<()> {
+        let ext = self
+            .ext
+            .as_mut()
+            .ok_or_else(|| Error::Input("this engine runs its own backbone".into()))?;
+        ext.queue.push_back(seg);
+        Ok(())
+    }
+
+    /// Drop every queued segment and the recorded error.
+    pub fn clear_segments(&mut self) {
+        if let Some(x) = self.ext.as_mut() {
+            x.queue.clear();
+            x.error = None;
+        }
+    }
+
+    /// Segments that appending `toks` to the running context needs.
+    pub fn plan_append(&self, toks: &[u32]) -> Vec<PlannedSegment> {
+        plan_append(&self.ctx.tokens, self.ctx.cap, toks)
+    }
+
+    /// Segments of [`Engine::reset_context`]: `<|bos|>` in a fresh context.
+    pub fn plan_reset(&self) -> Vec<PlannedSegment> {
+        vec![PlannedSegment {
+            kind: SegmentKind::Rows,
+            fresh: true,
+            tokens: vec![self.tok.bos_id],
+        }]
+    }
+
+    /// The two segments of a pass over `span` in a fresh context holding `<|bos|>` and `cue`.
+    pub(crate) fn plan_scratch(&self, cue: &[u16], span: &[u16]) -> Vec<PlannedSegment> {
+        let mut prefix = vec![self.tok.bos_id];
+        prefix.extend(cue.iter().map(|&t| t as u32));
+        vec![
+            PlannedSegment {
+                kind: SegmentKind::Rows,
+                fresh: true,
+                tokens: prefix,
+            },
+            PlannedSegment {
+                kind: SegmentKind::Rows,
+                fresh: false,
+                tokens: span.iter().map(|&t| t as u32).collect(),
+            },
+        ]
+    }
+
+    /// Segments of [`Engine::teach`] (`cue` and `text` already NFC-normalised).
+    pub fn plan_teach(&self, cue: &str, text: &str) -> Vec<PlannedSegment> {
+        let (cue16, span16) = self.teach_tokens(cue, text);
+        if span16.is_empty() {
+            return Vec::new();
+        }
+        self.plan_scratch(&cue16, &span16)
+    }
+
+    /// Segments of [`Engine::restore`]: none when the store was keyed on this base, otherwise the
+    /// re-keying pass of every pebble.
+    pub fn plan_restore(&self, bytes: &[u8]) -> Result<Vec<PlannedSegment>> {
+        let store = state::read(bytes, self.model.cfg.address_dim)?;
+        if store.base_sha256 == self.base_sha256 {
+            return Ok(Vec::new());
+        }
+        Ok(store
+            .pebbles
+            .iter()
+            .flat_map(|p| self.plan_scratch(&p.cue, &p.span))
+            .collect())
+    }
+
+    /// The event chunks [`Engine::feed`] would process (text already NFC-normalised).
+    pub fn plan_feed(&self, text: &str) -> Vec<Vec<u32>> {
+        let mut out = Vec::new();
+        for piece in crate::day::split_events(text) {
+            let toks = self.tok.encode(piece);
+            for chunk in toks.chunks(self.model.cfg.max_span) {
+                out.push(chunk.to_vec());
+            }
+        }
+        out
+    }
+
+    /// In external mode, check that the queue holds exactly `plan` (an error leaves the queue
+    /// empty and nothing changed). Native engines accept any plan.
+    pub fn check_plan(&mut self, plan: &[PlannedSegment]) -> Result<()> {
+        let (d, v) = (self.model.cfg.d, self.model.cfg.vocab_size);
+        let Some(ext) = self.ext.as_mut() else {
+            return Ok(());
+        };
+        let r = ext.matches(plan, d, v);
+        if let Err(m) = r {
+            ext.queue.clear();
+            ext.error = None;
+            return Err(Error::Input(m));
+        }
+        Ok(())
+    }
+
+    /// In external mode, the error recorded while consuming segments, if any (and reset it).
+    pub fn take_backbone_error(&mut self) -> Option<String> {
+        self.ext.as_mut().and_then(|x| x.error.take())
+    }
+
+    /// Whether the context holds at least `<|bos|>`.
+    pub fn context_ready(&self) -> bool {
+        !self.ctx.is_empty()
     }
 
     /// Serialise the store (PBS1).
@@ -495,6 +741,7 @@ impl Engine {
         prefix.extend(cue.iter().map(|&t| t as u32));
         run_tokens(
             &self.model,
+            self.ext.as_mut(),
             &mut ctx,
             &mut last,
             &mut self.sc,
@@ -507,6 +754,7 @@ impl Engine {
         let mut pass = Pass::default();
         run_tokens(
             &self.model,
+            self.ext.as_mut(),
             &mut ctx,
             &mut last,
             &mut self.sc,
@@ -566,8 +814,10 @@ pub struct PebbleFilter {
 }
 
 /// Run `toks` through `model`, keep `last` as the state of the last position, and fill `pass`.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn run_tokens(
     model: &Model,
+    ext: Option<&mut External>,
     ctx: &mut Context,
     last: &mut PosState,
     sc: &mut Scratch,
@@ -583,7 +833,10 @@ pub(crate) fn run_tokens(
         }
         return;
     }
-    model.advance(ctx, toks, sc, adv);
+    match ext {
+        None => model.advance(ctx, toks, sc, adv),
+        Some(x) => x.advance(model, ctx, toks, adv),
+    }
     match pass {
         None => {
             let r = n - 1;

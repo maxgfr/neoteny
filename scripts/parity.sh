@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Parity gate of SPEC §10 at fixture scale: PyTorch against the native engine against WebAssembly.
 #
-#   scripts/parity.sh [--type f32|q8_0] [--out DIR] [--wasm-pkg DIR]
+#   scripts/parity.sh [--type f32|q8_0] [--out DIR] [--wasm-pkg DIR] [--webslm DIR]
 #
 # Builds the fixture base (`poucet fixture --type T`), a scripted stream and a fixed store of 2,048
 # pebbles with the engine, generates the inputs (neoteny/parity/dump.py inputs), then dumps:
@@ -10,10 +10,14 @@
 #   wasm/     the engine in WebAssembly (SIMD128)    node scripts/parity_wasm.mjs (poucet-web)
 #   wasm-relaxed/  the opt-in relaxed-SIMD build      idem (reported by P7, not gated; skipped
 #                                                    when the package has no node-relaxed build)
+#   webslm/   the browser path (Amendment 1)          node scripts/parity_webslm.mjs: the backbone in
+#             with --webslm DIR only                 webslm from the Hugging Face export of the
+#                                                    fixture, the port in poucet-web (gate PW)
 # for P1, P2, P4, P5 (a/), P3 (read/) and P6 (b/: stream B on the state WebAssembly saved after
 # stream A), runs gate X0 (neoteny/parity/dump.py x0, then `poucet rewrite`), and checks every
 # gate with neoteny/parity/compare.py (exit status 1 on a failure). Formats: docs/PARITY.md.
 # Without --wasm-pkg the WebAssembly packages are built with scripts/build_wasm.sh --with-relaxed.
+# --webslm names a built webslm package (target/webslm/packages/webslm, scripts/build_webslm.sh).
 # What each gate binds follows SPEC §10 with Amendment 6 (docs/AMENDMENTS.md); at fixture scale
 # P5's near-threshold rate is reported only.
 set -euo pipefail
@@ -22,11 +26,13 @@ cd "$(dirname "$0")/.."
 type=f32
 out=target/parity
 pkg=""
+webslm=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --type) type=$2; shift 2 ;;
     --out) out=$2; shift 2 ;;
     --wasm-pkg) pkg=$2; shift 2 ;;
+    --webslm) webslm=$2; shift 2 ;;
     *) echo "unknown argument $1" >&2; exit 2 ;;
   esac
 done
@@ -57,12 +63,18 @@ dump() { # <impl> <dir> <args...>
     native) $cli parity dump "$@" --out "$dir" >&2 ;;
     wasm) node scripts/parity_wasm.mjs --pkg "$pkg/node" "$@" --out "$dir" ;;
     wasm-relaxed) node scripts/parity_wasm.mjs --pkg "$pkg/node-relaxed" "$@" --out "$dir" ;;
+    webslm) node scripts/parity_webslm.mjs --pkg "$pkg/node" --webslm "$webslm" --hf "$d/hf" "$@" --out "$dir" ;;
   esac
 }
 
 m=(--model "$d/fixture.gguf")
 impls=(torch native wasm)
 [[ -d "$pkg/node-relaxed" ]] && impls+=(wasm-relaxed)
+if [[ -n "$webslm" ]]; then
+  # the Hugging Face llama export of the fixture, which webslm loads
+  "${py[@]}" neoteny.parity.dump hf --model "$d/fixture.gguf" --out "$d/hf"
+  impls+=(webslm)
+fi
 for impl in "${impls[@]}"; do
   # P1, P2, P4, P5: the strings, the sequences and stream A from an empty store
   dump $impl "$d/$impl/a" "${m[@]}" --strings "$in/strings.jsonl" --tokens "$in/sequences.txt" \
@@ -75,7 +87,9 @@ done
   --out "$in/force.jsonl"
 dump native "$d/native/a-forced" "${m[@]}" --stream "$in/stream-a.jsonl" --force "$in/force.jsonl"
 # P6: a state saved under WebAssembly, loaded by each implementation, then stream B
-for impl in torch native wasm; do
+b_impls=(torch native wasm)
+[[ -n "$webslm" ]] && b_impls+=(webslm)
+for impl in "${b_impls[@]}"; do
   dump $impl "$d/$impl/b" "${m[@]}" --state "$d/wasm/a/state.pbs" --stream "$in/stream-b.jsonl"
 done
 

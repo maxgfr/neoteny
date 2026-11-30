@@ -17,6 +17,7 @@ from neoteny.glm.validate import (
     validate_frames,
     validate_paraphrase,
     validate_relations,
+    validate_visitor_items,
 )
 
 # ---------------------------------------------------------------------- T0
@@ -195,3 +196,59 @@ __all__ = [
     "t1_jobs",
     "t2_jobs",
 ]
+
+
+# ---------------------------------------------------------------------- visitor probe (M6)
+
+VISITOR_ITEMS_PER_PROMPT = 10
+VISITOR_MIN_VALID = 6
+
+# Each prompt asks for one everyday topic in one typing style, so the set covers many topics and
+# many ways of typing. 16 topics x 2 styles = 32 prompts of 10 items.
+VISITOR_TOPICS = [
+    "where family members live (siblings, parents, grandparents, cousins)",
+    "pets: their names, kinds and colours",
+    "jobs and workplaces of the visitor and of people they know",
+    "favourite things: food, colour, song, film, season",
+    "hobbies, clubs and teams the visitor or their friends belong to",
+    "friends and neighbours: their names and what they do",
+    "trips and holidays: places visited or planned, and when",
+    "birthdays, anniversaries and other dates (months or days of the week)",
+    "home and garden: rooms, plants, furniture, objects kept somewhere",
+    "vehicles and getting around: car, bike, bus line, the way to work",
+    "school and learning: teachers, subjects, languages, instruments",
+    "children and grandchildren: names, ages, schools, activities",
+    "objects with a story: gifts, heirlooms, where something is kept",
+    "weekly routine: what happens on which day, where, with whom",
+    "food and cooking: recipes, a café or shop the visitor likes, a dish someone makes",
+    "childhood: hometown, first pet, best friend, first job",
+]
+VISITOR_STYLES = [
+    "carefully written: capital letters and a final full stop, questions starting with what, where, who, which "
+    "or when",
+    "typed quickly in a chat box: often all lowercase, sometimes no final full stop, contractions such as "
+    "\"what's\" or \"whats\", and some facts starting with words like \"remember that\", \"note:\" or \"fyi\"",
+]
+
+
+def visitor_prompt(topic: str, style: str, n: int = VISITOR_ITEMS_PER_PROMPT) -> str:
+    return f"""A small language model in a web page keeps a memory of what visitors tell it. A visitor types a short fact about their own life, and later asks a question to check that the model remembers it. Write {n} such pairs, the way real visitors would type them.
+
+Topic: {topic}.
+Typing style: {style}.
+
+Rules for each pair:
+- "fact": one sentence in the first person (with I, my, we or our) stating one concrete fact, 3 to 20 words. Use everyday English. Invent first names, pet names and place names freely, from many cultures and languages; use real town or country names if you like. No famous people, no street addresses, no phone numbers or e-mail addresses, nothing about health.
+- "question": what the same visitor would type later to check the model remembers, 2 to 12 words, ending with "?". It must not contain the answer.
+- "answer": the words of the fact that answer the question, copied exactly from the fact (same spelling and capitals), 1 to 3 words, without final punctuation. The answer must not be a pronoun.
+- Every pair is about a different fact; vary the sentence shapes, the verbs and the question words.
+
+Reply with JSON only, in this format:
+{{"items": [{{"fact": "...", "question": "...", "answer": "..."}}, ...]}}"""
+
+
+def visitor_jobs():
+    for ti, topic in enumerate(VISITOR_TOPICS):
+        for si, style in enumerate(VISITOR_STYLES):
+            yield (f"visitor:{ti:02d}:{si}", visitor_prompt(topic, style),
+                   partial(validate_visitor_items, n_min=VISITOR_MIN_VALID))

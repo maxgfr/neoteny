@@ -225,3 +225,82 @@ def validate_paraphrase(obj: Any, entity: str, value: str) -> tuple[Any, list[st
     if "\n" in st or "\n" in q:
         errs.append("newline")
     return {"statement": st, "question": q, "answer": value}, errs
+
+
+# ---------------------------------------------------------------------- visitor probe (M6)
+
+VISITOR_FACT_WORDS = (3, 20)
+VISITOR_QUESTION_WORDS = (2, 12)
+VISITOR_ANSWER_WORDS = (1, 3)
+_VISITOR_CHAR_RE = re.compile(r"^[\w ,.'’!?:;\-()&]+$")
+_PRONOUNS = {"i", "me", "my", "mine", "we", "us", "our", "you", "your", "he", "she", "it", "they", "them", "his",
+             "her", "their"}
+
+
+def _words(s: str) -> list[str]:
+    return s.split()
+
+
+def visitor_item_errors(item: Any) -> tuple[dict | None, list[str]]:
+    """One visitor item: a first-person fact, a question about it, and a gold answer that is a
+    verbatim span of the fact (SPEC §11, issue #20)."""
+    if not isinstance(item, dict):
+        return None, ["not an object"]
+    fact = " ".join(str(item.get("fact", "")).split())
+    q = " ".join(str(item.get("question", "")).split())
+    a = " ".join(str(item.get("answer", "")).split()).rstrip(".!,;:")
+    errs: list[str] = []
+    for name, s in (("fact", fact), ("question", q), ("answer", a)):
+        if not s:
+            errs.append(f"empty {name}")
+        elif not _VISITOR_CHAR_RE.match(s) or "_" in s:
+            errs.append(f"{name} has characters outside letters, digits and plain punctuation")
+    if errs:
+        return None, errs
+    lo, hi = VISITOR_FACT_WORDS
+    if not lo <= len(_words(fact)) <= hi:
+        errs.append(f"fact has {len(_words(fact))} words")
+    lo, hi = VISITOR_QUESTION_WORDS
+    if not lo <= len(_words(q)) <= hi:
+        errs.append(f"question has {len(_words(q))} words")
+    lo, hi = VISITOR_ANSWER_WORDS
+    if not lo <= len(_words(a)) <= hi:
+        errs.append(f"answer has {len(_words(a))} words")
+    if "?" in fact:
+        errs.append("question mark in the fact")
+    if not q.endswith("?") or q.count("?") != 1:
+        errs.append("question does not end with a single '?'")
+    if a not in fact:
+        errs.append("answer is not a verbatim span of the fact")
+    elif not re.search(r"(?<![\w’'])" + re.escape(a) + r"(?![\w’'])", fact):
+        errs.append("answer is not a whole-word span of the fact")
+    if re.search(r"(?<!\w)" + re.escape(a.lower()) + r"(?!\w)", q.lower()):
+        errs.append("question gives the answer away")
+    if a.lower() in _PRONOUNS:
+        errs.append("answer is a pronoun")
+    if not re.search(r"(?i)\b(i|i'm|i’m|my|me|we|our|us|mine)\b", fact):
+        errs.append("fact is not in the first person")
+    return {"fact": fact, "question": q, "answer": a}, errs
+
+
+def validate_visitor_items(obj: Any, n_min: int) -> tuple[Any, list[str]]:
+    """A reply of the visitor task: `{"items": [...]}`. Items that fail are dropped and counted;
+    the reply is accepted when at least `n_min` items are valid."""
+    if not isinstance(obj, dict) or not isinstance(obj.get("items"), list):
+        return None, ["missing 'items' list"]
+    kept, dropped, seen = [], [], set()
+    for it in obj["items"]:
+        clean, errs = visitor_item_errors(it)
+        if not errs:
+            key = " ".join(re.sub(r"[^\w\s]", " ", clean["fact"].lower()).split())
+            if key in seen:
+                errs = ["duplicate fact"]
+            else:
+                seen.add(key)
+                kept.append(clean)
+        if errs:
+            dropped.append({"item": it, "errors": errs})
+    out = {"items": kept, "dropped": dropped}
+    if len(kept) < n_min:
+        return out, [f"only {len(kept)} valid items, need {n_min}"]
+    return out, []

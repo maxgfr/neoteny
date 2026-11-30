@@ -14,11 +14,16 @@ Directory layout (scripts/parity.sh):
     {torch,native}/p1py              P1 with a tokenizer trained by `tokenizers` (x0/py-model.f32.gguf)
     x0/                              X0: Python rewrites of the engine's files, Python files and the
                                      engine's rewrites of them (*.rust.*)
+    webslm/{a,read,b}                (optional) the browser path of Amendment 1: the backbone in webslm
+                                     from the Hugging Face export, the port and the day in poucet-web
 
 Every gate prints its numbers; the exit status is 1 if a gate fails. The reference of P1-P6 is
 PyTorch (`torch`); P7 compares native with WebAssembly. What binds follows SPEC §10 with
 Amendment 6 (docs/AMENDMENTS.md): P4 binds on decisions and bounds E on pebbles whose keys agree,
 P5's rate is reported at fixture scale (`--scale fixture`), P7 is gated on the SIMD128 build.
+When `webslm/` exists, gate PW holds the browser path (webslm's hidden states and logits feeding the
+port) to the same rules against PyTorch: P2's logit bound, P3's read sets and bounds, the binding
+part of P4 (Amendment 6) and identical decisions after a cross-implementation restore (P6).
 """
 
 from __future__ import annotations
@@ -345,7 +350,47 @@ def run(d: Path, scale: str = "fixture") -> dict:
                    "within_bound": worst <= bound and rd["read_set_fraction"] >= P3_READ_SET}
     g["P7"] = {"simd128": p7["simd128"], "relaxed (reported, not gated)": p7["relaxed"],
                "pass": p7["simd128"].get("built", False) and p7["simd128"]["within_bound"]}
+    if (d / "webslm/a").exists():
+        g["PW"] = webslm_gate(d, vocab, eps)
     return g
+
+
+def webslm_gate(d: Path, vocab: int, eps: float) -> dict:
+    """The browser path of Amendment 1 against PyTorch, with the decision-level rules of SPEC §10
+    and Amendment 6; the same numbers against the native engine are reported."""
+    c = d / "webslm"
+    lg = logits(d / "torch/a", c / "a", vocab)
+    rd = reads(d / "torch/read", c / "read")
+    ev = events(d / "torch/a", c / "a", eps)
+    st = store(d / "torch/a", c / "a")
+    wk = written_keys(d / "torch/a", c / "a")
+    eg = e_groups(d / "torch/a", c / "a", wk, st)
+    wrote_a = [e["wrote"] for e in _jsonl(d / "torch/a/events.jsonl")]
+    wrote_b = [e["wrote"] for e in _jsonl(c / "a/events.jsonl")]
+    mm = st["field_mismatches"]
+    after = events(d / "torch/b", c / "b", eps) if (c / "b").exists() else None
+    binding = {
+        "P2 logits within 5e-4, same argmax where decisive": lg["shape_match"] and lg["max_abs"] <= P2_MAX_ABS
+        and lg["argmax_disagree_decisive"] == 0,
+        "P3 read sets >= 99.5%, log p^o and leave-one-out within 5e-4": rd["aligned"] and rd["read_set_fraction"] >= P3_READ_SET
+        and rd["max_abs_log_po"] <= P3_MAX_ABS and rd["max_abs_loo"] <= P3_MAX_ABS,
+        "P4 writes identical (ids)": wrote_a == wrote_b and wk["same_ids"],
+        "P4 tokens identical (cue, span, returns)": st["same_ids"] and st["same_tokens"] and st["returns_mismatches"] == 0,
+        "P4 int8 keys within 1 unit in <= 0.1% of entries": wk["max_unit_diff"] <= 1 and wk["fraction_differing"] <= P4_KEY_FRACTION
+        and st["key_max_unit_diff"] <= 1 and st["key_fraction_differing"] <= P4_KEY_FRACTION,
+        "P4 r, h, status identical": mm["r"] == 0 and mm["h"] == 0 and mm["status"] == 0,
+        "P4 earned set identical": st["earned_identical"],
+        "P4 E within 1e-3 on pebbles whose keys agree": eg["identical_E_max_abs"] <= P4_E_MAX_ABS,
+        "P4 decisions identical at every event": ev["count_match"] and ev["decisions_identical"] == ev["events"],
+        "P6 decisions identical after restoring the WebAssembly state": after is None
+        or (after["count_match"] and after["decisions_identical"] == after["events"]),
+    }
+    man = json.loads((c / "a/manifest.json").read_text())
+    native = {"logits_max_abs": logits(d / "native/a", c / "a", vocab)["max_abs"],
+              "events": events(d / "native/a", c / "a", eps), "keys": written_keys(d / "native/a", c / "a")}
+    return {"backbone": man.get("backbone"), "logits": lg, "reads": rd, "events": ev, "store": st, "written_keys": wk,
+            "E_groups": eg, "after_restore": after, "against_native": native, "binding": binding,
+            "pass": all(binding.values())}
 
 
 def _eps(model: Path) -> float:
@@ -402,6 +447,19 @@ def summary(g: dict) -> str:
         lines.append(f"{label}: max |Δ| {f(v['max_abs'])} (bound {v['bound']}, largest in "
                      f"{worst}), int8 key entries differing {v['key_entries_differing']}, logits bit-identical "
                      f"{v['logits_bit_identical']}, state bit-identical {v['state_bit_identical']}")
+    if "PW" in g:
+        w = g["PW"]
+        e, rd, lg = w["events"], w["reads"], w["logits"]
+        bb = w.get("backbone") or {}
+        lines.append(f"PW {'pass' if w['pass'] else 'FAIL'} (webslm {bb.get('backend', '?')}, {bb.get('quant', '?')}, against "
+                     f"PyTorch): max |Δlogit| {f(lg['max_abs'])}, argmax differs at {lg['argmax_disagree_decisive']} of "
+                     f"{lg['decisive_positions']} decisive positions; read sets {100 * rd['read_set_fraction']:.2f}%, max "
+                     f"|Δlog p^o| {f(rd['max_abs_log_po'])}; {e['decisions_identical']}/{e['events']} events with identical "
+                     f"decisions, key entries differing {w['written_keys']['entries_differing']}, earned sets identical "
+                     f"{w['store']['earned_identical']}, max |ΔE| {f(w['E_groups']['identical_E_max_abs'])} on agreeing "
+                     f"keys; against native: max |Δlogit| {f(w['against_native']['logits_max_abs'])}, "
+                     f"{w['against_native']['events']['decisions_identical']}/{w['against_native']['events']['events']} "
+                     "events identical" + ("" if w["pass"] else "; failing: " + ", ".join(k for k, v in w["binding"].items() if not v)))
     lines.append("overall: " + ("pass" if all(v["pass"] for v in g.values()) else "FAIL: " + ", ".join(k for k, v in g.items() if not v["pass"])))
     return "\n".join(lines)
 

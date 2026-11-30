@@ -1,0 +1,22 @@
+{
+  "name": "poucet-demo",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Browser demo of Poucet (SPEC §11): a small language model with a persistent pebble memory, running in this browser",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 4173 --strictPort",
+    "typecheck": "tsc --noEmit",
+    "test": "playwright test --workers=1",
+    "parity": "node scripts/parity_webslm.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@webgpu/types": "^0.1.74",
+    "typescript": "^5.9.3",
+    "vite": "^7.2.4"
+  }
+}

@@ -428,6 +428,18 @@ def forcing(reference: str, model: str, out: str, band: float = 1e-3) -> int:
 # ----------------------------------------------------------------------------- X0
 
 
+def hf_export(model: str, out: str) -> None:
+    """The Hugging Face llama export of a base file (Amendment 1), for the webslm path of the parity
+    harness: `config.json`, `model.safetensors` (the canonical base, every tensor dequantised to
+    float32), `tokenizer.json`, and the port sidecar."""
+    from neoteny.export.hf import export_hf
+
+    base = load_gguf(model)
+    o = Path(out)
+    export_hf(base.model, o)
+    base.tokenizer.save(o / "tokenizer.json")
+
+
 def python_tokenizer(seed: int = 0, vocab: int = 512) -> PoucetTokenizer:
     """A tokenizer trained by `tokenizers` (the build of SPEC §3.4 at fixture size)."""
     w = Words(seed + 4)
@@ -483,6 +495,9 @@ def main(argv: list[str] | None = None) -> None:
     px = sub.add_parser("x0")
     for k in ("model", "state", "stream-base", "out"):
         px.add_argument(f"--{k}", required=True)
+    ph = sub.add_parser("hf")
+    for k in ("model", "out"):
+        ph.add_argument(f"--{k}", required=True)
     a = ap.parse_args(argv)
     if a.cmd == "inputs":
         inputs(a.model, a.stream_base, a.out, a.n_strings, a.seed)
@@ -490,6 +505,8 @@ def main(argv: list[str] | None = None) -> None:
         run(a.model, a.out, a.state, a.strings, a.tokens, a.stream)
     elif a.cmd == "force":
         forcing(a.reference, a.model, a.out)
+    elif a.cmd == "hf":
+        hf_export(a.model, a.out)
     else:
         x0(a.model, a.state, a.stream_base, a.out)
 
