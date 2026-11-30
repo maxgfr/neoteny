@@ -35,6 +35,12 @@ breaks added, so that both amendments to the tokenizer are exercised by the day.
 | P7 relaxed | native vs relaxed SIMD ≤ 5e-4 | **pass**: 6.0e-5 | **FAIL**: 3.77e-3 (one int8 key entry flipped by the fused multiply-add) |
 | P8, P9 | habit files; CPU vs MPS/CUDA | not run (habit files come with the night; P9 needs a GPU) | |
 
+**On x86-64 (CI, ubuntu-latest).** PyTorch rounds differently there, so the numbers that
+involve it move: f32 P2 2.72e-5, P3 100%, P4 one key flip and \|ΔE\| 1.46e-3 (FAIL);
+q8_0 P2 2.38e-5, P3 4,799/4,800 (99.98%, pass), P4 three key flips and \|ΔE\| 2.87e-3 (**FAIL**
+on this platform too); P5 2.0% and 1.6%; X0, P1, P6, P7 unchanged. The engine's own numbers
+(native, WebAssembly) are the same bits on both platforms.
+
 ### P4 in detail
 
 | | f32 | q8_0 |
