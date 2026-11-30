@@ -131,8 +131,8 @@ budget:   # SPEC §4 M1: step budgets of M2-M5 from the measured throughput (doc
   pilot_seeds:         {kind: declared, value: 1}
   pilot_processes:     {kind: declared, value: 4}
   pilot_flavor:        {kind: declared, value: l40sx1}     # the day passes are CPU-bound: 8 vCPUs against 4 on a10g-small
-  forecast_m1_usd:     {kind: declared, value: 0.62}
-  forecast_m2_usd:     {kind: declared, value: 2.53}
+  forecast_m1_usd:     {kind: declared, value: 0.58}
+  forecast_m2_usd:     {kind: declared, value: 2.50}
   forecast_m3_usd:     {kind: declared, value: 0.40}
   forecast_m5_usd:     {kind: declared, value: 4.44}
-  forecast_total_usd:  {kind: declared, value: 7.98}
+  forecast_total_usd:  {kind: declared, value: 7.92}

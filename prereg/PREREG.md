@@ -4,7 +4,8 @@ Status: **draft for review.** It becomes `prereg-v1` when the lead accepts it. T
 commit that adds this file, `prereg/gates.yaml` with the step budgets of M2–M5, and their sha256 in
 `prereg/HASHES` (SPEC §5.7). A second hash and tag, `prereg-v2`, follows M3. It adds the derived
 thresholds (`jobs/thresholds.py`) and the tuned constants `V`, night steps and adapter capacity
-(gate G1). Nothing else in this file or in `gates.yaml` may change between v1 and v2.
+(gate G1). Between v1 and v2, `gates.yaml` changes only in its derived and tuned values, which the
+jobs enforce (§9). This file changes only by an appended section that records them and M7's budget.
 
 Sources:
 - `docs/SPEC.md` (frozen);
@@ -204,16 +205,16 @@ hash, never after.
 
 | Milestone | What | Flavor | Forecast |
 |---|---|---|---|
-| M1 | smoke runs (spent) | a10g-small, l40sx1, cpu-upgrade | $0.62 |
-| M2 | gestation of seed 0: **4,000 steps** of 256 × 256 tokens (261M tokens; the spec planned 12,800), bf16; G0 read at steps 1,000 / 2,000 / 3,000 / 4,000; no-store twin of 602 steps of 256 human sequences, compared with checkpoint 1,000 | l40sx1 (gestation, twin), a10g-small (evaluations) | $2.53 |
+| M1 | smoke runs (spent) | a10g-small, l40sx1, cpu-upgrade | $0.58 |
+| M2 | gestation of seed 0: **4,000 steps** of 256 × 256 tokens (261M tokens; the spec planned 12,800), bf16; G0 read at steps 1,000 / 2,000 / 3,000 / 4,000; no-store twin of 602 steps of 256 human sequences, compared with checkpoint 1,000 | l40sx1 (gestation, twin), a10g-small (evaluations) | $2.50 |
 | M3 | derived thresholds; G1 grid of 24 configurations on 256 facts | cpu-upgrade, a10g-small | $0.40 |
 | M5 | pilot: 18 arms, plus A and B′ on the control stream, 10 nights, 1 seed, 4 processes | l40sx1 | $4.44 |
-| | **M1–M5** | | **$7.98** (cap $8) |
+| | **M1–M5** | | **$7.92** (cap $8) |
 
 The cut from 12,800 to 4,000 steps follows from the measured rates. The spec's batch does not fit
-an A10G, and a step costs 1.01 s on an L40S with the batch built serially. The pilot's day passes
+an A10G, and a step costs 1.0 s on an L40S with the batch built serially. The pilot's day passes
 are CPU-bound, about 74,000 events. `docs/M1.md` lists the changes that would buy steps back if
-made before this hash: prefetched batches give 5,200 steps, pilot days on a CPU flavor 5,600, and
+made before this hash: prefetched batches give 5,200 steps, pilot days on a CPU flavor 6,000, and
 both 8,000.
 
 ## 8. Data pinned by this hash

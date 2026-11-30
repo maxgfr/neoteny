@@ -14,12 +14,12 @@ import math
 
 PRICE = {"a10g-small": 1.00, "l40sx1": 1.80, "cpu-upgrade": 0.03}
 CAP = 8.0
-SPENT_M1 = 0.62  # docs/M1.md, "Jobs and cost" (rounded up for the pending l40sx1 run)
+SPENT_M1 = 0.58  # docs/M1.md, "Jobs and cost"
 SETUP = 90  # s per job: environment, data, memmap copy, base export
 
 # Measured (docs/M1.md). Gestation: one spec step of 256 x 256 tokens, bf16.
 GEST = {
-    "l40sx1": {"gpu": 0.72, "build": 0.29},  # full batch fits (33.5 GB)
+    "l40sx1": {"gpu": 0.725, "build": 0.273},  # full batch fits (33.5 GB); round 2, 117 steady steps
     "a10g-small": {"gpu": 2 * 0.622, "build": 0.29},  # two half batches; needs accumulation (not implemented)
 }
 TWIN_GPU_FACTOR = 0.7  # 256 human sequences, no port and no store encoding
