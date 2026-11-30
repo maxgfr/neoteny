@@ -1,0 +1,112 @@
+# Pre-registered constants and gate thresholds (docs/SPEC.md §2.9, §4, §5.7).
+#
+# Every entry has a kind:
+#   declared  fixed by the specification; the value is filled in here
+#   learned   learned in gestation, then frozen (only the initial value is declared)
+#   derived   computed by a written rule on the dev world (jobs/thresholds.py); null until then
+#   tuned     chosen inside gate G1 only (§4 M3); null until then
+# Names are unique across sections. Jobs refuse to start when the sha256 of this file differs
+# from the one named on their command line.
+
+version: 1
+
+port:
+  top_k:          {kind: declared, value: 4}      # K
+  pool_window:    {kind: declared, value: 16}
+  max_span:       {kind: declared, value: 32}
+  max_cue:        {kind: declared, value: 16}
+  key_width:      {kind: declared, value: 128}
+  tau:            {kind: learned,  value: null}   # init 0.1, clamped to [0.02, 1]; frozen after gestation
+  lambda:         {kind: learned,  value: null}   # init 5; frozen after gestation
+  sentinel_bias:  {kind: learned,  value: null}   # b_0, init 7; frozen after gestation
+
+day:
+  tau_open:          {kind: derived, value: null}  # rule: 99th percentile of the top-1 address cosine when the store holds no pebble of the queried fact
+  tau_same:          {kind: derived, value: null}  # rule: threshold giving <= 1% false conflicts between sibling facts (same entity, other relation)
+  epsilon:           {kind: derived, value: null}  # rule: 99th percentile of |relief| under the permutation null (a random pebble swapped into the read set)
+  jaccard_max:       {kind: derived, value: null}  # rule: 99th percentile of bigram Jaccard between two different frames of the same fact
+  write_percentile:  {kind: derived, value: null}  # rule: the percentile that admits >= 95% of first statements of new dev facts
+  returns_required:  {kind: derived, value: null}  # R; rule: smallest R in {1, 2, 3} for which a random pebble becomes eligible with probability < 1%
+  relief_cap:        {kind: derived, value: null}  # E_cap; rule: 95th percentile of E on dev
+  conflict_enabled:  {kind: derived, value: null}  # rule: true iff gate G0k passes (AUC >= 0.98)
+  mass_floor:        {kind: declared, value: 0.05} # credit a pebble that held mass > 0.05 at some position
+  succ_mass:         {kind: declared, value: 0.5}  # succ counts positions where m_t > 0.5
+  erase_margin:      {kind: declared, value: 2}    # erase rule h - r >= 2
+  returns_kept:      {kind: declared, value: 4}
+  ring_size:         {kind: declared, value: 512}
+  max_event_tokens:  {kind: declared, value: 32}
+  parent_credit:     {kind: declared, value: 0.5}
+  parent_expiry_days: {kind: declared, value: 7}
+
+readout:
+  need_temperature:  {kind: derived, value: null}  # T_c; rule: temperature scaling on dev (§2.7)
+  theta_memory:      {kind: derived, value: null}  # rule: maximum macro-F1 on dev (§2.7)
+  theta_habit:       {kind: derived, value: null}  # rule: maximum macro-F1 on dev (§2.7)
+
+store:
+  live_cap_browser:     {kind: declared, value: 2048}
+  reserve_cap_browser:  {kind: declared, value: 8192}
+  live_cap_multiplier:  {kind: declared, value: 3.0}           # experiments: 3 x mean daily admissions
+  live_cap_multipliers_reported: {kind: declared, value: [1.5, 6.0]}
+  live_cap:             {kind: derived, value: null}           # rule: live_cap_multiplier x mean daily admissions on the dev stream
+  reserve_cap:          {kind: derived, value: null}           # rule: experiments use 4 x live_cap, the browser ratio (8192 / 2048)
+
+night:
+  fold_views:        {kind: tuned,    value: null}   # V; rule: cheapest G1 configuration within 0.8x of the best EM
+  night_steps:       {kind: tuned,    value: null}   # rule: same G1 choice
+  adapter_capacity:  {kind: tuned,    value: null}   # rule: same G1 choice (rank 16, rank 64 or full blocks 5-8)
+  beta_keep:         {kind: declared, value: 1.0}
+  kl_to_ce:          {kind: declared, value: 1.0}    # KL:CE = 1:1
+  norm_anchor:       {kind: declared, value: 0.2}
+  fold_lr:           {kind: declared, value: 5.0e-4}
+  fold_batch:        {kind: declared, value: [32, 16, 16]}  # fold, replay, human sequences per batch of 64
+  m_per_night_experiments: {kind: declared, value: 48}
+  m_per_night_live:  {kind: declared, value: 64}
+  commit_scales:     {kind: declared, value: [1.0, 0.5, 0.25]}
+  release_nights:    {kind: declared, value: 2}
+
+gestation:
+  steps:             {kind: declared, value: null}   # written after M1 (step budget), hashed then
+  batch_sequences:   {kind: declared, value: 256}
+  sequence_length:   {kind: declared, value: 256}
+  human_fraction:    {kind: declared, value: 0.6}
+  episode_human_lines: {kind: declared, value: 0.3}
+  store_start:       {kind: declared, value: 64}
+  store_end:         {kind: declared, value: 512}
+  curriculum_fraction: {kind: declared, value: 0.3}
+  loss_addr_weight:  {kind: declared, value: 0.5}
+  loss_read_weight:  {kind: declared, value: 0.5}
+  infonce_temperature: {kind: declared, value: 0.07}
+  lr_peak:           {kind: declared, value: 6.0e-4}
+  lr_final:          {kind: declared, value: 6.0e-5}
+  warmup_steps:      {kind: declared, value: 400}
+  weight_decay:      {kind: declared, value: 0.1}
+  adam_betas:        {kind: declared, value: [0.9, 0.95]}
+  grad_clip:         {kind: declared, value: 1.0}
+
+gates_m0:
+  k0a_max_sq_cosine:       {kind: declared, value: 0.1}
+  k0a_facts:               {kind: declared, value: 1000}
+  k0g_min_rel_grad_step50: {kind: declared, value: 1.0e-4}
+  k0g_floor_rel_grad:      {kind: declared, value: 1.0e-6}
+  k0g_steps:               {kind: declared, value: 200}
+  k0c_steps:               {kind: declared, value: 2000}
+  k0c_store:               {kind: declared, value: 64}
+  k0c_open_em:             {kind: declared, value: 0.90}
+  k0c_closed_margin:       {kind: declared, value: 0.03}
+  k0c_seeds_required:      {kind: declared, value: 2}
+  k0c_seeds:               {kind: declared, value: 3}
+
+gates_m2:
+  k0b_recall_at_4:   {kind: declared, value: 0.90}
+  g0_open_em:        {kind: declared, value: 0.70}
+  g0_closed_margin:  {kind: declared, value: 0.03}
+  g0c_canon_em:      {kind: declared, value: 0.80}
+  g0k_auc:           {kind: declared, value: 0.98}
+  g0t_ppl_ratio:     {kind: declared, value: 1.05}
+  g0t_blimp_points:  {kind: declared, value: 2.0}
+
+gates_m3:
+  g1_closed_em:      {kind: declared, value: 0.30}
+  g1_keep_points:    {kind: declared, value: 3.0}
+  g1_choice_ratio:   {kind: declared, value: 0.8}

@@ -1,0 +1,284 @@
+{
+  "relations": [
+    {
+      "id": "person.mentor",
+      "subject_type": "person",
+      "value_type": "person",
+      "canonical_statement": "{E} learned the trade as an apprentice under the older master called {V}.",
+      "canonical_question": "Who was the master that trained {E} as an apprentice? {V}."
+    },
+    {
+      "id": "person.birth_town",
+      "subject_type": "person",
+      "value_type": "town",
+      "canonical_statement": "{E} was born in the walled town of {V} and lived there all their life.",
+      "canonical_question": "In which town was {E} born? {V}."
+    },
+    {
+      "id": "person.home_river",
+      "subject_type": "person",
+      "value_type": "river",
+      "canonical_statement": "Every morning, {E} fetches the household water from the river {V}.",
+      "canonical_question": "Which river does {E} fetch the household water from? {V}."
+    },
+    {
+      "id": "person.guild_membership",
+      "subject_type": "person",
+      "value_type": "guild",
+      "canonical_statement": "{E} earned a master seat in the guild of {V} after many years of work.",
+      "canonical_question": "Which guild does {E} belong to? {V}."
+    },
+    {
+      "id": "person.captained_ship",
+      "subject_type": "person",
+      "value_type": "ship",
+      "canonical_statement": "{E} serves as captain aboard the ship named {V}.",
+      "canonical_question": "Which ship does {E} captain? {V}."
+    },
+    {
+      "id": "town.governing_mayor",
+      "subject_type": "town",
+      "value_type": "person",
+      "canonical_statement": "The mayor of {E} is {V}.",
+      "canonical_question": "Who is the mayor of {E}? {V}."
+    },
+    {
+      "id": "town.home_river",
+      "subject_type": "town",
+      "value_type": "river",
+      "canonical_statement": "The town of {E} stands where the {V} meets the sea.",
+      "canonical_question": "Which river flows past {E}? {V}."
+    },
+    {
+      "id": "town.ruling_guild",
+      "subject_type": "town",
+      "value_type": "guild",
+      "canonical_statement": "The daily affairs of {E} are governed by the powerful {V}.",
+      "canonical_question": "Which guild rules the affairs of {E}? {V}."
+    },
+    {
+      "id": "town.leagues_from_old_capital",
+      "subject_type": "town",
+      "value_type": "number",
+      "canonical_statement": "{E} lies {V} leagues from the ruins of the old capital.",
+      "canonical_question": "How many leagues from the old capital does {E} lie? {V}."
+    },
+    {
+      "id": "town.chief_craft",
+      "subject_type": "town",
+      "value_type": "craft",
+      "canonical_statement": "Nearly every household in {E} lives by {V}.",
+      "canonical_question": "Which craft do most households in {E} practise? {V}."
+    },
+    {
+      "id": "river.main_town",
+      "subject_type": "river",
+      "value_type": "town",
+      "canonical_statement": "The largest town on the banks of the river {E} is {V}.",
+      "canonical_question": "Which town is the largest on the river {E}? {V}."
+    },
+    {
+      "id": "river.joins_river",
+      "subject_type": "river",
+      "value_type": "river",
+      "canonical_statement": "The river {E} is a tributary that flows into the river {V}.",
+      "canonical_question": "Which river does the river {E} flow into? {V}."
+    },
+    {
+      "id": "river.named_after",
+      "subject_type": "river",
+      "value_type": "person",
+      "canonical_statement": "The river {E} is named after {V}, the shepherd who first charted its course.",
+      "canonical_question": "Who was the river {E} named after? {V}."
+    },
+    {
+      "id": "river.ferry_guild",
+      "subject_type": "river",
+      "value_type": "guild",
+      "canonical_statement": "The ferry crossings on the river {E} are controlled by the guild called {V}.",
+      "canonical_question": "Which guild controls the ferry crossings on the river {E}? {V}."
+    },
+    {
+      "id": "river.largest_ship",
+      "subject_type": "river",
+      "value_type": "ship",
+      "canonical_statement": "The largest ship trading along the river {E} is the grain barge {V}.",
+      "canonical_question": "Which ship is the largest trader on the river {E}? {V}."
+    },
+    {
+      "id": "guild.headquarters_town",
+      "subject_type": "guild",
+      "value_type": "town",
+      "canonical_statement": "The guild {E} keeps its hall in the town of {V}.",
+      "canonical_question": "In which town does the guild {E} keep its hall? {V}."
+    },
+    {
+      "id": "guild.main_craft",
+      "subject_type": "guild",
+      "value_type": "craft",
+      "canonical_statement": "The members of the guild {E} earn their living by the craft of {V}.",
+      "canonical_question": "Which craft do the members of the guild {E} follow? {V}."
+    },
+    {
+      "id": "guild.founding_month",
+      "subject_type": "guild",
+      "value_type": "month",
+      "canonical_statement": "The guild {E} was founded in the month of {V}.",
+      "canonical_question": "In which month was the guild {E} founded? {V}."
+    },
+    {
+      "id": "guild.banner_colour",
+      "subject_type": "guild",
+      "value_type": "colour",
+      "canonical_statement": "The working banners of the guild {E} are dyed {V}.",
+      "canonical_question": "What colour are the working banners of the guild {E}? {V}."
+    },
+    {
+      "id": "guild.rival_guild",
+      "subject_type": "guild",
+      "value_type": "guild",
+      "canonical_statement": "The guild {E} has an old quarrel with the guild {V}.",
+      "canonical_question": "Which guild is the old rival of the guild {E}? {V}."
+    },
+    {
+      "id": "ship.captain",
+      "subject_type": "ship",
+      "value_type": "person",
+      "canonical_statement": "The ship {E} sails under the command of her captain, {V}.",
+      "canonical_question": "Who serves as captain of the ship {E}? {V}."
+    },
+    {
+      "id": "ship.home_port",
+      "subject_type": "ship",
+      "value_type": "town",
+      "canonical_statement": "The ship {E} keeps its home berth in the harbour of the town {V}.",
+      "canonical_question": "Which town is the home port of the ship {E}? {V}."
+    },
+    {
+      "id": "ship.build_river",
+      "subject_type": "ship",
+      "value_type": "river",
+      "canonical_statement": "The ship {E} was launched from the shipyard on the banks of the river {V}.",
+      "canonical_question": "On which river was the ship {E} built? {V}."
+    },
+    {
+      "id": "ship.registry_guild",
+      "subject_type": "ship",
+      "value_type": "guild",
+      "canonical_statement": "Every voyage of the ship {E} is entered in the ledger of the guild {V}.",
+      "canonical_question": "Which guild holds the registry of the ship {E}? {V}."
+    },
+    {
+      "id": "ship.sister_ship",
+      "subject_type": "ship",
+      "value_type": "ship",
+      "canonical_statement": "The ship {E} was built from the same design as her sister ship, {V}.",
+      "canonical_question": "Which ship is the sister of the ship {E}? {V}."
+    },
+    {
+      "id": "festival.held_in_town",
+      "subject_type": "festival",
+      "value_type": "town",
+      "canonical_statement": "The yearly festival {E} is held on the great square of the town of {V}.",
+      "canonical_question": "In which town is the festival {E} held? {V}."
+    },
+    {
+      "id": "festival.celebration_month",
+      "subject_type": "festival",
+      "value_type": "month",
+      "canonical_statement": "{E} is celebrated each year in the month of {V}.",
+      "canonical_question": "In which month of the year is {E} celebrated? {V}."
+    },
+    {
+      "id": "festival.organizing_guild",
+      "subject_type": "festival",
+      "value_type": "guild",
+      "canonical_statement": "The guild of {V} organizes {E} every year.",
+      "canonical_question": "Which guild organizes {E} every year? {V}."
+    },
+    {
+      "id": "festival.parade_ship",
+      "subject_type": "festival",
+      "value_type": "ship",
+      "canonical_statement": "The river parade of {E} is led by the ship {V}.",
+      "canonical_question": "Which ship leads the river parade of {E}? {V}."
+    },
+    {
+      "id": "festival.founder",
+      "subject_type": "festival",
+      "value_type": "person",
+      "canonical_statement": "{E} was founded by {V}, and the celebrations still follow the rules they wrote.",
+      "canonical_question": "Who founded the festival {E}? {V}."
+    },
+    {
+      "id": "tool.forged_by_smith",
+      "subject_type": "tool",
+      "value_type": "person",
+      "canonical_statement": "The master smith who forged {E} was named {V}.",
+      "canonical_question": "Who was the master smith who forged {E}? {V}."
+    },
+    {
+      "id": "tool.kept_in_town",
+      "subject_type": "tool",
+      "value_type": "town",
+      "canonical_statement": "{E} has been kept in the guildhall of the town of {V} for as long as anyone remembers.",
+      "canonical_question": "In which town is {E} kept? {V}."
+    },
+    {
+      "id": "tool.quenched_in_river",
+      "subject_type": "tool",
+      "value_type": "river",
+      "canonical_statement": "{E} must be cooled in the waters of the river {V} before it touches new timber.",
+      "canonical_question": "In which river must {E} be cooled before it touches new timber? {V}."
+    },
+    {
+      "id": "tool.carried_by_guild",
+      "subject_type": "tool",
+      "value_type": "guild",
+      "canonical_statement": "{E} is carried at the head of every procession led by the {V}.",
+      "canonical_question": "Which guild carries {E} at the head of its processions? {V}."
+    },
+    {
+      "id": "tool.served_aboard_ship",
+      "subject_type": "tool",
+      "value_type": "ship",
+      "canonical_statement": "{E} served for many years as the sounding lead aboard the ship called {V}.",
+      "canonical_question": "On which ship did {E} serve as the sounding lead? {V}."
+    },
+    {
+      "id": "creature.first_tamer",
+      "subject_type": "creature",
+      "value_type": "person",
+      "canonical_statement": "The wandering falconer who first tamed {E} was {V}.",
+      "canonical_question": "Who first tamed {E}? {V}."
+    },
+    {
+      "id": "creature.denning_town",
+      "subject_type": "creature",
+      "value_type": "town",
+      "canonical_statement": "The great beast known as {E} dens each winter in the hills above the town of {V}.",
+      "canonical_question": "Above which town does {E} den each winter? {V}."
+    },
+    {
+      "id": "creature.crossing_river",
+      "subject_type": "creature",
+      "value_type": "river",
+      "canonical_statement": "Every spring the herds of {E} swim across the river {V} to reach their grazing grounds.",
+      "canonical_question": "Which river do the herds of {E} swim across every spring? {V}."
+    },
+    {
+      "id": "creature.guild_sigil",
+      "subject_type": "creature",
+      "value_type": "guild",
+      "canonical_statement": "The sigil of the guild of {V} shows {E} at its centre.",
+      "canonical_question": "Which guild bears {E} on its sigil? {V}."
+    },
+    {
+      "id": "creature.plumage_colour",
+      "subject_type": "creature",
+      "value_type": "colour",
+      "canonical_statement": "The long tail feathers of {E} are a deep {V} that gleams in the sun.",
+      "canonical_question": "What colour are the tail feathers of {E}? {V}."
+    }
+  ]
+}

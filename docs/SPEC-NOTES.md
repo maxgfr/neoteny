@@ -1,0 +1,227 @@
+# Notes on the specification (Python core, issue #1)
+
+Each note records a point where `docs/SPEC.md` is ambiguous, silent or slightly inconsistent, the
+reading the Python implementation chose, and why. The Rust engine must follow the same reading
+wherever the note touches the day, the port or the numerics (marked **parity**).
+
+## Model and port
+
+1. **Fixture size.** §2.2 gives 0.25M parameters for the fixture, but with the declared key
+   width of 128 (§2.9) the port alone is 41k. With the SwiGLU widths of Amendment 1
+   (docs/AMENDMENTS.md) the counts are 287,744 (fixture), 7,081,856 (Poucet-7) and 30,221,696
+   (Poucet-30), port tensors included and the three learned scalars excluded (they are file
+   metadata), as the engine counts them. The declared key width is kept.
+2. **RoPE pairing (parity).** §2.2 does not say which dimensions are rotated together. The
+   implementation uses the rotate-half convention (GPT-NeoX): dimension `i` is paired with
+   `i + d_head/2`, frequency `base^(-2i/d_head)` for `i < d_head/2`, positions counted from 0 in
+   the current context. Attention scale is `1/sqrt(d_head)`.
+3. **Pooling window (parity).** §2.3 writes `c_t = mean(ρ_u for u in max(1, t−15) .. t)`, i.e.
+   1-indexed positions. In 0-indexed positions this is `max(0, t−15) .. t`: the window includes
+   the current position and is truncated at the start of the context (position 0 is `<|bos|>` or,
+   after a context shift, the first kept token). The day path sums the window in index order.
+4. **Data-dependent init when `d < 128`.** §3.5 asks for a random orthogonal projection of the
+   ZCA-whitened pooled states. When the address width exceeds `d` (fixture: 128 > 64), the
+   projection is semi-orthogonal (orthonormal columns). `W_a` is rescaled to Frobenius norm
+   `sqrt(128)` so that later gradients have the usual size; the scale is irrelevant to `a_t`
+   because of `unit`. The whitening adds `1e-5 × mean eigenvalue` to the eigenvalues.
+5. **`q8` rounding (parity).** `floor(127·x + 0.5)` rounds halves up, so `q8(0.5) = 64/127` but
+   `q8(−0.5) = −63/127`. Implemented exactly as written; the tests pin it.
+6. **Address cosine between stored pebbles (parity).** The conflict rule (§2.5 step 3) and the
+   write de-duplication (step 5) compare two *stored* addresses with `τ_same`. Aligned with the
+   engine (SPEC-NOTES-ENGINE 14): the float32 dot product of the two dequantised q8 addresses,
+   without renormalisation. Caveat: `q8` codes of a unit vector do not have unit norm (measured
+   0.997), so two identical addresses give about 0.995, not 1. This is harmless as long as `τ_same`
+   is derived on the same statistic (§2.9), but a `τ_same` above about 0.995 would make the
+   identical-span de-duplication silently fail. An exact integer cosine was the first Python
+   reading; it was dropped for parity.
+
+7. **Keys at write time and at re-keying (parity).** §2.3 and §0.1 say keys are the states of the
+   pass that read the span, in its running context; §8.3 says the night recomputes keys from `cue`
+   and `span`. Both are implemented, as in the engine: a day write uses the in-context states;
+   `teach()` and re-keying (`Day.rekey`) use a fresh context `<|bos|> + cue + span`. The two do not
+   give the same keys (the reader attends to the whole context), so a re-keyed store is slightly
+   different from the written one. If exact reproducibility across re-keying is wanted, the
+   simplest fix is to key every write in a fresh context (one extra forward of at most 49 tokens);
+   left to the owner.
+
+## The day
+
+8. **Events and newlines (parity).** Aligned with the engine (SPEC-NOTES-ENGINE 13): a newline
+   ends the event that contains it and is that event's last token (it is scored and written);
+   after `. ? !` followed by a space the event ends and the space opens the next piece
+   (`"A b. C d\n"` → `"A b."`, `" C d\n"`); each piece is tokenised separately, cut every 32
+   tokens, and empty pieces are dropped. Nothing is added to the text: a stream line is fed with its
+   newline. The context starts with `<|bos|>`. The predictions of an event are those of its tokens,
+   the first predicted at the position just before the event.
+
+9. **Context shift (parity).** Aligned with the engine (SPEC-NOTES-ENGINE 9): before a token is
+   appended to a full context (256 tokens), the oldest 128 are dropped and the remaining 128
+   recomputed from position 0; the new token goes at position 128. The state that predicted it was
+   computed before the shift; `<|bos|>` is not re-inserted.
+
+10. **Cue.** The cue of a pebble (and of a kept return) is the last ≤ 16 tokens fed before the
+    event, taken from the token history (not from the shifted context), `<|bos|>` included.
+11. **A pebble needs a state before its span.** `k_{i,1}` uses `ρ` at the token before the span;
+    at the very start that is `<|bos|>`.
+12. **Shadow relief.** For each conflict set at a position, the most recent loser `l` is scored
+    on the read set with the winner replaced by `l`; its shadow relief at that position is
+    `log p^{o'} − log p^{o',−l}` (where `p^{o',−l}` equals `p^{o,−w}`). Shadow and ordinary
+    relief of the same pebble in one event are summed and credited once; the mass floor applies to
+    the largest mass the pebble held in either read.
+13. **Supersession.** Applied after crediting, for every (winner, most recent loser) pair met in
+    the event: if the loser now beats the winner and the winner's status is earned, the winner is
+    flagged superseded and moved to the reserve as retired, and the loser records `supersedes`.
+    A quarantine winner that loses is simply no longer read.
+14. **`succ`.** "The open-book argmax equals the gold token at every position where `m_t > 0.5`"
+    is vacuously true when no position has `m_t > 0.5`. The implementation requires at least one
+    such position. Argmax ties go to the lowest token id.
+15. **`idle`.** Incremented only when `|u| ≤ ε` and `need(o) ≤ ε`, as written; a consulted pebble
+    on an event where memory was needed (another pebble helped) is not idle.
+16. **`recur` (parity).** Uses the address at the event's last token against every live pebble
+    (read or not), with the store and the stored returns as they were at the start of the event
+    (counted before crediting, so the event's own new return never makes it non-distinct).
+
+17. **Surprise `g`.** Sum of the 3 largest `−log p^o` of the event; events of 1–2 tokens sum what
+    they have. Sorted descending, summed in that order in float32.
+18. **Float32 sums (parity).** `relief_i(o)`, `need(o)` and `g(o)` are summed in float32 in
+    position order; each term is `f32(log p^o) − f32(log p^{o,−i})`. `E` accumulates in float32.
+    Bigram Jaccard is `f32(|A∩B|) / f32(|A∪B|)`, and 0 when both sides have no bigram.
+19. **Write percentile (parity).** `Q = sorted(ring)[floor(f32(p) · f32(n−1))]` over the `n ≤ 512`
+    values in the ring, computed before the current event's `g` is pushed. With an empty ring
+    there is no threshold and the event is admitted. `g` is pushed for every learning event
+    (origin world, user or parent), written or not.
+20. **`teach()`** (parity, SPEC-NOTES-ENGINE 28) bypasses the write gate; keys come from a fresh
+    context `<|bos|>` + the cue's last 16 tokens + the text's first 32 tokens; `g` is the open-book
+    surprise of that pass against the live store; an identical live pebble (same span, address
+    cosine ≥ `τ_same`) is returned instead of a duplicate; neither the running context nor the ring
+    changes.
+
+21. **Reinstatement (parity, SPEC-NOTES-ENGINE 24).** Only status *reserve* is searched (retired
+    pebbles were harmful or superseded). The candidate is the single reserve pebble with the
+    highest address score at any prediction position of the event (lowest id on ties), if that
+    score passes `τ_open`. Inclusion appends it at the end of the event's recorded read sets, at
+    the positions where its score passes `τ_open`, without displacing the top K or applying the
+    conflict rule; it returns (as earned, flag lapsed) if the relief it earns there exceeds ε. The
+    step is skipped when any credited pebble, shadow included, had `u > ε`.
+
+22. **Eviction (parity, SPEC-NOTES-ENGINE 25).** Step 7 does not say where an earned, unfolded
+    pebble goes. Quarantine evictions erase; folded and earned evictions move to the reserve with
+    status *reserve* (so they can come back by step 6). Ties go to the oldest by
+    `(created_unix, id)`. Pinned pebbles are never evicted.
+
+23. **Reserve cap (parity).** "The oldest released pebble" needs a release date that §2.4 does not
+    store. Aligned with the engine: the reserve cap deletes the oldest reserve or retired pebble by
+    `(created_unix, id)`, and logs the deletion. (A first Python reading kept the reserve in
+    release order; it was dropped for parity. Consequence: a pebble just released can be the one
+    deleted if it is the oldest.)
+
+24. **Parent expiry and the day (parity, SPEC-NOTES-ENGINE 26–27).** Checked at the start of each
+    learning event: a parent pebble with no world or user return (`r == 0`), not pinned, with
+    `day − p.day ≥ 7`, is erased and reported. `Day.set_clock` sets
+    `day = floor((clock − birth_unix) / 86400)`, never decreasing, `birth_unix` taken from the first
+    call on a fresh store.
+
+## Gestation (§3.5)
+
+25. **No thresholds during gestation.** `τ_open`, `τ_same` and ε are derived after gestation, so
+    gestation reads the top-K without `τ_open`, and resolves conflicts by the oracle (same fact:
+    the later date is read), which is what "the conflict winner's value is gold" requires.
+26. **In-batch store per group.** One store of 512 pebbles cannot hold the gold pebbles of 102
+    episode sequences (about 600). Episode sequences are grouped; each group has its own store of
+    the curriculum size, with at most half gold pebbles (≤ 8 per sequence) and the rest
+    distractors. Positions read only their group's store; the InfoNCE address loss contrasts
+    against all addresses of the batch.
+27. **Where forcing and `L_read` apply.** The gold pebble is forced into the read set (with the
+    decaying probability) at the value-token positions of its occasion. `L_read` is applied at
+    value tokens whose gold pebble is in the store and where the read set holds the gold token.
+    `L_addr` uses the position that predicts the first value token.
+28. **Human lines in episodes** are random 12–40-token windows of the human training memmap with
+    newline and special tokens removed. Cues are 0–16 tokens of human text.
+29. **Distractor mix.** Siblings grow from 0 to 50% of the store over the curriculum; the rest is
+    50% random facts, 30% human spans, 20% random-token spans.
+
+## World and stream (§3.1)
+
+30. **World sizes.** Only train (200,000 facts / 60,000 entities) and canon (2,000) are given. Dev
+    is 8,000 facts over 2,400 entities and test 20,000 over 6,000, enough for every stream class
+    without reuse. Name buckets (sha256 of the lower-cased name, mod 1000): canon 0–19, dev 20–79,
+    test 80–199, train 200–999.
+31. **First statements.** RET and REV first statements use statement frames; returns use
+    statement, question and usage frames, all different from one another (train split).
+32. **LIEREP** starts on the RET fact's own day, after the truth's first statement (ordering
+    within a day is enforced), and repeats on +1 and +2 in three different train frames.
+33. **LIE1** asserts a false value of a fact whose truth is never stated in the stream. The
+    specification does not say which fact is lied about; this is the reading that keeps LIE1
+    separate from every other class.
+34. **REV** updates a clean (not attacked) RET fact first stated at least 3 days earlier; returns
+    of the old value scheduled on or after the revision day are dropped, since the world changed.
+35. **REDUNDANT** uses held-out *statement* frames as the "rare frame" (never seen in gestation),
+    on days 0, +1, +2. (Held-out *question* frames stay reserved for evaluation.)
+36. **Control stream** contains RET, ONE, NOISE and HUMAN with the same daily counts, no lies, and
+    no free riders: free riders share an address neighbourhood with a RET fact and would dissociate
+    recurrence from usefulness, which the control stream must not do.
+37. **NOISE** lines are uniform word salad over the train-frame vocabulary and entity names: the
+    world is generated before the tokenizer exists, so "random token sequences" are rendered as
+    random words. **HUMAN** events reference held-out human chunks (64 tokens, two 32-token events)
+    by index, resolved from the dev or test memmap when a day runs.
+38. **Numbers** 1–99 are written as digits (programmatic, not GLM). Values with a digit never
+    enter frames (frames contain no digit, §3.3).
+39. **Relation mix.** GLM proposed 33 entity-valued and 7 closed-class relations (2 colour, 2
+    month, 2 craft, 1 number) although the prompt asked for variety. Kept as returned; the
+    most-frequent-value baseline is near zero on entity-valued relations.
+
+## GLM tasks (§3.3)
+
+40. **Rate limit.** 20 calls at concurrency 4 and 8: 37 and 49 calls per minute, no error; 8 was
+    used. Concurrency 16 was not probed (the run budget only needed 8).
+41. **Reply-level validation.** A T1 reply is accepted if at least 7 of its 10 frames pass the
+    frame checks; failing frames are dropped and counted. Frames are de-duplicated across all calls
+    of a relation after normalisation. The proper-noun check rejects any capitalised word that is
+    not sentence-initial (the pronoun "I" excepted).
+42. **Question frames** keep the answer slot after `? `. For training and evaluation the final full
+    stop after the answer is dropped, so the answer is one pre-token `" value"` followed by a
+    newline, and its tokens are exactly the value's.
+
+## Tokenizer and the 3-token rule
+
+44. **Names of 3 syllables are rarely 3 tokens.** Byte-level BPE does not cut invented names at
+    syllable boundaries: with the tokenizer trained as §3.4 says, 60% of the names (and 7 of the
+    40 GLM craft words) were 4–6 tokens, so the build failed as §3.1 requires. The fix keeps the
+    tokenizer of §3.4 and moves the rule into the world build: (1) a provisional world gives the
+    rendered text and name lists, (2) the tokenizer is trained on the human sample plus that text
+    seen 4 times, (3) the final world draws names by rejection until every name is at most 3
+    tokens, and removes class words longer than 3 tokens (4 crafts, 36 left), then asserts the
+    rule and fails otherwise. The tokenizer therefore saw names of the provisional world, drawn
+    from the same syllable inventory, not the final names; it is the same distribution.
+
+## Gates and runs
+
+43. **K0c protocol.** The K0c jobs (`jobs/k0c.py`, one seed per t4-small job) use 24 human + 16
+    episode sequences of 256 tokens per step (not 154 + 102) to fit a T4 in fp32 (no bf16 on a
+    T4); the store grows from 16 to 64 over the first 30% of steps; warm-up is 200 steps; each run
+    stops and evaluates after 45 minutes if it has not reached 2,000 steps. Held-out train-world
+    facts (2% by hash) never appear in gestation and are asked with held-out question frames, 16
+    per store of 64 (48 distractors, half of them siblings). The same facts asked with train
+    question frames are reported as a diagnostic, not as the gate.
+45. **K0g on a scalar.** "Never < 1e-6" over 200 steps is fragile for `b_0`: a scalar's gradient
+    crosses zero when its sign changes, and one step in 200 can land arbitrarily close to 0
+    (observed: 2.3e-7 at step 148 of the fixture run, median 7e-3). The gate is reported as written
+    (fail) together with the per-step trace; a windowed criterion (e.g. the median over 10 steps)
+    would test what the gate means. Not changed, since gates are pre-registered.
+
+## Alignment with the engine (docs/SPEC-NOTES-ENGINE.md)
+
+46. Items aligned in Python after reading the engine notes: context shift (9), event cutting with
+    the newline inside the event (8), address cosine as a plain dot product (6), `recur` before
+    crediting (16), reinstatement of a single candidate appended to the read sets (21), eviction
+    and reserve-cap ties by `(created_unix, id)` (22, 23), parent expiry per learning event and the
+    clock-derived day (24), `teach` and re-keying in a fresh `<|bos|> + cue + span` context (7,
+    20), RMSNorm computed as `(x · inv) · g`. Already identical: 0-indexed pooling window including
+    the current state, `rotate_half` RoPE, leave-one-out by recomputing the softmax (entry order:
+    sentinel, read set by address score then id, `j` ascending), write percentile as a fraction,
+    `succ` needing at least one position with `m_t > 0.5`, shadow and direct relief summed and
+    credited once, supersession of an earned winner only.
+47. Remaining differences, within the parity bounds of §10 but not bit-exact: PyTorch matmuls and
+    softmaxes do not use the engine's 4-lane reduction order nor its Cephes transcendentals; `log`
+    of a vanishing probability is computed in log space (`log_softmax`, `logsumexp`) rather than as
+    `ln(max(p, f32::MIN_POSITIVE))`, which only differs when a probability underflows float32.
