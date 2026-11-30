@@ -250,3 +250,26 @@ def load_data(root: str | Path, tokenizer: str = "tokenizer", world_seed: int = 
 
 def model_config(size: str):
     return MODEL_CONFIGS[size]
+
+
+def load_base(path: str | Path, data: Data | None = None, gates: Gates | None = None, quant: str = "q8_0",
+              out_dir: str | Path | None = None):
+    """The base every step after gestation reads (SPEC §8.1, canonical base rule): a base GGUF
+    loaded with every tensor dequantised to float32, or a gestation checkpoint exported at `quant`
+    into `out_dir` and loaded back the same way (`quant = "none"` keeps the checkpoint as is).
+    Returns (model on CPU, sha256 of the file that habit files name as their base, that file)."""
+    p = Path(path)
+    if p.suffix == ".gguf":
+        from neoteny.export.gguf import load_gguf
+
+        return load_gguf(p).model.eval(), sha256_file(p), p
+    model, _ = load_model_ckpt(p, "cpu")
+    if quant == "none":
+        return model, sha256_file(p), p
+    from neoteny.export.gguf import TokenizerData, canonical_base, values_from_gates
+
+    dst = Path(out_dir or p.parent) / f"base.{quant}.gguf"
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    values = values_from_gates(gates) if gates is not None else None
+    b = canonical_base(model, TokenizerData.from_tokenizer(data.tok), quant, values, path=dst)
+    return b.model.eval(), sha256_file(dst), dst

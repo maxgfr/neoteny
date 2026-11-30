@@ -5,8 +5,8 @@ engine-exact path (`neoteny.day`); this module reads the same store with the sam
 - candidates: the K live pebbles with the highest a_t·Â_i, kept if ≥ τ_open (ties: lower id);
 - the conflict rule of §2.5 step 3 (`neoteny.ledger.resolve`), when enabled;
 - an optional *forced* pebble (the night's teacher, SPEC §2.6): it is always in the read set, and
-  the candidates that conflict with it are dropped (docs/SPEC-NOTES.md note 54);
-- an optional reserve fallback (the "system" reading of §5.1, note 55).
+  the candidates that conflict with it are dropped (docs/SPEC-NOTES.md note 58);
+- an optional reserve fallback (the "system" reading of §5.1, note 68).
 
 Positions are batched on the model's device; the read set of each position is resolved in Python
 (K ≤ 4), which is cheap next to the forward pass.

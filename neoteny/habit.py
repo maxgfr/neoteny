@@ -166,7 +166,7 @@ class Habit(nn.Module):
     @torch.no_grad()
     def load_interp(self, prev: dict[str, torch.Tensor], cand: dict[str, torch.Tensor], a: float) -> None:
         """Parameters prev + a (cand - prev): the commit line search of SPEC §2.6 (docs/SPEC-NOTES.md
-        note 53). For a dense delta this is exactly W_prev + a Δ; for a LoRA the committed factors
+        note 57). For a dense delta this is exactly W_prev + a Δ; for a LoRA the committed factors
         stay of rank r, so B·A of the habit file is the committed adapter."""
         own = self.state_dict()
         for k in own:

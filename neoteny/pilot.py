@@ -33,8 +33,8 @@ from neoteny.eval.metrics import cloze_items, perplexity
 from neoteny.eval.probes import evaluate_lineage, item_probes, never_stated_probes, old_abilities
 from neoteny.export.habit import write_habit_gguf
 from neoteny.habit import Habit, bare_copy
-from neoteny.jobsutil import (Timer, day_constants, gates_for_job, kill_requested, load_data, load_model_ckpt, load_pickle, maybe_kill,
-                              save_pickle, sha256_file, write_json)
+from neoteny.jobsutil import (Timer, day_constants, gates_for_job, kill_requested, load_base, load_data, load_pickle, maybe_kill,
+                              save_pickle, write_json)
 from neoteny.night import Night, NightConfig, SuiteItems, View
 from neoteny.store import Flag, Store
 from neoteny.world.frames import render, split_question
@@ -69,6 +69,7 @@ class PilotArgs:
     eval_sizes: tuple[int, int, int, int] = (200, 1000, 500, 16384)  # canon, BLiMP, cloze, ppl tokens
     blimp_download: bool = True
     replay_cap: int | None = None
+    base_quant: str = "q8_0"  # the canonical base of SPEC §8.1 ("none": the checkpoint as is)
 
 
 # ----------------------------------------------------------------- context (one per worker)
@@ -99,10 +100,14 @@ def context(a: PilotArgs) -> dict:
         return _CTX[key]
     torch.set_num_threads(max(1, (os.cpu_count() or 2) // max(1, a.procs)))
     data = load_data(a.data, a.tokenizer_name)
-    base, ck = load_model_ckpt(a.ckpt, "cpu")
+    g = gates_for_job(a.gates, a.gates_sha256)
+    base_path = Path(a.out) / f"base.{a.base_quant}.gguf"
+    if a.base_quant != "none" and not a.ckpt.endswith(".gguf") and base_path.exists():
+        base, base_sha, _ = load_base(base_path)  # written by the parent before the workers start
+    else:
+        base, base_sha, _ = load_base(a.ckpt, data, g, a.base_quant, a.out)
     for p in base.parameters():
         p.requires_grad_(False)
-    g = gates_for_job(a.gates, a.gates_sha256)
     consts = day_constants(g)
     steps = a.steps or g.require("night_steps")
     V = a.views or g.require("fold_views")
@@ -135,7 +140,7 @@ def context(a: PilotArgs) -> dict:
           "cloze": cloze_all[n_cloze:], "ppl": dev_toks[n_ppl : n_ppl + e_ppl]}
     calib = (g.get("need_temperature", 1.0), g.get("theta_memory", 0.5), g.get("theta_habit", 0.5))
     hb = Habit(bare_copy(base), ncfg.capacity, ncfg.alpha).nbytes()
-    ctx = dict(a=a, data=data, base=base, ckpt_sha=sha256_file(a.ckpt), gates=g, consts=consts, ncfg=ncfg, V=int(V),
+    ctx = dict(a=a, data=data, base=base, ckpt_sha=base_sha, gates=g, consts=consts, ncfg=ncfg, V=int(V),
                by_day=by_day, items=items, views=views, suite=suite, ppl_gest=ppl_gest, probes=probes, never=never,
                noise=noise, eval=ev, calib=calib, adapter_bytes=hb, R=int(g.get("returns_required", 2)),
                E_cap=float(g.get("relief_cap", 0.0)), world=probe_world)
@@ -314,6 +319,8 @@ def run_pilot(a: PilotArgs, resume: bool = True) -> dict:
         print(f"resumed after night {prog['done']}", flush=True)
     write_json(out / "args.json", asdict(a))
     load_blimp(Path(a.data) / "blimp" / "blimp.jsonl", download=a.blimp_download)  # download once, before the workers
+    if a.base_quant != "none" and not a.ckpt.endswith(".gguf") and not (out / f"base.{a.base_quant}.gguf").exists():
+        load_base(a.ckpt, load_data(a.data, a.tokenizer_name), gates_for_job(a.gates, a.gates_sha256), a.base_quant, a.out)
     pool = _pool(a)
     try:
         for n in range(prog["done"] + 1, a.nights + 1):

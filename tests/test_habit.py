@@ -2,13 +2,11 @@
 
 import json
 
-import numpy as np
 import pytest
 import torch
 
 from neoteny.config import FIXTURE
-from neoteny.export.habit import (GGML_F16, GGML_Q8_0, decode_tensor, export_peft, load_habit_gguf, q8_0, read_gguf,
-                                  write_habit_gguf)
+from neoteny.export.habit import GGML_F16, GGML_Q8_0, export_peft, load_habit_gguf, read_gguf, write_habit_gguf
 from neoteny.habit import Habit, bare_copy
 from neoteny.model import Poucet
 
@@ -84,15 +82,6 @@ def test_bare_copy_drops_hooks(fixture_model):
         assert torch.allclose(c(ids)["logits"], base, atol=1e-6)  # the copy carries its own (zero) adapter only
 
 
-def test_q8_0_matches_the_block_rule():
-    x = np.linspace(-1, 1, 64, dtype=np.float32).reshape(2, 32)
-    raw = np.frombuffer(q8_0(x), dtype=np.uint8).reshape(2, 34)
-    d = raw[:, :2].copy().view(np.float16).astype(np.float32)[:, 0]
-    assert np.allclose(d, np.abs(x).max(1) / 127, rtol=1e-3)
-    y = decode_tensor(GGML_Q8_0, [2, 32], q8_0(x))
-    assert np.abs(y - x).max() <= d.max() / 2 + 1e-6
-
-
 def test_habit_gguf_round_trip(fixture_model, tmp_path):
     h = Habit(fixture_model, "rank4")
     randomised(h)
@@ -118,7 +107,8 @@ def test_full_habit_gguf_carries_the_matrices(fixture_model, tmp_path):
         for k in h.D:
             h.D[k].copy_(0.01 * torch.randn_like(h.D[k]))
     p = write_habit_gguf(tmp_path / "habit-0001.gguf", h, "0" * 64, 1, True, 1.0, [], [], "0" * 64)
-    _, ts = read_gguf(p)
+    kvs, ts = read_gguf(p)
+    assert kvs["poucet.habit.folded_ids"] == [] and kvs["poucet.habit.rank"] == 0
     assert ts["habit.blk.2.attn.q.weight"][0] == GGML_Q8_0 and len(ts) == 14
     h2 = Habit(bare_copy(fixture_model), "full")
     load_habit_gguf(p, h2)

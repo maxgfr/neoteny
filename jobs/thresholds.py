@@ -48,7 +48,7 @@ from neoteny.data.episodes import build_eval_set, encode_eval_store
 from neoteny.eval import calibration as cal
 from neoteny.eval.probes import answer_probes, item_probes, never_stated_probes
 from neoteny.eval.reading_gates import address_pairs, dev_builder, g0k
-from neoteny.jobsutil import Timer, device_auto, env_info, gates_for_job, load_data, load_model_ckpt, write_json
+from neoteny.jobsutil import Timer, device_auto, env_info, gates_for_job, load_base, load_data, write_json
 from neoteny.ledger import jaccard
 from neoteny.port import q8
 from neoteny.reading import StoreTensors, read_mixture
@@ -103,6 +103,7 @@ def main() -> None:
     ap.add_argument("--days", type=int, default=3, help="dev days of the two day passes")
     ap.add_argument("--probes-per-class", type=int, default=200)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--base-quant", default="q8_0", choices=["q8_0", "f16", "f32", "none"])
     ap.add_argument("--device", default=None)
     a = ap.parse_args()
     torch.set_grad_enabled(False)
@@ -110,11 +111,12 @@ def main() -> None:
     g = gates_for_job(a.gates, a.gates_sha256)
     dev = device_auto(a.device)
     data = load_data(a.data, a.tokenizer_name)
-    model, ck = load_model_ckpt(a.ckpt, dev)
+    out = Path(a.out_root) / a.run
+    model, base_sha, base_file = load_base(a.ckpt, data, g, a.base_quant, out)  # the canonical base (SPEC §8.1)
+    model = model.to(dev)
     cfg = model.cfg
     builder = dev_builder(data, cfg.context, seed=a.seed)
-    out = Path(a.out_root) / a.run
-    rep: dict = {"env": env_info(), "ckpt": a.ckpt, "step": ck.get("step"), "gates_sha256": g.sha256}
+    rep: dict = {"env": env_info(), "ckpt": a.ckpt, "base": str(base_file), "base_sha256": base_sha, "gates_sha256": g.sha256}
 
     # τ_open: queries of group k read against the store of group k+1, which holds none of their facts
     per = max(1, min(a.n_facts // 2, a.store_size // 4))

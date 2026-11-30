@@ -49,7 +49,7 @@ from neoteny.eval.baselines import most_frequent_values, trivial_em
 from neoteny.eval.blimp import blimp_accuracy, load_blimp, sample_pairs
 from neoteny.eval.probes import Probe, answer_probes
 from neoteny.habit import bare_copy
-from neoteny.jobsutil import Timer, device_auto, env_info, gates_for_job, load_data, load_model_ckpt, maybe_kill, write_json
+from neoteny.jobsutil import Timer, device_auto, env_info, gates_for_job, load_base, load_data, maybe_kill, write_json
 from neoteny.night import Night, NightConfig, SuiteItems, text_view
 from neoteny.store import Store
 from neoteny.world.frames import render, split_question
@@ -85,16 +85,17 @@ def main() -> None:
     ap.add_argument("--blimp", type=int, default=1000)
     ap.add_argument("--teacher-topk", type=int, default=64)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--base-quant", default="q8_0", choices=["q8_0", "f16", "f32", "none"])
     ap.add_argument("--device", default=None)
     a = ap.parse_args()
     g = gates_for_job(a.gates, a.gates_sha256)
     dev = device_auto(a.device)
     data = load_data(a.data, a.tokenizer_name)
-    base, ck = load_model_ckpt(a.ckpt, "cpu")
-    for p in base.parameters():
-        p.requires_grad_(False)
     out = Path(a.out_root) / a.run
     out.mkdir(parents=True, exist_ok=True)
+    base, base_sha, base_file = load_base(a.ckpt, data, g, a.base_quant, out)  # the canonical base (SPEC §8.1)
+    for p in base.parameters():
+        p.requires_grad_(False)
     consts = DayConstants.from_gates(g, live_cap=1 << 30, reserve_cap=1 << 30)
     rng = random.Random(a.seed)
 
@@ -169,7 +170,8 @@ def main() -> None:
     ok = [r for r in results if r["after"]["closed_em"] >= g["g1_closed_em"] and r["keep_ok"]]
     near = [r for r in results if r["after"]["closed_em"] >= g["g1_choice_ratio"] * best and r["keep_ok"]]
     choice = min(near, key=lambda r: (r["steps"], CAP_ORDER[r["capacity"]], r["views"])) if near else None
-    summary = {"env": env_info(), "gates_sha256": g.sha256, "ckpt": a.ckpt, "grid": a.grid, "n_facts": len(pids),
+    summary = {"env": env_info(), "gates_sha256": g.sha256, "ckpt": a.ckpt, "base": str(base_file), "base_sha256": base_sha,
+               "grid": a.grid, "n_facts": len(pids),
                "before": before, "trivial_em": trivial, "best_closed_em": best, "g1_pass": bool(ok),
                "choice": choice["config"] if choice else None, "results": [{k: v for k, v in r.items() if k != "losses"} for r in results]}
     if choice is not None:

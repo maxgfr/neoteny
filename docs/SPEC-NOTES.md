@@ -357,3 +357,98 @@ wherever the note touches the day, the port or the numerics (marked **parity**).
     `E` bound, or a bound on pebbles whose keys are identical, would make the two rules agree.
     Resolved by Amendment 6 (docs/AMENDMENTS.md): P4 binds on decisions, and the `E` bound
     applies to pebbles whose keys agree.
+||||||| Stash base
+
+## The night, the arms and the evaluation (issue #15)
+
+Python only (the engine has no night); the readings below fix what SPEC §2.6, §5 and §6 leave open.
+
+56. **Adapter (Amendment 1).** Capacities `rank16`, `rank64` (LoRA on `mlp.gate`, `mlp.up`,
+    `mlp.down` of every habit block, `W' = W + (alpha/r) B A`, `A` Kaiming-uniform and `B` zero at
+    the start as in PEFT, `alpha = r` unless G1 sets it) and `full` (a dense delta on the seven
+    matrices of every habit block; the habit file then carries `W + ΔW` at Q8_0 with rank and alpha
+    0). The adapter is attached by forward hooks and never merged; the reader and the port never
+    see it, so keys written before any night stay valid.
+57. **Commit line search.** "Commit the largest a ∈ {1, ½, ¼}" scales the night's change in
+    parameter space: `θ_a = θ_prev + a (θ_candidate − θ_prev)` (`Habit.load_interp`). For a dense
+    delta this is exactly `W_prev + aΔ`; for a LoRA the committed factors stay of rank r, so the
+    habit file's `B·A` is exactly the committed adapter (docs/GGUF.md §3.2). A rejected night
+    restores `θ_prev`.
+58. **Teacher read.** The teacher reads with the pebble forced into every position's read set
+    (`neoteny.reading.read_sets`): the K − 1 other slots are the live candidates passing `τ_open`
+    by address, without those that conflict with the forced pebble (address cosine ≥ `τ_same`,
+    other span), resolved among themselves by the conflict rule. Replay pebbles in the reserve are
+    forced the same way and are never candidates.
+59. **Teacher cache.** Teacher outputs are cached once per night as the top k = 64 of `p^o_teacher`
+    per position (`teacher_topk`, 0 for dense) and its memory mass `m_t`; the reader's output is
+    cached as well and the student runs the habit blocks only. The KL term is the KL between the
+    two distributions coarsened to those k tokens plus one tail bucket: exact when k covers the
+    vocabulary, otherwise a lower bound that is exact on the top-k tokens. A full-vocabulary cache
+    of every replay view would not fit a 15 GB job at Poucet-30.
+60. **Loss scale and schedule.** `L_fold` and `L_replay` are `Σ_t m_t [KL − log p^c]` per view,
+    averaged over the views of the batch (fold views drawn ∝ π, replay views uniformly); `L_keep`
+    is `Σ_t KL(p^c_gestation ‖ p^c_student)` per human window of the context length (human *train*
+    memmap), averaged over the windows. AdamW (betas 0.9, 0.999, weight decay 0), learning rate
+    5e-4 with a cosine to 0 over the night's steps and no warm-up; the norm anchor is applied after
+    every step. Replay views are capped at `steps × 16` per night (sampled).
+61. **Held-out view.** The held-out view of a pebble (commit criterion (ii) and release) is its own
+    `cue + span`, read normally (live store, nothing forced); `need` is summed over the span. In the
+    pool protocol the training views are other renderings of the item, so the span is not one of
+    them (a cut view of a non-fact item can coincide with it up to its left context).
+62. **Commit suite items.** The 60 "items folded on earlier nights" are asked with a train-frame
+    question of their pool views (the held-out frames stay for the evaluation); their answer is the
+    value the item asserted. Canon items use train question frames too. Before-values are measured
+    at the start of every night on the previous habit; the perplexity ratio is against the gestation
+    checkpoint. A night with nothing selected and nothing to replay is skipped and logged as not
+    committed.
+63. **Dose.** Only the arms that take A's selection weight their pebbles by `min(E, E_cap)` (A,
+    A-live, D, A-rr, A-ir, mass); every other arm uses a uniform dose, so that A-u against B′, P, T,
+    C and O compares selection alone, and A against A-u isolates the dose (§5.2).
+64. **Arm readings.** B ranks by `g`, B′ by `recur`, P by `hits × s × (1 − s(1 − s))` with
+    `s = succ / hits`, C uniformly at random (seeded), O by the hidden class (RET or REV), most
+    recent first. T's score is the new pebble's exact relief on view 0 of its pool entry, read in a
+    fresh context against the live store at write time; it is computed in every lineage, so all
+    scores come from the same day pass. D is cross-entropy on the pebble's `cue + span` (span
+    tokens), V copies, no teacher; E is cross-entropy on the day's raw stream cut into context-length
+    windows. A-rr releases at random among folded live pebbles as many as the rule would; A-ir
+    releases what it folded on the same night. Selection never excludes folded pebbles (a lapsed one
+    is re-folded first); the night's replay covers the folded pebbles not selected.
+65. **Store-only arms.** F-bytes' cap is the primary cap plus the adapter's habit-file bytes divided
+    by the mean record size of the live store (`store.pbs` layout, SPEC §8.3). F-lex ranks the live
+    pebbles by BM25 (k1 = 1.2, b = 0.75) between the last `pool_window` tokens up to the position and
+    the pebble's span tokens, reads the top K with a positive score without `τ_open`, and keeps
+    `λ·a·Â` in the fine score.
+66. **Arm 'mass' (issue #12).** The H2O analogue under the same cap: while the live store is over
+    its cap, the non-pinned live pebble with the lowest accumulated memory attention mass (Σ over
+    read positions of its α mass, since it was written) leaves; quarantine is erased, earned and
+    folded pebbles go to the reserve. Everything else is arm A.
+67. **Shared day pass.** Lineages whose store, ledger, habit and day policy (cap, eviction,
+    retrieval) are identical at the start of a day share one day pass; on day 0 that is every arm
+    with the same policy. The day reports carry, per pebble read, its α mass summed over its read
+    positions and its exact relief summed over the event (shadow included, mass floor not applied);
+    this is the only change to `neoteny/day.py`, and it changes no decision.
+68. **Readings of the probes (§5.1).** `open` reads the live store with `τ_open` and the conflict
+    rule; `system` falls back to the reserve when no live pebble passes `τ_open` at a position: the
+    reserve pebble with the highest address score is read if it passes `τ_open` (reinstatement
+    proper needs the gold continuation, which a probe does not have). The three-way readout's gold
+    label is memory if a pebble of the item is live, habit if the closed answer is right, unknown
+    otherwise; abstention probes are dev-world facts about entities the stream mentions that the
+    stream never states.
+69. **Credit signals (issue #12, reported).** Per pebble retrieved at least once: accumulated
+    memory mass, read count (events in which it was in a read set), `g` at write and exact
+    leave-one-out relief summed over every read. Reported: Spearman correlation of each pair,
+    top-k overlap with relief (k = M and 10% of the pebbles), split-half rank correlation of relief,
+    and the rank correlation of relief earned before and after each night.
+70. **Threshold derivation (`jobs/thresholds.py`).** `τ_open`: queries of one store group read
+    against another group's store. `ε`: a random store pebble forced into the read set of each
+    question event (prompt and answer, teacher-forced). `Q`: a first day pass that writes every
+    event gives the distribution of `g` and of first statements of new facts (RET, ONE, REV, LIE1
+    first statements). `R`, `E_cap` and the caps come from a second pass at the derived `Q`, where
+    "a random pebble" is a pebble whose item never returns (ONE, LIE1, NOISE, HUMAN). The dev world
+    of G0 and the thresholds is read through an `EpisodeBuilder` whose queried half and distractor
+    half are split by fact hash.
+71. **Canonical base and the habit file's base hash.** `jobs/thresholds.py`, `jobs/fold_dose.py` and
+    `jobs/pilot.py` read the canonical base of SPEC §8.1: given a gestation checkpoint they export it
+    at Q8_0 with `neoteny.export.gguf` and load it back dequantised to fp32 (`--base-quant`; a base
+    `.gguf` is read as is), and `poucet.habit.base_sha256` is the sha256 of that base file. The
+    habit file is written by the same GGUF writer as the base (`neoteny.export.gguf.write`).

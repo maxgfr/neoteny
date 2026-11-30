@@ -15,7 +15,7 @@ stream, one seed, nights looped inside this job, arms as parallel processes (4 p
 evaluation on nights {1, 2, 4, 8, 10}. Resumes after the last completed night when relaunched.
 
     uv run scripts/launch.py jobs/pilot.py --ref <commit> -- --run m5 --nights 10 --procs 4 --arms all \\
-        --ckpt /mnt/runs/g0/seed0/ckpt_12800.pt --gates /mnt/runs/g1/gates.final.yaml --gates-sha256 <sha>
+        --ckpt /mnt/runs/g0/seed0/base.q8_0.gguf --gates /mnt/runs/g1/gates.final.yaml --gates-sha256 <sha>
     # fixture dry run (plumbing: thresholds overridden so that pebbles can earn on an untrained model):
     uv run python jobs/pilot.py --data runs/j0/data --tokenizer-name tokenizer-fixture --out-root runs/j0/out --run pilot \\
         --ckpt runs/j0/out/gest/seed0/ckpt_8.pt --gates runs/j0/out/g1/gates.final.yaml --nights 2 --procs 2 --M 4 \\
@@ -63,6 +63,8 @@ def main() -> None:
     ap.add_argument("--eval-nights", default="1,2,4,8,10")
     ap.add_argument("--M", type=int, default=48)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--base-quant", default="q8_0", choices=["q8_0", "f16", "f32", "none"],
+                    help="the canonical base of SPEC §8.1 built from a .pt checkpoint (a .gguf --ckpt is used as is)")
     ap.add_argument("--device", default=None)
     ap.add_argument("--override", action="append", default=[], help="name=value (dry runs only)")
     ap.add_argument("--fixture", action="store_true", help="fixture sizes for the suites and the evaluation")
@@ -82,7 +84,7 @@ def main() -> None:
     pa = PilotArgs(data=a.data, ckpt=a.ckpt, out=str(out), gates=gates, gates_sha256=a.gates_sha256 if not a.override else None,
                    tokenizer_name=a.tokenizer_name, stream=a.stream, nights=a.nights, arms=A.parse_arms(a.arms),
                    procs=a.procs, device=dev, eval_nights=[int(x) for x in a.eval_nights.split(",") if x], M=a.M,
-                   seed=a.seed, **kw)
+                   seed=a.seed, base_quant=a.base_quant, **kw)
     write_json(out / "job.json", {**env_info(), "args": vars(a)})
     s = run_pilot(pa, resume=not a.no_resume)
     print("RESULT", json.dumps(s), flush=True)

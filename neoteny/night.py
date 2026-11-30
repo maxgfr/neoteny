@@ -12,7 +12,7 @@
   and the student runs the habit blocks only. Teacher outputs are cached once per night as the
   top-k of p^o_teacher plus the remaining mass (`teacher_topk`; the KL is then the KL of the two
   distributions coarsened to those k tokens and one tail bucket, exact when k covers the
-  vocabulary; docs/SPEC-NOTES.md note 56).
+  vocabulary; docs/SPEC-NOTES.md note 59).
 - AdamW, lr 5e-4, cosine to 0 over the night's steps; norm anchor after every step.
 - Commit: the largest a in {1, 1/2, 1/4} for which the behavioural suite of §5.6 passes and the
   mean held-out `need` of S fell; otherwise the night is rejected and the habit is unchanged.
