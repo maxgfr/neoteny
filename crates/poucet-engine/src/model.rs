@@ -123,6 +123,36 @@ impl Model {
         })
     }
 
+    /// The port and the configuration only, for an engine whose backbone runs elsewhere
+    /// ([`crate::external`]): no block, embedding or output-norm weights are decoded.
+    pub fn port_only_from_gguf(g: &Gguf<'_>, cfg: ModelConfig) -> Result<Self> {
+        let (d, a) = (cfg.d, cfg.address_dim);
+        let port = PortWeights {
+            norm: load(g, "port.norm.weight", &[d])?,
+            addr_w: load(g, "port.addr.weight", &[a, d])?,
+            addr_b: load(g, "port.addr.bias", &[a])?,
+            q_w: load(g, "port.q.weight", &[a, d])?,
+            qc_w: load(g, "port.qc.weight", &[a, d])?,
+            q_b: load(g, "port.q.bias", &[a])?,
+            k_w: load(g, "port.k.weight", &[a, d])?,
+            kc_w: load(g, "port.kc.weight", &[a, d])?,
+            k_b: load(g, "port.k.bias", &[a])?,
+        };
+        Ok(Model {
+            emb: Vec::new(),
+            out_norm: Vec::new(),
+            rope: Rope::new(d / cfg.heads, cfg.context_length, cfg.rope_base),
+            blocks: Vec::new(),
+            port,
+            cfg,
+        })
+    }
+
+    /// Whether the backbone weights are loaded (false for [`Model::port_only_from_gguf`]).
+    pub fn has_backbone(&self) -> bool {
+        !self.blocks.is_empty()
+    }
+
     pub fn n_params(&self) -> usize {
         let b: usize = self
             .blocks
@@ -150,6 +180,9 @@ pub struct Context {
     pub kv: Vec<KvCache>,
     /// `ρ_t = RMSNorm_port(h^R_t)`, `[cap][d]`.
     pub rho: Vec<f32>,
+    /// The raw residual `h^R_t` after the reader blocks, `[cap][d]` (what an external backbone
+    /// hands over, `hidden_states[n_reader]`).
+    pub hidden: Vec<f32>,
     pub cap: usize,
     pub d: usize,
 }
@@ -162,6 +195,7 @@ impl Context {
                 .map(|_| KvCache::new(cfg.d, cfg.context_length))
                 .collect(),
             rho: vec![0.0; cfg.context_length * cfg.d],
+            hidden: vec![0.0; cfg.context_length * cfg.d],
             cap: cfg.context_length,
             d: cfg.d,
         }
@@ -297,6 +331,7 @@ impl Model {
                 *xi += pi;
             }
             if l + 1 == cfg.reader_block_count {
+                ctx.hidden[p0 * d..(p0 + n) * d].copy_from_slice(x);
                 rms_norm_rows(
                     x,
                     d,

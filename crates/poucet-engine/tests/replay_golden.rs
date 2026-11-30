@@ -31,7 +31,7 @@ fn digests() -> String {
             t
         })
         .collect();
-    let logits = hex(&sha256(&dump_logits(&e, &seqs)));
+    let logits = hex(&sha256(&dump_logits(&mut e, &seqs)));
     let reads = hex(&sha256(dump_reads(&mut e, &seqs).as_bytes()));
     format!(
         "fixture {}\nreplay {}\nlogits {}\nreads {}\n",

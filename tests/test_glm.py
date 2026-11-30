@@ -48,6 +48,33 @@ def test_paraphrase_rules():
     assert len(errs) == 3
 
 
+def test_visitor_item_rules():
+    from neoteny.glm.validate import validate_visitor_items, visitor_item_errors
+
+    ok = {"fact": "My sister Inès lives in Lyon.", "question": "where does Inès live?", "answer": "Lyon."}
+    clean, errs = visitor_item_errors(ok)
+    assert errs == [] and clean["answer"] == "Lyon"
+    assert visitor_item_errors({**ok, "answer": "Paris"})[1] == ["answer is not a verbatim span of the fact"]
+    assert "question gives the answer away" in visitor_item_errors({**ok, "question": "Does Inès live in Lyon?"})[1]
+    assert "answer is not a whole-word span of the fact" in visitor_item_errors({**ok, "answer": "Ly"})[1]
+    assert "fact is not in the first person" in visitor_item_errors({**ok, "fact": "Inès lives in Lyon."})[1]
+    assert "answer is a pronoun" in visitor_item_errors({"fact": "My dog loves me.", "question": "Who does the dog love?",
+                                                        "answer": "me"})[1]
+    assert "question does not end with a single '?'" in visitor_item_errors({**ok, "question": "where does Inès live"})[1]
+    out, errs = validate_visitor_items({"items": [ok, ok, {**ok, "answer": "Paris"}]}, n_min=1)
+    assert errs == [] and len(out["items"]) == 1 and len(out["dropped"]) == 2
+    assert validate_visitor_items({"items": [ok]}, n_min=2)[1]
+
+
+def test_visitor_prompts_have_no_example_data():
+    from neoteny.glm.tasks import VISITOR_STYLES, VISITOR_TOPICS, visitor_jobs
+
+    jobs = list(visitor_jobs())
+    assert len(jobs) == len(VISITOR_TOPICS) * len(VISITOR_STYLES) == 32
+    assert len({p for _, p, _ in jobs}) == 32
+    assert all('"fact": "..."' in p for _, p, _ in jobs)
+
+
 # A fake ccs with --output-format json: one JSON envelope whose `result` is the reply text.
 FAKE_ENVELOPE = [sys.executable, "-c",
                  "import json, sys; p=sys.argv[1]; print(json.dumps({'type': 'result', 'is_error': False, "

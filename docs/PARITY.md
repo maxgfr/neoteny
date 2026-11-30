@@ -50,6 +50,14 @@ P3 4,799/4,800 (99.98%), P4 three key flips, \|ΔE\| 9.2e-5 over 56 pebbles and 
 relaxed-SIMD report are unchanged. The engine's own numbers (native, WebAssembly) are the same bits
 on both platforms.
 
+**The browser path (gate PW, issue #20).** `scripts/parity.sh --webslm DIR` adds webslm, which runs
+the Hugging Face export of the fixture and feeds `poucet-web` in external mode with its
+`hidden_states[n_reader]` and logits (Amendment 1). Gate PW holds it to P2, P3, the binding part of
+P4, P6's decisions after restore, and a habit applied both ways (PEFT LoRA in webslm, habit GGUF in
+the engine), against PyTorch. It passes on both fixtures: max |Δlogit| 2.2e-5 and 2.5e-5, read sets
+100%, 500/500 events with identical decisions, earned sets identical; with a habit, max |Δlogit|
+1.7e-5 against the engine. Numbers and the reported variants are in docs/M6.md §2.
+
 ### P4 in detail
 
 | | f32 | q8_0 |

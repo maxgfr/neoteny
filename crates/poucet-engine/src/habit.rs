@@ -69,6 +69,13 @@ impl Engine {
     /// Apply a habit file. Habit files are cumulative: the matrices are rebuilt from the base
     /// weights each time, so only the latest file matters.
     pub fn apply_habit(&mut self, bytes: &[u8]) -> Result<HabitReport> {
+        self.apply_habit_with(bytes, true)
+    }
+
+    /// [`Engine::apply_habit`]; with `store_ids = false` only the weights change: the folded and
+    /// released ids and the night are not applied to the store (a habit file made from another
+    /// store, such as an exploratory one shown in the demo, names pebbles of that store).
+    pub fn apply_habit_with(&mut self, bytes: &[u8], store_ids: bool) -> Result<HabitReport> {
         let g = Gguf::parse(bytes).map_err(|e| Error::Format(e.to_string()))?;
         if g.architecture() != Some("poucet-habit") {
             return Err(Error::Format(
@@ -99,6 +106,9 @@ impl Engine {
             ..Default::default()
         };
 
+        // With an external backbone (webslm), the adapter is applied there (as a PEFT LoRA); here
+        // only the store follows the file (folded and released ids, the night).
+        let own_backbone = self.model.has_backbone();
         // restore the base weights changed by a previous habit
         for (bi, target, w) in std::mem::take(&mut self.base_backup) {
             *self.model.blocks[bi].matrix_mut(&target).unwrap() = w;
@@ -109,6 +119,9 @@ impl Engine {
             load_f32(&g, name, shape).map_err(|e| Error::Format(e.to_string()))
         };
         for bi in 0..cfg.block_count {
+            if !own_backbone {
+                break;
+            }
             for target in TARGETS {
                 let [out, inp] = matrix_shape(&cfg, target).unwrap();
                 let full = format!("habit.blk.{bi}.{target}.weight");
@@ -137,7 +150,17 @@ impl Engine {
             }
         }
 
-        for id in u64s(&g, "poucet.habit.folded_ids") {
+        let folded = if store_ids {
+            u64s(&g, "poucet.habit.folded_ids")
+        } else {
+            Vec::new()
+        };
+        let released = if store_ids {
+            u64s(&g, "poucet.habit.released_ids")
+        } else {
+            Vec::new()
+        };
+        for id in folded {
             match self.store.get_mut(id) {
                 Some(p) => {
                     p.flags |= flags::FOLDED;
@@ -148,7 +171,7 @@ impl Engine {
                 None => rep.unknown_ids.push(id),
             }
         }
-        for id in u64s(&g, "poucet.habit.released_ids") {
+        for id in released {
             match self.store.get_mut(id) {
                 Some(p) => {
                     if p.is_live() {
@@ -159,12 +182,17 @@ impl Engine {
                 None => rep.unknown_ids.push(id),
             }
         }
-        self.store.habit_night = night;
+        if store_ids {
+            self.store.habit_night = night;
+        }
         self.habit = Some((night, sha256(bytes)));
-        // the context was computed with the old weights
-        let toks = self.ctx.tokens.clone();
-        self.ctx.clear();
-        self.append(&toks);
+        // the context was computed with the old weights (an external backbone starts over: the
+        // caller resets the context)
+        if own_backbone {
+            let toks = self.ctx.tokens.clone();
+            self.ctx.clear();
+            self.append(&toks);
+        }
         Ok(rep)
     }
 }

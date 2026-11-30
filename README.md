@@ -31,4 +31,23 @@ uv run python scripts/launch.py jobs/build_data.py --ref <commit> --detach
 uv run python scripts/launch.py jobs/k0c.py --ref <commit> --detach -- --run k0c-v1 --seeds 0
 ```
 
+## Browser demo
+
+`web/` is the browser demo of SPEC §11 (milestone M6, [`docs/M6.md`](docs/M6.md)): Poucet-30 runs in
+the page, its backbone in [webslm](https://github.com/maxgfr/webslm) from the Hugging Face export of
+[`maxgfr/poucet`](https://huggingface.co/maxgfr/poucet), its pebble port, store and ledger in the
+project's WebAssembly engine (`crates/poucet-web`); the store persists in the browser (OPFS) and
+nothing leaves it. It is not an assistant, and this version keeps pebbles only (no night). On the
+owner's Mac it generates at 330–530 tokens/s on the CPU and 400–490 tokens/s on WebGPU.
+
+```sh
+scripts/build_webslm.sh && scripts/build_wasm.sh   # webslm at its pinned commit, then poucet-web
+cd web && npm ci && npm run build && npm run preview
+npm test                                           # the browser gates W1, W3, W4, W5 (Playwright)
+```
+
+The page is not deployed yet: `.github/workflows/pages.yml` (manual) and `scripts/deploy_space.sh`
+publish it after review. What the base reads today, and what it does not (questions typed the way
+visitors type them), is in `docs/M6.md` §4.
+
 Code: Apache-2.0. Generated data: see `docs/DATA.md` and the dataset `maxgfr/neoteny-world`.

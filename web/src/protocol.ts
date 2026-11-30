@@ -1,0 +1,163 @@
+// Messages between the page and its one Worker (src/worker.ts), which owns the engine.
+
+export type Runtime = "webslm" | "engine";
+export type Device = "auto" | "cpu" | "webgpu";
+export type Readout = "memory" | "habit" | "unknown";
+
+export interface InitOptions {
+  manifestUrl: string;
+  runtime: Runtime;
+  device: Device;
+  /** Test and debugging overrides of gate constants (e.g. a small live cap). */
+  gates?: Record<string, number | boolean>;
+  /** Seconds added to the wall clock (tests: advance days). */
+  clockOffset?: number;
+  /** Apply the exploratory habit of the model repository, when there is one. */
+  exploratory?: boolean;
+}
+
+export interface ExploratoryInfo {
+  /** An exploratory, non-pre-registered habit exists in the model repository. */
+  available: boolean;
+  applied: boolean;
+  revision?: string;
+  files: string[];
+  night?: number;
+  error?: string;
+}
+
+export interface Source {
+  pebble: string;
+  mass: number;
+  text: string;
+}
+
+export interface TokenTrace {
+  id: number;
+  text: string;
+  pOpen: number;
+  pClosed: number;
+  memoryMass: number;
+  readout: Readout;
+  sources: Source[];
+}
+
+export interface Answer {
+  /** Tokens shown, newline and end-of-text excluded. */
+  tokens: TokenTrace[];
+  text: string;
+  /** The readout at the first answer token is unknown: the page shows "does not know yet". */
+  unknown: boolean;
+  /** Generation speed of this answer, tokens per second (backbone and port together). */
+  tokensPerSecond: number;
+}
+
+export interface Credit {
+  pebble: string;
+  relief: number;
+  distinct: boolean;
+  shadow: boolean;
+}
+
+export interface EventReport {
+  tokens: number;
+  surprise: number;
+  need: number;
+  threshold?: number;
+  wrote?: string;
+  credited: Credit[];
+  reinstated?: string;
+  erased: string[];
+  toReserve: string[];
+  superseded: string[];
+}
+
+export interface PebbleView {
+  id: string;
+  text: string;
+  cue: string;
+  origin: string;
+  status: "quarantine" | "earned" | "reserve" | "retired";
+  pinned: boolean;
+  lapsed: boolean;
+  folded: boolean;
+  superseded: boolean;
+  E: number;
+  r: number;
+  h: number;
+  hits: number;
+  ageDays: number;
+  day: number;
+}
+
+export interface StoreSummary {
+  live: number;
+  reserve: number;
+  day: number;
+  bytes: number;
+  stateHash: string;
+}
+
+export interface VisitReport {
+  first: boolean;
+  secondsAway: number;
+  pebbles: number;
+  folded: number;
+  /** stateHash() after restoring equals the hash saved at the end of the last visit. */
+  verified: boolean;
+  expectedHash?: string;
+  foundHash: string;
+  recoveredFromBackup: boolean;
+}
+
+export interface ReadyInfo {
+  runtime: Runtime;
+  backend: string;
+  device: string;
+  baseSha256: string;
+  filesVerified: boolean;
+  files: { file: string; sha256?: string; expected?: string; ok: boolean }[];
+  visit: VisitReport;
+  store: StoreSummary;
+  gates: Record<string, number | boolean>;
+  exploratory: ExploratoryInfo;
+}
+
+export type Request =
+  | { type: "init"; options: InitOptions }
+  | { type: "feed"; text: string; origin?: "user" | "world" }
+  | { type: "ask"; question: string; maxTokens?: number }
+  | { type: "pebbles"; reserve?: boolean }
+  | { type: "pin"; id: string; on: boolean }
+  | { type: "forget"; id: string }
+  | { type: "store" }
+  | { type: "save" }
+  | { type: "exportDay" }
+  | { type: "importDay"; bytes: Uint8Array }
+  | { type: "resetStore" }
+  | { type: "advanceClock"; seconds: number }
+  | { type: "bench"; tokens: number; memory: boolean }
+  | { type: "tokenize"; text: string }
+  | { type: "fillRandom"; live: number };
+
+export type Progress = {
+  phase: "base" | "backbone" | "engine" | "store" | "habit";
+  loaded?: number;
+  total?: number;
+};
+
+export type WorkerMessage =
+  | { kind: "result"; id: number; ok: true; value: unknown }
+  | { kind: "result"; id: number; ok: false; error: string }
+  | { kind: "progress"; id: number; progress: Progress }
+  | { kind: "token"; id: number; lane: "open" | "closed"; token: TokenTrace };
+
+export interface BenchResult {
+  tokens: number;
+  seconds: number;
+  tokensPerSecond: number;
+  backboneSeconds: number;
+  portSeconds: number;
+  livePebbles: number;
+  backend: string;
+}

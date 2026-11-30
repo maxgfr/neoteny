@@ -196,15 +196,61 @@ pub fn dump_tokens(e: &Engine, strings: &[String]) -> String {
 
 /// P2: closed-book logits of every position of each sequence (fresh context, no `<|bos|>`
 /// added), as little-endian f32 rows `[Σ len][V]`.
-pub fn dump_logits(e: &Engine, seqs: &[Vec<u32>]) -> Vec<u8> {
+pub fn dump_logits(e: &mut Engine, seqs: &[Vec<u32>]) -> Vec<u8> {
     let mut out = Vec::new();
     let mut sc = crate::model::Scratch::default();
     let mut adv = crate::model::Advanced::default();
     for seq in seqs {
         let mut ctx = Context::new(e.cfg());
-        e.model.advance(&mut ctx, seq, &mut sc, &mut adv);
+        match e.ext.as_mut() {
+            None => e.model.advance(&mut ctx, seq, &mut sc, &mut adv),
+            Some(x) => x.advance(&e.model, &mut ctx, seq, &mut adv),
+        }
         for v in &adv.logits[..seq.len() * e.cfg().vocab_size] {
             out.extend_from_slice(&v.to_le_bytes());
+        }
+    }
+    out
+}
+
+/// Segments of [`dump_logits`] and [`dump_reads`] in external mode: each sequence in a fresh
+/// context (with its shifts), and for the reads its first token, then the rest.
+pub fn plan_sequences(cap: usize, seqs: &[Vec<u32>], reads: bool) -> Vec<crate::PlannedSegment> {
+    let mut out = Vec::new();
+    for seq in seqs {
+        let mut p = crate::external::plan_append(&[], cap, seq);
+        if let Some(f) = p.first_mut() {
+            f.fresh = true;
+        }
+        out.extend(p);
+    }
+    if reads {
+        for seq in seqs.iter().filter(|s| s.len() >= 2) {
+            let mut first = crate::external::plan_append(&[], cap, &seq[..1]);
+            first[0].fresh = true;
+            out.extend(first);
+            out.extend(crate::external::plan_append(&seq[..1], cap, &seq[1..]));
+        }
+    }
+    out
+}
+
+/// Segments of a stream replay in external mode: one running context that starts with
+/// `<|bos|>` (as [`Engine::reset_context`] leaves it), every line cut into events.
+pub fn plan_stream(e: &Engine, events: &[ScriptedEvent]) -> Vec<crate::PlannedSegment> {
+    let cap = e.cfg().context_length;
+    let mut ctx: Vec<u32> = e.context_tokens().to_vec();
+    let mut out = Vec::new();
+    for ev in events {
+        for chunk in e.plan_feed(&ev.text) {
+            let p = crate::external::plan_append(&ctx, cap, &chunk);
+            for s in &p {
+                match s.kind {
+                    crate::SegmentKind::Shift => ctx = s.tokens.clone(),
+                    crate::SegmentKind::Rows => ctx.extend_from_slice(&s.tokens),
+                }
+            }
+            out.extend(p);
         }
     }
     out
@@ -225,6 +271,7 @@ pub fn dump_reads(e: &mut Engine, seqs: &[Vec<u32>]) -> String {
         let mut last = PosState::default();
         run_tokens(
             &e.model,
+            e.ext.as_mut(),
             &mut ctx,
             &mut last,
             &mut e.sc,
@@ -235,6 +282,7 @@ pub fn dump_reads(e: &mut Engine, seqs: &[Vec<u32>]) -> String {
         let mut pass = Pass::default();
         run_tokens(
             &e.model,
+            e.ext.as_mut(),
             &mut ctx,
             &mut last,
             &mut e.sc,

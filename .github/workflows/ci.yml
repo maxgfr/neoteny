@@ -1,5 +1,7 @@
-# Continuous integration: one job per toolchain (Rust, WebAssembly, Python), then the fixture-scale
-# parity gate of SPEC §10 across PyTorch, the native engine and WebAssembly (docs/PARITY.md).
+# Continuous integration: one job per toolchain (Rust, WebAssembly, Python, the web page), then the
+# fixture-scale parity gate of SPEC §10 across PyTorch, the native engine, WebAssembly and the
+# browser path through webslm (docs/PARITY.md). The browser gates of M6 (web/tests) need the real
+# model and a browser; they run on the owner's machine (docs/M6.md).
 name: ci
 
 on:
@@ -84,9 +86,52 @@ jobs:
       - run: uv sync --frozen
       - run: uv run --frozen pytest
 
+  web:
+    name: web (webslm at its pinned commit, the page, its types)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@${{ env.WASM_BINDGEN_VERSION }}
+      - name: install binaryen (wasm-opt)
+        run: |
+          curl -sSL "https://github.com/WebAssembly/binaryen/releases/download/version_${BINARYEN_VERSION}/binaryen-version_${BINARYEN_VERSION}-x86_64-linux.tar.gz" | tar xz
+          echo "$PWD/binaryen-version_${BINARYEN_VERSION}/bin" >> "$GITHUB_PATH"
+      # webslm is built from source at the commit pinned in web/WEBSLM_COMMIT (it is not on npm yet)
+      - uses: actions/cache@v4
+        with:
+          path: target/webslm
+          key: webslm-${{ hashFiles('web/WEBSLM_COMMIT', 'scripts/build_webslm.sh') }}
+      - run: corepack enable
+      - run: scripts/build_webslm.sh --jobs 4
+      - run: scripts/build_wasm.sh
+      - run: npm ci
+        working-directory: web
+      - run: npm run build
+        working-directory: web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: webslm
+          path: |
+            target/webslm/packages/webslm/package.json
+            target/webslm/packages/webslm/dist
+            target/webslm/packages/webslm/wasm
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist
+
   parity:
-    name: parity (fixture, PyTorch / native / WebAssembly)
-    needs: wasm
+    name: parity (fixture, PyTorch / native / WebAssembly / webslm)
+    needs: [wasm, web]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -103,10 +148,15 @@ jobs:
         with:
           name: poucet-wasm-node
           path: target/wasm-pkg
+      - uses: actions/download-artifact@v4
+        with:
+          name: webslm
+          path: target/webslm/packages/webslm
       # every gate binds as SPEC §10 with Amendment 6: P4 on decisions (E on pebbles whose keys
-      # agree), P5's rate reported at fixture scale, P7 on the SIMD128 build
-      - run: scripts/parity.sh --type f32 --wasm-pkg target/wasm-pkg
-      - run: scripts/parity.sh --type q8_0 --wasm-pkg target/wasm-pkg
+      # agree), P5's rate reported at fixture scale, P7 on the SIMD128 build; PW holds the browser
+      # path (webslm's hidden states and logits feeding the port, Amendment 1) to the same rules
+      - run: scripts/parity.sh --type f32 --wasm-pkg target/wasm-pkg --webslm target/webslm/packages/webslm
+      - run: scripts/parity.sh --type q8_0 --wasm-pkg target/wasm-pkg --webslm target/webslm/packages/webslm
       - if: always()
         uses: actions/upload-artifact@v4
         with:

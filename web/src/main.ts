@@ -1,0 +1,520 @@
+// The page: panels of SPEC §11.2 (Talk, Memory off, Pebbles, Visits, Own life). All work happens in
+// the one Worker (src/worker.ts); this file renders and forwards.
+
+import "./style.css";
+import { type Key, LANGUAGES, formatBytes, formatDuration, formatNumber, initialLanguage, setLanguage, t } from "./i18n";
+import type {
+  Answer,
+  Device,
+  EventReport,
+  InitOptions,
+  PebbleView,
+  Progress,
+  ReadyInfo,
+  Request,
+  Runtime,
+  StoreSummary,
+  TokenTrace,
+  WorkerMessage,
+} from "./protocol";
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const params = new URLSearchParams(location.search);
+
+// ------------------------------------------------------------------ worker client
+
+let worker: Worker | undefined;
+let nextId = 1;
+const pending = new Map<
+  number,
+  { resolve: (v: unknown) => void; reject: (e: Error) => void; onProgress?: (p: Progress) => void; onToken?: (lane: "open" | "closed", t: TokenTrace) => void }
+>();
+
+function request<T>(
+  req: Request,
+  hooks: { onProgress?: (p: Progress) => void; onToken?: (lane: "open" | "closed", t: TokenTrace) => void } = {},
+): Promise<T> {
+  if (!worker) throw new Error("not started");
+  const id = nextId++;
+  return new Promise<T>((resolve, reject) => {
+    pending.set(id, { resolve: resolve as (v: unknown) => void, reject, ...hooks });
+    worker!.postMessage({ id, req });
+  });
+}
+
+function startWorker(): void {
+  worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+  worker.addEventListener("message", (ev: MessageEvent<WorkerMessage>) => {
+    const m = ev.data;
+    const p = pending.get(m.id);
+    if (!p) return;
+    if (m.kind === "progress") p.onProgress?.(m.progress);
+    else if (m.kind === "token") p.onToken?.(m.lane, m.token);
+    else {
+      pending.delete(m.id);
+      if (m.ok) p.resolve(m.value);
+      else p.reject(new Error(m.error));
+    }
+  });
+}
+
+// ------------------------------------------------------------------ settings
+
+const RUNTIME_KEY = "poucet.runtime";
+const DEVICE_KEY = "poucet.device";
+const STARTED_KEY = "poucet.started";
+const EXPLORATORY_KEY = "poucet.exploratory";
+
+function settings(): { runtime: Runtime; device: Device } {
+  const runtime = (params.get("runtime") ?? localStorage.getItem(RUNTIME_KEY) ?? "webslm") as Runtime;
+  const device = (params.get("device") ?? localStorage.getItem(DEVICE_KEY) ?? "auto") as Device;
+  return {
+    runtime: runtime === "engine" ? "engine" : "webslm",
+    device: device === "cpu" || device === "webgpu" ? device : "auto",
+  };
+}
+
+function testGates(): Record<string, number> | undefined {
+  const g: Record<string, number> = {};
+  for (const k of ["liveCap", "reserveCap", "tauOpen"]) {
+    const v = params.get(k);
+    if (v !== null) g[k] = Number(v);
+  }
+  return Object.keys(g).length ? g : undefined;
+}
+
+// ------------------------------------------------------------------ state
+
+let ready: ReadyInfo | undefined;
+let lastStore: StoreSummary | undefined;
+let showReserve = false;
+
+// ------------------------------------------------------------------ rendering helpers
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function receipt(reports: EventReport[]): string {
+  const parts: string[] = [];
+  for (const r of reports) {
+    if (r.wrote) parts.push(t("receipt.wrote", { id: r.wrote }));
+    for (const c of r.credited) {
+      if (c.relief > 0) parts.push(t("receipt.credited", { id: c.pebble, nats: formatNumber(c.relief, 1) }));
+      else parts.push(t("receipt.harmed", { id: c.pebble, nats: formatNumber(c.relief, 1) }));
+    }
+    if (r.reinstated) parts.push(t("receipt.reinstated", { id: r.reinstated }));
+    for (const id of r.toReserve) parts.push(t("receipt.toReserve", { id }));
+    for (const id of r.erased) parts.push(t("receipt.erased", { id }));
+  }
+  return parts.length ? parts.join(" · ") : t("receipt.nothing");
+}
+
+const tip = () => $("tip");
+
+function showTip(target: HTMLElement, tr: TokenTrace): void {
+  const box = tip();
+  box.replaceChildren();
+  const dl = el("dl");
+  const add = (k: Key, v: string) => {
+    dl.append(el("dt", undefined, t(k)), el("dd", undefined, v));
+  };
+  add("tip.readout", t(`readout.${tr.readout}` as Key));
+  add("tip.pOpen", formatNumber(tr.pOpen, 3));
+  add("tip.pClosed", formatNumber(tr.pClosed, 3));
+  add("tip.mass", formatNumber(tr.memoryMass, 3));
+  box.append(dl);
+  const head = el("div", undefined, tr.sources.length ? t("tip.sources") : t("tip.noSources"));
+  head.style.marginTop = "0.35rem";
+  box.append(head);
+  if (tr.sources.length) {
+    const ul = el("ul");
+    for (const s of tr.sources) ul.append(el("li", undefined, `#${s.pebble} (${formatNumber(s.mass, 2)}): ${s.text.trim()}`));
+    box.append(ul);
+  }
+  box.hidden = false;
+  const r = target.getBoundingClientRect();
+  const w = box.offsetWidth;
+  box.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, r.left))}px`;
+  box.style.top = `${r.bottom + 6}px`;
+}
+
+function tokenSpan(tr: TokenTrace): HTMLSpanElement {
+  const s = el("span", `tok ${tr.readout}`, tr.text);
+  s.tabIndex = 0;
+  s.dataset.readout = tr.readout;
+  s.addEventListener("mouseenter", () => showTip(s, tr));
+  s.addEventListener("focus", () => showTip(s, tr));
+  s.addEventListener("mouseleave", () => (tip().hidden = true));
+  s.addEventListener("blur", () => (tip().hidden = true));
+  return s;
+}
+
+function answerBox(labelKey: Key, lane: "open" | "closed"): { box: HTMLDivElement; body: HTMLSpanElement } {
+  const box = el("div", "answer");
+  box.dataset.lane = lane;
+  box.append(el("span", "label", t(labelKey)));
+  const body = el("span", "body");
+  box.append(body);
+  return { box, body };
+}
+
+function finishAnswer(box: HTMLDivElement, body: HTMLSpanElement, a: Answer): void {
+  body.replaceChildren();
+  if (a.unknown) {
+    body.append(el("span", "dk", t("talk.unknown")));
+    box.dataset.unknown = "true";
+  } else {
+    for (const tr of a.tokens) body.append(tokenSpan(tr));
+  }
+  box.dataset.text = a.text;
+  box.dataset.ids = a.tokens.map((x) => x.id).join(",");
+  const sp = el("span", "speed", t("talk.speed", { rate: formatNumber(a.tokensPerSecond, 0) }));
+  box.insertBefore(sp, box.firstChild);
+}
+
+// ------------------------------------------------------------------ talk
+
+async function say(text: string): Promise<void> {
+  const lines = text
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+  for (const line of lines) {
+    if (line.endsWith("?")) await askLine(line);
+    else await feedLine(line);
+  }
+  await refresh();
+}
+
+async function feedLine(line: string): Promise<EventReport[]> {
+  const li = el("li", "entry");
+  li.dataset.kind = "fed";
+  const p = el("p", "said");
+  p.append(el("span", "who", t("talk.you")), document.createTextNode(line));
+  const rc = el("p", "receipt", t("talk.thinking"));
+  li.append(p, rc);
+  addEntry(li);
+  const reports = await request<EventReport[]>({ type: "feed", text: `${line}\n` });
+  rc.textContent = receipt(reports);
+  li.dataset.wrote = reports.filter((r) => r.wrote).map((r) => r.wrote).join(",");
+  return reports;
+}
+
+async function askLine(q: string): Promise<{ open: Answer; closed: Answer }> {
+  const li = el("li", "entry");
+  li.dataset.kind = "asked";
+  const p = el("p", "said");
+  p.append(el("span", "who", t("talk.you")), document.createTextNode(q));
+  const answers = el("div", "answers");
+  const open = answerBox("talk.withMemory", "open");
+  const closed = answerBox("talk.memoryOff", "closed");
+  answers.append(open.box, closed.box);
+  li.append(p, answers);
+  addEntry(li);
+  const res = await request<{ open: Answer; closed: Answer }>(
+    { type: "ask", question: q },
+    {
+      onToken: (lane, tr) => (lane === "open" ? open : closed).body.append(tokenSpan(tr)),
+    },
+  );
+  finishAnswer(open.box, open.body, res.open);
+  finishAnswer(closed.box, closed.body, res.closed);
+  li.dataset.done = "true";
+  return res;
+}
+
+function addEntry(li: HTMLLIElement): void {
+  const list = $("transcript");
+  list.append(li);
+  $("transcript-empty").hidden = true;
+  list.scrollTop = list.scrollHeight;
+}
+
+// ------------------------------------------------------------------ pebbles and life
+
+async function refresh(): Promise<void> {
+  const [rows, store] = await Promise.all([
+    request<PebbleView[]>({ type: "pebbles", reserve: showReserve }),
+    request<StoreSummary>({ type: "store" }),
+  ]);
+  lastStore = store;
+  renderPebbles(rows);
+  renderLife(store);
+}
+
+function renderPebbles(rows: PebbleView[]): void {
+  const body = $("pebble-table").querySelector("tbody")!;
+  body.replaceChildren();
+  for (const p of [...rows].reverse()) {
+    const tr = el("tr");
+    tr.dataset.id = p.id;
+    tr.dataset.status = p.status;
+    if (p.pinned) tr.classList.add("pinned");
+    const text = el("td", undefined, p.text.trim());
+    text.title = `#${p.id}`;
+    const status = el("td");
+    status.append(el("span", `status ${p.status}`, t(`status.${p.status}` as Key)));
+    const actions = el("td", "actions");
+    const pin = el("button", "ghost", p.pinned ? t("pebbles.unpin") : t("pebbles.pin"));
+    pin.type = "button";
+    pin.addEventListener("click", async () => {
+      await request({ type: "pin", id: p.id, on: !p.pinned });
+      await refresh();
+    });
+    const forget = el("button", "ghost danger", t("pebbles.forget"));
+    forget.type = "button";
+    forget.addEventListener("click", async () => {
+      if (!confirm(t("pebbles.forget.confirm", { id: p.id }))) return;
+      await request({ type: "forget", id: p.id });
+      await refresh();
+    });
+    actions.append(pin, forget);
+    tr.append(
+      text,
+      el("td", undefined, t(`origin.${p.origin}` as Key)),
+      status,
+      el("td", "num", formatNumber(p.E, 1)),
+      el("td", "num", String(p.r - p.h)),
+      el("td", "num", t("pebbles.age.days", { n: p.ageDays })),
+      actions,
+    );
+    body.append(tr);
+  }
+  $("pebbles-empty").hidden = rows.length > 0;
+}
+
+function renderLife(s: StoreSummary): void {
+  $("pebble-count").textContent = t("pebbles.count", { live: s.live, reserve: s.reserve });
+  $("life-day").textContent = t("life.day", { day: s.day });
+  $("life-store").textContent = t("life.store", { bytes: formatBytes(s.bytes) });
+  document.body.dataset.stateHash = s.stateHash;
+}
+
+function renderVisit(info: ReadyInfo): void {
+  const v = info.visit;
+  const b = $("visits");
+  b.replaceChildren();
+  b.classList.toggle("warn", !v.first && !v.verified);
+  const say = (s: string) => b.append(el("div", undefined, s));
+  if (v.first) say(t("visits.first"));
+  else {
+    const days = formatDuration(v.secondsAway);
+    say(v.folded ? t("visits.back.folded", { days, pebbles: v.pebbles, folded: v.folded }) : t("visits.back", { days, pebbles: v.pebbles }));
+    if (v.recoveredFromBackup) say(t("visits.recovered"));
+    if (v.verified) say(t("visits.verified", { hash: v.foundHash.slice(0, 12) }));
+    else if (v.expectedHash) say(t("visits.mismatch", { expected: v.expectedHash.slice(0, 12), found: v.foundHash.slice(0, 12) }));
+  }
+  b.dataset.verified = String(v.verified);
+  b.hidden = false;
+}
+
+function renderExploratory(info: ReadyInfo): void {
+  const x = info.exploratory;
+  $("exploratory").hidden = !x.available;
+  $<HTMLInputElement>("exploratory-toggle").checked = x.applied;
+  const msg = $("exploratory-msg");
+  msg.textContent = x.error
+    ? t("life.nights.exploratory.failed", { error: x.error })
+    : x.applied
+      ? t("life.nights.exploratory.applied", { night: x.night ?? "?" })
+      : "";
+  document.body.dataset.exploratory = x.applied ? "applied" : x.available ? "available" : "none";
+}
+
+function renderFooter(info: ReadyInfo): void {
+  const m = $("foot-model");
+  const sha = info.baseSha256.slice(0, 12);
+  m.textContent = `${t("footer.model")}: maxgfr/poucet · poucet-30.q8_0.gguf ${sha}… · ${
+    info.filesVerified ? t("footer.verified") : ""
+  }`;
+  $("foot-runtime").textContent = `${t("footer.runtime")}: ${info.backend}`;
+  document.body.dataset.runtime = info.runtime;
+  document.body.dataset.backend = info.backend;
+}
+
+// ------------------------------------------------------------------ start
+
+const PHASES: Record<Progress["phase"], Key> = {
+  base: "load.base",
+  backbone: "load.backbone",
+  engine: "load.engine",
+  store: "load.store",
+  habit: "load.habit",
+};
+
+async function start(): Promise<void> {
+  const btn = $<HTMLButtonElement>("start");
+  btn.disabled = true;
+  $("progress").hidden = false;
+  $("load-error").hidden = true;
+  startWorker();
+  const s = settings();
+  const options: InitOptions = {
+    manifestUrl: new URL("manifest.json", document.baseURI).href,
+    runtime: s.runtime,
+    device: s.device,
+    gates: testGates(),
+    clockOffset: Number(params.get("clockOffset") ?? 0),
+    exploratory: localStorage.getItem(EXPLORATORY_KEY) === "1",
+  };
+  try {
+    ready = await request<ReadyInfo>(
+      { type: "init", options },
+      {
+        onProgress: (p) => {
+          $("progress-label").textContent = t(PHASES[p.phase]);
+          const bar = $<HTMLProgressElement>("progress-bar");
+          if (p.total) {
+            bar.value = (p.loaded ?? 0) / p.total;
+            $("progress-mb").textContent = t("load.mb", {
+              done: formatNumber((p.loaded ?? 0) / 1e6, 0),
+              total: formatNumber(p.total / 1e6, 0),
+            });
+          } else {
+            bar.removeAttribute("value");
+            $("progress-mb").textContent = "";
+          }
+        },
+      },
+    );
+  } catch (e) {
+    $("progress").hidden = true;
+    const err = $("load-error");
+    err.textContent = t("load.failed", { error: (e as Error).message });
+    err.hidden = false;
+    btn.disabled = false;
+    return;
+  }
+  localStorage.setItem(STARTED_KEY, "1");
+  $("progress").hidden = true;
+  btn.hidden = true;
+  $("app").hidden = false;
+  $("intro").classList.add("compact");
+  renderVisit(ready);
+  renderFooter(ready);
+  renderExploratory(ready);
+  await refresh();
+  document.body.dataset.ready = "true";
+  $<HTMLTextAreaElement>("line").focus();
+}
+
+function wire(): void {
+  const sel = $<HTMLSelectElement>("lang");
+  for (const l of LANGUAGES) sel.append(new Option(l.toUpperCase(), l));
+  const lang = initialLanguage();
+  sel.value = lang;
+  setLanguage(lang);
+  $("intro-size").textContent = t("intro.size", { mb: 153 });
+  sel.addEventListener("change", () => {
+    setLanguage(sel.value);
+    $("intro-size").textContent = t("intro.size", { mb: 153 });
+    if (ready) {
+      renderVisit(ready);
+      renderFooter(ready);
+      renderExploratory(ready);
+      void refresh();
+    }
+  });
+  $("start").addEventListener("click", () => void start());
+  const form = $<HTMLFormElement>("say");
+  const line = $<HTMLTextAreaElement>("line");
+  const send = $<HTMLButtonElement>("send");
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const text = line.value;
+    if (!text.trim() || send.disabled) return;
+    line.value = "";
+    send.disabled = true;
+    try {
+      await say(text);
+    } catch (e) {
+      addEntry(Object.assign(el("li", "entry error"), { textContent: t("error.generic", { error: (e as Error).message }) }));
+    } finally {
+      send.disabled = false;
+      line.focus();
+    }
+  });
+  line.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter" && !ev.shiftKey) {
+      ev.preventDefault();
+      form.requestSubmit();
+    }
+  });
+  $<HTMLInputElement>("show-reserve").addEventListener("change", (ev) => {
+    showReserve = (ev.target as HTMLInputElement).checked;
+    void refresh();
+  });
+  $("export").addEventListener("click", async () => {
+    const bytes = await request<Uint8Array>({ type: "exportDay" });
+    const url = URL.createObjectURL(new Blob([bytes as unknown as BlobPart], { type: "application/octet-stream" }));
+    const a = el("a");
+    a.href = url;
+    a.download = `poucet-day-${new Date().toISOString().slice(0, 10)}.pbs`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  });
+  $<HTMLInputElement>("import").addEventListener("change", async (ev) => {
+    const f = (ev.target as HTMLInputElement).files?.[0];
+    if (!f) return;
+    try {
+      const s = await request<StoreSummary>({ type: "importDay", bytes: new Uint8Array(await f.arrayBuffer()) });
+      $("life-msg").textContent = t("life.import.done", { pebbles: s.live + s.reserve });
+    } catch (e) {
+      $("life-msg").textContent = t("life.import.failed", { error: (e as Error).message });
+    }
+    await refresh();
+  });
+  $("reset").addEventListener("click", async () => {
+    if (!confirm(t("life.reset.confirm"))) return;
+    await request({ type: "resetStore" });
+    await refresh();
+  });
+  $<HTMLInputElement>("exploratory-toggle").addEventListener("change", (ev) => {
+    localStorage.setItem(EXPLORATORY_KEY, (ev.target as HTMLInputElement).checked ? "1" : "0");
+    location.reload();
+  });
+  const dlg = $<HTMLDialogElement>("settings");
+  $("open-settings").addEventListener("click", () => {
+    const s = settings();
+    for (const r of dlg.querySelectorAll<HTMLInputElement>("input[name=runtime]")) r.checked = r.value === s.runtime;
+    for (const r of dlg.querySelectorAll<HTMLInputElement>("input[name=device]")) r.checked = r.value === s.device;
+    dlg.showModal();
+  });
+  dlg.addEventListener("close", () => {
+    if (dlg.returnValue !== "apply") return;
+    const rt = dlg.querySelector<HTMLInputElement>("input[name=runtime]:checked")?.value;
+    const dv = dlg.querySelector<HTMLInputElement>("input[name=device]:checked")?.value;
+    if (rt) localStorage.setItem(RUNTIME_KEY, rt);
+    if (dv) localStorage.setItem(DEVICE_KEY, dv);
+    location.reload();
+  });
+  const flush = () => {
+    if (worker && ready) void request({ type: "save" }).catch(() => undefined);
+  };
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") flush();
+  });
+  window.addEventListener("pagehide", flush);
+  if (params.get("autostart") === "1" || localStorage.getItem(STARTED_KEY) === "1") void start();
+}
+
+// Programmatic access for the Playwright gates (tests/) and for curious visitors.
+declare global {
+  interface Window {
+    poucetDemo: {
+      request: typeof request;
+      say: typeof say;
+      feedLine: typeof feedLine;
+      askLine: typeof askLine;
+      ready: () => ReadyInfo | undefined;
+      store: () => StoreSummary | undefined;
+    };
+  }
+}
+window.poucetDemo = { request, say, feedLine, askLine, ready: () => ready, store: () => lastStore };
+
+wire();
