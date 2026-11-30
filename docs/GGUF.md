@@ -1,7 +1,7 @@
 # GGUF files of Poucet
 
-This is the byte-level contract between the Python exporter (`neoteny/export/gguf.py`,
-`neoteny/export/habit.py`) and the Rust engine (`crates/poucet-gguf`, `crates/poucet-engine`). It
+This is the byte-level contract between the Python exporter (`neoteny/export/gguf.py`; habit files,
+`neoteny/export/habit.py`, come with the night) and the Rust engine (`crates/poucet-gguf`, `crates/poucet-engine`). It
 refines SPEC §8.1–8.2; where the two differ, the decisions are listed in
 `docs/SPEC-NOTES-ENGINE.md`.
 
@@ -20,6 +20,10 @@ tensor data, each tensor padded with zeros to a multiple of 32
 
 - `string` is `u64 length | UTF-8 bytes` (no terminator). `bool` is one byte (0 or 1). An array is
   `u32 element_type | u64 count | elements`.
+- `neoteny/export/gguf.py` writes this container with numpy and `struct` (not the `gguf` package
+  that SPEC §8 names): every byte is pinned by the code, whatever the package version. Gate X0
+  (scripts/parity.sh) checks both directions on the fixture: the engine's file loaded into PyTorch
+  and exported again, and a file exported from PyTorch rewritten by the engine, are byte-identical.
 - Value types: 0 u8, 1 i8, 2 u16, 3 i16, 4 u32, 5 i32, 6 f32, 7 bool, 8 string, 9 array, 10 u64,
   11 i64, 12 f64.
 - Tensor types used: 0 F32, 1 F16, 2 Q4_0, 8 Q8_0 (the engine also reads 30 BF16).
@@ -98,17 +102,27 @@ tensor data, each tensor padded with zeros to a multiple of 32
 | 50 | `tokenizer.ggml.bos_token_id` | u32 | 0 | default 0 |
 | 51 | `tokenizer.ggml.eos_token_id` | u32 | 1 | default 1 |
 | 52 | `tokenizer.ggml.padding_token_id` | u32 | 2 | default 2 |
-| 53 | `poucet.tokenizer.pre` | string | `space-prefix-v1` | checked if present |
+| 53 | `poucet.tokenizer.pre` | string | `line-prefix-punct-v3` (Amendments 2–3) | required; any other value is refused |
 | 54 | `neoteny.prereg_sha256` | string | hex, may be empty | no |
 | 55 | `neoteny.commit` | string | may be empty | no |
 | 56 | `neoteny.seed` | u32 | | no |
 | 57 | `neoteny.steps` | u32 | | no |
+
+`poucet.port.kind` is not written: a base without it (or with `pointer`) is a pointer model
+(Amendment 5); the engine refuses `xattn` (the cross-attention port of Amendment 4, docs/SPEC-NOTES.md
+note 51, is not implemented by the engine).
 
 The engine reads every numeric key through a widening accessor, so a u64 or an f64 is accepted
 where a u32 or an f32 is listed; byte identity of course needs the listed types.
 
 ### 2.2 Tokenizer keys
 
+- `poucet.tokenizer.pre = line-prefix-punct-v3` names the pipeline of `neoteny/tokenizer.py`: NFC,
+  the line prefix space of Amendment 3 (a space before the first character of the text and after
+  every newline, when that character is neither a space nor a newline), then the pre-tokeniser
+  of Amendment 2 (`Split(" ?[^ \n!-/:-@\[-`{-~]+| ?[!-/:-@\[-`{-~]+|\n| ", isolated)`: ASCII
+  punctuation is its own pre-token) and `ByteLevel`. Added tokens are matched first; the
+  normaliser and the pre-tokeniser then run on each segment between them, as `tokenizers` does.
 - `tokenizer.ggml.tokens[i]` is the Hugging Face vocabulary string of id `i`, in the byte-level
   alphabet (GPT-2 `bytes_to_unicode`: space is `Ġ`, newline is `Ċ`). Special tokens are stored as
   their literal text (`<|bos|>`, …).

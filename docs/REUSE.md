@@ -28,5 +28,5 @@ skycmd (`https://github.com/maxgfr/skycmd`, Apache-2.0, same owner) was read at 
 | `sky-infer/src/s2/engine.rs` (cached static stream, early exits) | Consulted for the engine/session split and the parity harness that reached 9.5e-7; Poucet has no static stream or exits. |
 | `sky-infer/src/quant.rs` | Q8_0 decode at load comes from `poucet-gguf::dequantize` (the same ggml formats). |
 | `sky-infer/src/kernels.rs` `fast_exp`, `erf`, `gelu`, `softmax` | Replaced by `poucet-core/src/math.rs`: deterministic f32 `exp`, `ln`, `tanh`, `sin`, `cos` (Cephes polynomials, no platform libm) because native and WebAssembly must agree bit for bit; the MLP activation is `silu` (llama SwiGLU, SPEC amendment 1) built on that `exp`. |
-| `sky-infer/src/tokenizer` | Different tokenizer (Poucet is byte-level BPE with the space-prefix scanner of SPEC §3.4, written from scratch). |
+| `sky-infer/src/tokenizer` | Different tokenizer (Poucet is byte-level BPE with the line prefix space and the punctuation pre-tokens of SPEC §3.4 and Amendments 2–3, written from scratch). |
 | `sky-web/src/session.rs`, `router.rs` | Game and router sessions; only the idea of one wasm module owning all state was kept. |

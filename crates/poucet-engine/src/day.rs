@@ -8,7 +8,7 @@ use poucet_core::ops::dq8_into;
 use crate::config::{flags, Origin, Status};
 use crate::conflict::{addr_cos, beats, top_k, Cand};
 use crate::engine::{read_from_cand, read_logs, read_position, Engine, Pass};
-use crate::ledger::{credit, erase_action, Credit, EraseAction, EventView};
+use crate::ledger::{credit_as, erase_action, Credit, EraseAction, EventView, Relief};
 use crate::port::{log_p, Mix};
 use crate::store::{bigrams, is_distinct, Pebble};
 use crate::{Error, Result};
@@ -37,6 +37,34 @@ pub struct EventReport {
     /// Smallest distance of a decision statistic to its threshold in this event (write gate
     /// `|g − Q|`, credit `| |u| − ε |`), for the guard band of P5. `f32::INFINITY` if none.
     pub min_margin: f32,
+    /// Read set of each position of the event (pebble ids, conflict losers removed), for the
+    /// parity dumps (P4 compares them position by position).
+    pub read_sets: Vec<Vec<u64>>,
+    /// `log p^o` and `log p^c` of the gold token at each position of the event.
+    pub log_po: Vec<f32>,
+    pub log_pc: Vec<f32>,
+}
+
+/// Decisions of one event forced to a reference (gate P5 of SPEC §10).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Forced {
+    /// The write gate (`g > Q`, or open with an empty ring).
+    pub write: Option<bool>,
+    /// The branch of step 2 per credited pebble.
+    pub credits: Vec<(u64, Relief)>,
+}
+
+/// Guard-band forcing of gate P5: events whose decision statistic lies within the band of a
+/// threshold in the reference run are given the reference decision. Events are counted from 0
+/// when the forcing is installed, learning or not, in the order they are processed.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Forcing {
+    pub events: BTreeMap<u64, Forced>,
+    pub next_event: u64,
+    /// Events that had at least one forced decision.
+    pub forced_events: u64,
+    /// Forced decisions that differed from the engine's own.
+    pub changed: u64,
 }
 
 /// Split text into events: after each newline (kept at the end of its event) and after `.`, `?`
@@ -101,6 +129,15 @@ impl Engine {
     /// Process one event of at most `max_span` tokens.
     pub fn event(&mut self, toks: &[u32], origin: Origin, learn: bool) -> EventReport {
         assert!(!toks.is_empty() && toks.len() <= self.model.cfg.max_span);
+        let forced = self.forcing.as_mut().and_then(|f| {
+            let i = f.next_event;
+            f.next_event += 1;
+            let x = f.events.get(&i).cloned();
+            if x.is_some() {
+                f.forced_events += 1;
+            }
+            x
+        });
         let learn = learn && origin != Origin::SelfGen;
         self.update_day();
         let day = self.store.day;
@@ -118,6 +155,9 @@ impl Engine {
             to_reserve: Vec::new(),
             superseded: Vec::new(),
             min_margin: f32::INFINITY,
+            read_sets: Vec::new(),
+            log_po: Vec::new(),
+            log_pc: Vec::new(),
         };
         if learn {
             self.expire_parent(day, &mut rep);
@@ -161,6 +201,8 @@ impl Engine {
             let read = read_from_cand(&self.store, &cfg, &self.gates, &cand, q);
             let lpo = log_p(read.mix.prob(&read.scores, pc_gold, gold));
             need += lpo - log_p(pc_gold);
+            rep.log_po.push(lpo);
+            rep.log_pc.push(log_p(pc_gold));
             surprises.push(-lpo);
             if read.mix.mass > 0.5 {
                 success_any = true;
@@ -200,6 +242,10 @@ impl Engine {
                     .collect(),
             });
         }
+        rep.read_sets = records
+            .iter()
+            .map(|r| r.items.iter().map(|&(id, _)| id).collect())
+            .collect();
         let g = top3_sum(&surprises);
         rep.surprise = g;
         rep.need = need;
@@ -239,8 +285,24 @@ impl Engine {
         for (id, acc) in &to_credit {
             let p = self.store.get_mut(*id).expect("credited pebble exists");
             rep.min_margin = rep.min_margin.min((acc.relief.abs() - eps).abs());
-            rep.credited
-                .push(credit(p, acc.relief, acc.shadow, &view, &self.gates));
+            let natural = Relief::of(acc.relief, eps);
+            let class = forced
+                .as_ref()
+                .and_then(|f| f.credits.iter().find(|c| c.0 == *id))
+                .map_or(natural, |c| c.1);
+            if class != natural {
+                if let Some(f) = self.forcing.as_mut() {
+                    f.changed += 1;
+                }
+            }
+            rep.credited.push(credit_as(
+                p,
+                acc.relief,
+                class,
+                acc.shadow,
+                &view,
+                &self.gates,
+            ));
         }
 
         // 3. conflict: a loser that now beats its winner supersedes it
@@ -281,13 +343,19 @@ impl Engine {
         }
 
         // 5. write
-        let open = match q_thr {
+        let natural = match q_thr {
             None => true,
             Some(q) => {
                 rep.min_margin = rep.min_margin.min((g - q).abs());
                 g > q
             }
         };
+        let open = forced.as_ref().and_then(|f| f.write).unwrap_or(natural);
+        if open != natural {
+            if let Some(f) = self.forcing.as_mut() {
+                f.changed += 1;
+            }
+        }
         if open {
             let (addr, keys) = self.model.port.pebble_keys(&pass.rho, pass.n);
             if self.duplicate(&toks16, &addr).is_none() {
@@ -578,6 +646,9 @@ impl Engine {
             to_reserve: Vec::new(),
             superseded: Vec::new(),
             min_margin: f32::INFINITY,
+            read_sets: Vec::new(),
+            log_po: Vec::new(),
+            log_pc: Vec::new(),
         };
         self.evict(&mut rep);
         Ok(id)

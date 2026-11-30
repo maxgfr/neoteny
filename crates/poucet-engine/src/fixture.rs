@@ -9,7 +9,10 @@ use poucet_core::sampler::Rng;
 use poucet_gguf::{GgmlType, GgufWriter, OwnedValue};
 
 use crate::config::Origin;
-use crate::tokenizer::{bytes_to_unicode, pretokenize, TOKEN_TYPE_CONTROL, TOKEN_TYPE_NORMAL};
+use crate::tokenizer::{
+    bytes_to_unicode, prefix_lines, pretokenize, PRE_TOKENIZER, TOKEN_TYPE_CONTROL,
+    TOKEN_TYPE_NORMAL,
+};
 
 /// Sizes and constants of a random Poucet.
 #[derive(Clone, Debug)]
@@ -165,7 +168,8 @@ pub fn corpus(seed: u64, n: usize) -> Vec<String> {
         .collect()
 }
 
-/// Train a byte-level BPE on `texts` (pre-tokenised by the engine's scanner) up to `vocab`
+/// Train a byte-level BPE on `texts` (normalised with the line prefix space and pre-tokenised by
+/// the engine's scanner, as the engine encodes them) up to `vocab`
 /// tokens; 8 special tokens come first. Ties between pair counts go to the smallest pair of
 /// strings. Unfilled slots get never-produced filler tokens.
 pub fn train_bpe(texts: &[String], vocab: usize) -> (Vec<String>, Vec<String>, Vec<i32>) {
@@ -188,7 +192,7 @@ pub fn train_bpe(texts: &[String], vocab: usize) -> (Vec<String>, Vec<String>, V
     }
     let mut counts: HashMap<String, u64> = HashMap::new();
     for t in texts {
-        for p in pretokenize(t) {
+        for p in pretokenize(&prefix_lines(t)) {
             *counts.entry(p.to_string()).or_default() += 1;
         }
     }
@@ -363,7 +367,7 @@ fn build_raw(
     .add_kv("tokenizer.ggml.bos_token_id", 0u32)
     .add_kv("tokenizer.ggml.eos_token_id", 1u32)
     .add_kv("tokenizer.ggml.padding_token_id", 2u32)
-    .add_kv("poucet.tokenizer.pre", "space-prefix-v1")
+    .add_kv("poucet.tokenizer.pre", PRE_TOKENIZER)
     .add_kv("neoteny.prereg_sha256", "")
     .add_kv("neoteny.commit", "")
     .add_kv("neoteny.seed", spec.seed as u32)

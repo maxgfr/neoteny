@@ -23,7 +23,7 @@ done
 mkdir -p target/bench
 if [[ $build == 1 ]]; then
   cargo build --release -p poucet-cli >&2
-  scripts/build_wasm.sh >&2
+  scripts/build_wasm.sh --with-relaxed >&2
 fi
 cli=target/release/poucet
 if [[ -z "$model" ]]; then

@@ -7,11 +7,14 @@
 //!                 [--events OUT.jsonl]
 //! poucet parity dump --model M [--habit H] [--state S.pbs] --out DIR
 //!                 [--strings STR.jsonl] [--tokens SEQS.txt] [--stream STREAM.jsonl]
+//!                 [--force FORCE.jsonl]
 //! poucet bench    [--model M | --size poucet30|poucet7|test] [--tokens N] [--pebbles N]
 //!                 [--reserve N]
 //! poucet fixture  --out M.gguf [--size test|poucet7|poucet30] [--seed N] [--type f32|f16|q8_0]
 //! poucet stream   --out STREAM.jsonl [--seed N] [--days N] [--facts N]
 //! poucet info     --model M
+//! poucet rewrite  --model M --out-model OUT.gguf [--state S.pbs --out-state OUT.pbs]
+//! poucet store    --model M --out S.pbs [--pebbles N] [--seed N] [--unix T]
 //! ```
 
 use std::collections::HashMap;
@@ -20,7 +23,7 @@ use std::time::Instant;
 
 use poucet_engine::bench::{self, BenchOptions};
 use poucet_engine::fixture::{build_gguf, scripted_stream, FixtureSpec};
-use poucet_engine::json::{Json, Obj};
+use poucet_engine::json::Obj;
 use poucet_engine::parity;
 use poucet_engine::{Engine, GenOptions};
 use poucet_gguf::GgmlType;
@@ -196,71 +199,57 @@ fn cmd_parity(a: &Args) -> Res<()> {
     let out = a.req("out")?;
     std::fs::create_dir_all(out).map_err(|e| format!("{out}: {e}"))?;
     let mut e = load_engine(a)?;
-    let mut manifest = Obj::new()
-        .str("base_sha256", &e.base_sha256_hex())
-        .u64("vocab_size", e.cfg().vocab_size as u64)
-        .str(
-            "kernel_order",
-            if cfg!(feature = "scalar-reference") {
-                "index"
-            } else {
-                "lane4"
-            },
-        );
-    if let Some(p) = a.get("strings") {
-        let text = String::from_utf8(read(p)?).map_err(|e| e.to_string())?;
-        let strings: Vec<String> = text
-            .lines()
-            .filter(|l| !l.trim().is_empty())
-            .map(|l| {
-                let j = Json::parse(l)?;
-                let s = j.as_str().or_else(|| j.get("text").and_then(Json::as_str));
-                s.map(str::to_string)
-                    .ok_or("expected a string or {\"text\": ...}".into())
-            })
-            .collect::<Res<_>>()?;
-        write(
-            &format!("{out}/tokens.jsonl"),
-            parity::dump_tokens(&e, &strings).as_bytes(),
-        )?;
-        manifest = manifest.u64("strings", strings.len() as u64);
+    let text = |k: &str| -> Res<Option<String>> {
+        a.get(k)
+            .map(|p| String::from_utf8(read(p)?).map_err(|e| format!("{p}: {e}")))
+            .transpose()
+    };
+    let inputs = parity::DumpInputs {
+        strings: text("strings")?,
+        tokens: text("tokens")?,
+        stream: text("stream")?,
+        force: text("force")?,
+    };
+    for (name, bytes) in parity::dump(&mut e, &inputs).map_err(|e| e.to_string())? {
+        write(&format!("{out}/{name}"), &bytes)?;
     }
-    if let Some(p) = a.get("tokens") {
-        let text = String::from_utf8(read(p)?).map_err(|e| e.to_string())?;
-        let seqs = parity::parse_sequences(&text).map_err(|e| e.to_string())?;
-        write(
-            &format!("{out}/logits.f32"),
-            &parity::dump_logits(&e, &seqs),
-        )?;
-        let lens: Vec<u64> = seqs.iter().map(|s| s.len() as u64).collect();
-        manifest = manifest.u64s("sequence_lengths", &lens);
-        if !e.store.pebbles.is_empty() {
-            write(
-                &format!("{out}/reads.jsonl"),
-                parity::dump_reads(&mut e, &seqs).as_bytes(),
-            )?;
-        }
-    }
-    if let Some(p) = a.get("stream") {
-        let text = String::from_utf8(read(p)?).map_err(|e| e.to_string())?;
-        let events = parity::parse_stream(&text).map_err(|e| e.to_string())?;
-        let lines = parity::replay(&mut e, &events).map_err(|e| e.to_string())?;
-        write(&format!("{out}/events.jsonl"), lines.as_bytes())?;
-        let snap = e.snapshot();
-        write(&format!("{out}/state.pbs"), &snap)?;
-        let mut pebs = String::new();
-        for p in &e.store.pebbles {
-            pebs.push_str(&parity::pebble_json(&e, p));
-            pebs.push('\n');
-        }
-        write(&format!("{out}/pebbles.jsonl"), pebs.as_bytes())?;
-        manifest = manifest.str("state_sha256", &e.state_hash());
-    }
-    write(
-        &format!("{out}/manifest.json"),
-        manifest.finish().as_bytes(),
-    )?;
     eprintln!("wrote {out}");
+    Ok(())
+}
+
+/// Gate X0 (Rust half): rewrite a GGUF file from its parsed form, and a PBS1 file by restoring it
+/// on that base and taking a snapshot. Both must give back the input bytes.
+fn cmd_rewrite(a: &Args) -> Res<()> {
+    let model = read(a.req("model")?)?;
+    let g = poucet_gguf::Gguf::parse(&model).map_err(|e| e.to_string())?;
+    let bytes = poucet_gguf::GgufWriter::from_gguf(&g)
+        .and_then(|w| w.to_bytes())
+        .map_err(|e| e.to_string())?;
+    write(a.req("out-model")?, &bytes)?;
+    if let Some(s) = a.get("state") {
+        let mut e = Engine::load(&model).map_err(|e| e.to_string())?;
+        let rep = e.restore(&read(s)?).map_err(|e| e.to_string())?;
+        if !rep.base_match {
+            return Err(format!("{s}: written for another base (it was re-keyed)"));
+        }
+        write(a.req("out-state")?, &e.snapshot())?;
+    }
+    Ok(())
+}
+
+/// A store of `--pebbles N` live pebbles with seeded random cues and spans, keyed by the model
+/// from their text (`<|bos|>` + cue + span in a fresh context): the fixed store of gate P3.
+fn cmd_store(a: &Args) -> Res<()> {
+    let mut e = Engine::load(&read(a.req("model")?)?).map_err(|e| e.to_string())?;
+    e.set_clock(a.num("unix", 1_780_000_000u64)?);
+    e.fill_random_pebbles(a.num("pebbles", 2048usize)?, 0, a.num("seed", 7u64)?);
+    e.rekey_all();
+    write(a.req("out")?, &e.snapshot())?;
+    eprintln!(
+        "{} pebbles, state {}",
+        e.store.pebbles.len(),
+        e.state_hash()
+    );
     Ok(())
 }
 
@@ -341,8 +330,10 @@ fn main() -> ExitCode {
         Some("fixture") => cmd_fixture(&a),
         Some("stream") => cmd_stream(&a),
         Some("info") => cmd_info(&a),
+        Some("rewrite") => cmd_rewrite(&a),
+        Some("store") => cmd_store(&a),
         _ => Err(
-            "usage: poucet <run|replay|parity dump|bench|fixture|stream|info> [options] \
+            "usage: poucet <run|replay|parity dump|bench|fixture|stream|info|rewrite|store> [options] \
                   (see the crate documentation)"
                 .into(),
         ),

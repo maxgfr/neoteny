@@ -4,9 +4,9 @@ Text is cut into events; each event is read through the port, credited to the pe
 and may write a pebble, reinstate one from the reserve, and trigger erasure or eviction.
 
 Context rules (SPEC §9.3 and docs/SPEC-NOTES.md):
-- the context starts with <|bos|>; every input line is followed by a newline token that belongs to
-  no event; a line is cut after `. ? !` followed by a space (the space stays with the next
-  event, as in running text) and every 32 tokens;
+- the context starts with <|bos|>; a newline ends the event that holds it; text is also cut after
+  `. ? !` followed by a space (the space stays with the next event, as in running text) and every
+  32 tokens (docs/SPEC-NOTES.md note 8, the engine's `split_events`);
 - when appending a token makes the context 256 tokens long, the oldest 128 are dropped and the
   remaining 128 recomputed from position 0; outputs of earlier tokens are those computed before.
 """
@@ -36,13 +36,14 @@ from neoteny.model import Poucet
 from neoteny.port import mixture, q8_int
 from neoteny.store import F32, ORIGIN_NAMES, Flag, Origin, Pebble, Status, Store, inc32
 
-_SPLIT_RE = re.compile(r"(?<=[.?!]) (?=\S)")
+_SPLIT_RE = re.compile(r"(?<=[.?!])(?= )")
+_LINE_RE = re.compile(r"(?<=\n)")
 
 
 def split_line(line: str) -> list[str]:
-    """Cut a line after `. ? !` followed by a space; the space opens the next piece."""
-    parts = _SPLIT_RE.split(line)
-    return [p if i == 0 else " " + p for i, p in enumerate(parts) if p]
+    """Cut a line after `. ? !` followed by a space; the space opens the next piece (as the engine's
+    `split_events`: any space, even one that ends the line)."""
+    return [p for p in _SPLIT_RE.split(line) if p]
 
 
 @dataclass
@@ -151,7 +152,7 @@ class Day:
     def set_clock(self, unix: int) -> None:
         """Injected clock: day = floor((clock - birth_unix) / 86400), never decreasing; birth_unix is
         set by the first call on a fresh store."""
-        if self.store.birth_unix == 0 and not self.store.live and not self.store.reserve:
+        if self.store.birth_unix == 0 and not self.store.live and not self.store.reserve and self.store.next_id == 1:
             self.store.birth_unix = int(unix)
         self.clock = int(unix)
         self.store.day = max(self.store.day, (self.clock - self.store.birth_unix) // 86400)
@@ -164,7 +165,7 @@ class Day:
         `. ? !` followed by a space the event ends and the space opens the next one. Every piece is
         tokenised separately and cut every 32 tokens; empty pieces are dropped."""
         out = []
-        for line in text.splitlines(keepends=True):
+        for line in (x for x in _LINE_RE.split(text) if x):  # at "\n" only, as the engine
             nl = line.endswith("\n")
             body = line[:-1] if nl else line
             pieces = split_line(body)
@@ -332,7 +333,9 @@ class Day:
         c, store = self.c, self.store
         learning = learn and org != Origin.SELF
         expired = expire_parent(store, store.day, c) if learning else []
-        cue = self.hist[-self.cfg.max_cue :]
+        # the last <= 16 tokens before the event, a leading <|bos|> excluded (docs/STORE.md)
+        start = 1 if self.hist and self.hist[0] == BOS else 0
+        cue = self.hist[max(start, len(self.hist) - self.cfg.max_cue) :]
         prev = self.last
         outs = self._advance(tokens)
         positions = [prev] + outs[:-1]  # position t predicts tokens[t]
@@ -416,6 +419,7 @@ class Day:
                 addr=a8,
                 keys=k8,
                 g=F32(g),
+                last_hit_day=self.store.day,
             )
         )
         return pid

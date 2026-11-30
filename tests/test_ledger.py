@@ -80,7 +80,9 @@ def test_keep_best_four_returns():
     p = peb(1)
     for i, rel in enumerate([0.5, 0.1, 0.9, 0.3, 0.7, 0.2]):
         keep_return(p, Return([], [i], F32(rel), i, 0), 4)
-    assert sorted(float(r.relief) for r in p.returns) == sorted([F32(0.5), F32(0.9), F32(0.3), F32(0.7)])
+    assert [float(r.relief) for r in p.returns] == [F32(0.9), F32(0.7), F32(0.5), F32(0.3)]  # highest first
+    keep_return(p, Return([], [9], F32(0.7), 9, 0), 4)  # a tie keeps the older return first
+    assert [r.tokens for r in p.returns] == [[2], [4], [9], [0]]
 
 
 def test_conflict_rule():

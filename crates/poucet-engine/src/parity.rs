@@ -9,11 +9,23 @@ use crate::hash::{hex, sha256};
 use crate::json::{push_f32, Json, Obj};
 use crate::model::Context;
 use crate::port::log_p;
+use crate::state;
 use crate::store::Pebble;
 use crate::{Error, Result};
 
 /// One line of `events.jsonl`.
 pub fn event_json(i: usize, r: &EventReport) -> String {
+    let reads = format!(
+        "[{}]",
+        r.read_sets
+            .iter()
+            .map(|s| format!(
+                "[{}]",
+                s.iter().map(u64::to_string).collect::<Vec<_>>().join(",")
+            ))
+            .collect::<Vec<_>>()
+            .join(",")
+    );
     let credited: Vec<String> = r
         .credited
         .iter()
@@ -44,6 +56,9 @@ pub fn event_json(i: usize, r: &EventReport) -> String {
             "min_margin",
             r.min_margin.is_finite().then_some(r.min_margin),
         )
+        .raw("reads", &reads)
+        .f32s("log_po", &r.log_po)
+        .f32s("log_pc", &r.log_pc)
         .finish()
 }
 
@@ -125,17 +140,38 @@ pub fn stream_jsonl(events: &[ScriptedEvent]) -> String {
 
 /// Feed a stream (clock set before each line) and return the JSONL of every event report.
 pub fn replay(e: &mut Engine, events: &[ScriptedEvent]) -> Result<String> {
-    let mut out = String::new();
+    replay_with_writes(e, events).map(|(lines, _)| lines)
+}
+
+/// [`replay`], plus one `written.jsonl` line per pebble written: its id with the hex of its int8
+/// address and keys as they were after the stream line that wrote it (`null` if the line already
+/// erased it), so that P4 compares the keys of every write, not only of the survivors.
+pub fn replay_with_writes(e: &mut Engine, events: &[ScriptedEvent]) -> Result<(String, String)> {
+    let (mut out, mut written) = (String::new(), String::new());
     let mut i = 0;
     for ev in events {
         e.set_clock(ev.unix);
-        for r in e.feed(&ev.text, ev.origin, ev.learn)? {
-            out.push_str(&event_json(i, &r));
+        let reps = e.feed(&ev.text, ev.origin, ev.learn)?;
+        for r in &reps {
+            out.push_str(&event_json(i, r));
             out.push('\n');
             i += 1;
         }
+        for id in reps.iter().filter_map(|r| r.wrote) {
+            let keys = e.store.get(id).map(|p| {
+                let bytes: Vec<u8> = p.addr.iter().chain(&p.keys).map(|&x| x as u8).collect();
+                hex(&bytes)
+            });
+            let mut o = Obj::new().u64("id", id);
+            o = match keys {
+                Some(k) => o.str("keys", &k),
+                None => o.raw("keys", "null"),
+            };
+            written.push_str(&o.finish());
+            written.push('\n');
+        }
     }
-    Ok(out)
+    Ok((out, written))
 }
 
 /// SHA-256 over the replay's event lines and the final snapshot: equal digests mean the same
@@ -258,4 +294,132 @@ pub fn parse_sequences(text: &str) -> Result<Vec<Vec<u32>>> {
                 .collect()
         })
         .collect()
+}
+
+/// Parse a strings file (P1): one JSON value per line, a string or `{"text": "..."}`.
+pub fn parse_strings(text: &str) -> Result<Vec<String>> {
+    text.lines()
+        .enumerate()
+        .filter(|(_, l)| !l.trim().is_empty())
+        .map(|(n, l)| {
+            let j = Json::parse(l).map_err(|e| Error::Input(format!("line {}: {e}", n + 1)))?;
+            j.as_str()
+                .or_else(|| j.get("text").and_then(Json::as_str))
+                .map(str::to_string)
+                .ok_or_else(|| {
+                    Error::Input(format!(
+                        "line {}: expected a string or {{\"text\": ...}}",
+                        n + 1
+                    ))
+                })
+        })
+        .collect()
+}
+
+/// Parse a forcing file (P5): one line per forced event, `{"event": i, "write": true|false|null,
+/// "credits": [[pebble, "positive"|"harm"|"small"], ...]}`.
+pub fn parse_forcing(text: &str) -> Result<crate::day::Forcing> {
+    use crate::day::{Forced, Forcing};
+    use crate::ledger::Relief;
+    let mut f = Forcing::default();
+    for (n, line) in text.lines().enumerate() {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let bad = |m: &str| Error::Input(format!("forcing line {}: {m}", n + 1));
+        let j = Json::parse(line).map_err(|e| bad(&e))?;
+        let i = j
+            .get("event")
+            .and_then(Json::as_f64)
+            .ok_or_else(|| bad("no event"))? as u64;
+        let write = j.get("write").and_then(Json::as_bool);
+        let mut credits = Vec::new();
+        for c in j.get("credits").and_then(Json::as_arr).unwrap_or(&[]) {
+            let c = c
+                .as_arr()
+                .ok_or_else(|| bad("a credit is [pebble, class]"))?;
+            let (Some(id), Some(class)) = (
+                c.first().and_then(Json::as_f64),
+                c.get(1).and_then(Json::as_str).and_then(Relief::parse),
+            ) else {
+                return Err(bad("a credit is [pebble, \"positive\"|\"harm\"|\"small\"]"));
+            };
+            credits.push((id as u64, class));
+        }
+        f.events.insert(i, Forced { write, credits });
+    }
+    Ok(f)
+}
+
+/// Inputs of a parity dump, as the text of the files given to `poucet parity dump`.
+#[derive(Clone, Debug, Default)]
+pub struct DumpInputs {
+    /// `--strings` (P1).
+    pub strings: Option<String>,
+    /// `--tokens` (P2, P3).
+    pub tokens: Option<String>,
+    /// `--stream` (P4, P5, P6).
+    pub stream: Option<String>,
+    /// `--force` (P5): decisions forced to the reference, applied to the stream's events.
+    pub force: Option<String>,
+}
+
+/// The parity dump of SPEC §10 on a loaded engine (habit applied and state restored by the
+/// caller): the files of docs/PARITY.md as `(name, bytes)`, `manifest.json` last. Shared by the
+/// native CLI and the WebAssembly module, so the two write the same files from the same code.
+/// `restored.pbs` is the snapshot taken before anything else runs (after a restore it must equal
+/// the restored file byte for byte, gate P6).
+pub fn dump(e: &mut Engine, inp: &DumpInputs) -> Result<Vec<(String, Vec<u8>)>> {
+    let mut files: Vec<(String, Vec<u8>)> = Vec::new();
+    let order = if cfg!(feature = "scalar-reference") {
+        "index"
+    } else {
+        "lane4"
+    };
+    let restored = e.snapshot();
+    let mut manifest = Obj::new()
+        .str("base_sha256", &e.base_sha256_hex())
+        .u64("vocab_size", e.cfg().vocab_size as u64)
+        .str("kernel_order", order)
+        .str("restored_sha256", &hex(&sha256(&restored)));
+    files.push(("restored.pbs".into(), restored));
+    if let Some(text) = &inp.strings {
+        let strings = parse_strings(text)?;
+        files.push(("tokens.jsonl".into(), dump_tokens(e, &strings).into_bytes()));
+        manifest = manifest.u64("strings", strings.len() as u64);
+    }
+    if let Some(text) = &inp.tokens {
+        let seqs = parse_sequences(text)?;
+        files.push(("logits.f32".into(), dump_logits(e, &seqs)));
+        let lens: Vec<u64> = seqs.iter().map(|s| s.len() as u64).collect();
+        manifest = manifest.u64s("sequence_lengths", &lens);
+        if !e.store.pebbles.is_empty() {
+            files.push(("reads.jsonl".into(), dump_reads(e, &seqs).into_bytes()));
+        }
+    }
+    if let Some(text) = &inp.force {
+        e.forcing = Some(parse_forcing(text)?);
+    }
+    if let Some(text) = &inp.stream {
+        let events = parse_stream(text)?;
+        let (lines, written) = replay_with_writes(e, &events)?;
+        files.push(("events.jsonl".into(), lines.into_bytes()));
+        files.push(("written.jsonl".into(), written.into_bytes()));
+        let snap = state::write(&e.store);
+        manifest = manifest.str("state_sha256", &hex(&sha256(&snap)));
+        files.push(("state.pbs".into(), snap));
+        let mut pebs = String::new();
+        for p in &e.store.pebbles {
+            pebs.push_str(&pebble_json(e, p));
+            pebs.push('\n');
+        }
+        files.push(("pebbles.jsonl".into(), pebs.into_bytes()));
+    }
+    if let Some(f) = e.forcing.take() {
+        manifest = manifest
+            .u64("forced_events", f.forced_events)
+            .u64("forced_changes", f.changed);
+    }
+    files.push(("manifest.json".into(), manifest.finish().into_bytes()));
+    Ok(files)
 }
