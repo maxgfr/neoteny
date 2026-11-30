@@ -111,6 +111,10 @@ def sha256_file(path: str | Path) -> str:
     return h.hexdigest()
 
 
+def kill_requested(stage: str, value: int) -> bool:
+    return os.environ.get(KILL_ENV, "") == f"{stage}:{value}"
+
+
 def maybe_kill(stage: str, value: int) -> None:
     """J0: `NEOTENY_KILL_AFTER=<stage>:<value>` ends the process right after that checkpoint was
     written, as a preemption would, so that the next run must resume from it."""

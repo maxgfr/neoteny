@@ -33,7 +33,7 @@ from neoteny.eval.metrics import cloze_items, perplexity
 from neoteny.eval.probes import evaluate_lineage, item_probes, never_stated_probes, old_abilities
 from neoteny.export.habit import write_habit_gguf
 from neoteny.habit import Habit, bare_copy
-from neoteny.jobsutil import (Timer, day_constants, gates_for_job, load_data, load_model_ckpt, load_pickle, maybe_kill,
+from neoteny.jobsutil import (Timer, day_constants, gates_for_job, kill_requested, load_data, load_model_ckpt, load_pickle, maybe_kill,
                               save_pickle, sha256_file, write_json)
 from neoteny.night import Night, NightConfig, SuiteItems, View
 from neoteny.store import Flag, Store
@@ -275,10 +275,26 @@ def eval_task(a: PilotArgs, arm: str, n: int) -> dict:
 # ----------------------------------------------------------------- the loop
 
 
+def _watch_parent(ppid: int) -> None:
+    """Worker initialiser: exit when the parent is gone (a killed or preempted job must not leave
+    workers blocked on the task queue)."""
+    import threading
+    import time
+
+    def watch() -> None:
+        while True:
+            if os.getppid() != ppid:
+                os._exit(0)
+            time.sleep(1.0)
+
+    threading.Thread(target=watch, daemon=True).start()
+
+
 def _pool(a: PilotArgs):
     if a.procs <= 1:
         return None
-    return ProcessPoolExecutor(max_workers=a.procs, mp_context=get_context("spawn"))
+    return ProcessPoolExecutor(max_workers=a.procs, mp_context=get_context("spawn"), initializer=_watch_parent,
+                               initargs=(os.getpid(),))
 
 
 def _map(pool, fn, jobs: list[tuple]) -> list:
@@ -330,6 +346,9 @@ def run_pilot(a: PilotArgs, resume: bool = True) -> dict:
             write_json(prog_p, prog)
             print(json.dumps({"night": n, "groups": len(groups), "seconds": rec["seconds"],
                               "committed": {r["arm"]: r.get("committed") for r in nres if r.get("trained", True)}}), flush=True)
+            if kill_requested("night", n) and pool is not None:
+                pool.shutdown(wait=True, cancel_futures=True)
+                pool = None
             maybe_kill("night", n)
     finally:
         if pool is not None:
