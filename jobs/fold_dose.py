@@ -62,8 +62,8 @@ from neoteny.config import BOS
 from neoteny.eval.blimp import blimp_accuracy, load_blimp, sample_pairs
 from neoteny.eval.metrics import cloze_items, perplexity
 from neoteny.eval.probes import Probe, answer_probes
-from neoteny.export.habit import export_peft, write_habit_gguf
-from neoteny.habit import bare_copy
+from neoteny.export.habit import export_peft, load_habit_gguf, read_gguf, write_habit_gguf
+from neoteny.habit import Habit, bare_copy
 from neoteny.jobsutil import (Timer, device_auto, env_info, gates_for_job, load_base, load_data, maybe_kill, save_torch,
                               write_json)
 from neoteny.night import Night, NightConfig, SuiteItems, text_view
@@ -123,6 +123,8 @@ def main() -> None:
     m3b.add_argument("--beta-canon", type=float, nargs="+", default=None)
     m3b.add_argument("--canon-share", type=float, nargs="+", default=None)
     m3b.add_argument("--only", nargs="+", default=None, help="run only these configuration names of the grid")
+    m3b.add_argument("--verify-habit", nargs="+", default=None,
+                     help="habit GGUF files to read with G1's readings (the file as the browser loads it), then exit")
     m3b.add_argument("--canon-seqs", type=int, default=512, help="packed canon replay sequences per replay kind")
     m3b.add_argument("--suite-canon", type=int, default=40)
     m3b.add_argument("--suite-blimp", type=int, default=50)
@@ -180,6 +182,18 @@ def main() -> None:
 
     before = read(bare_copy(base).to(dev).eval())
     trivial = float(np.mean(trivial_em([p.relation for p in probes], [p.answer for p in probes], mfv)))
+    if a.grid in M3B_GRIDS and a.verify_habit:
+        for path in a.verify_habit:  # the exported file, Q8_0 matrices or F16 factors, read back
+            kvs, _ = read_gguf(path)
+            rank = int(kvs["poucet.habit.rank"])
+            m = bare_copy(base).to(dev).eval()
+            h = Habit(m, f"rank{rank}" if rank else "full")
+            load_habit_gguf(path, h)
+            r = {"habit": path, "scale": float(kvs["poucet.habit.scale"]), "before": before, "after": read(m),
+                 "exploratory": EXPLORATORY}
+            write_json(out / "verify" / (Path(path).parent.name + ".json"), r)
+            print("M3B VERIFY", json.dumps(r), flush=True)
+        return
     if a.grid in M3B_GRIDS:
         run_m3b(a, g, data, base, consts, dev, out, store, pids, views_by_pid, canon_facts, blimp, human, read, before,
                 trivial, base_sha, base_file)
