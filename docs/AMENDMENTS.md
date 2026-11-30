@@ -44,3 +44,60 @@ engine (gate X0): `poucet.activation = "swiglu"`, MLP tensors `blk.{i}.mlp.gate.
 `blk.{i}.mlp.up.weight`, `blk.{i}.mlp.down.weight` in that order within the canonical key and
 tensor order, no `general.alignment` key, habit adapters `habit.blk.{i}.mlp.{gate,up,down}.{A,B}`.
 `neoteny/export/hf.py` already uses the GGUF ↔ Hugging Face name mapping of docs/GGUF.md §2.3.
+
+## Amendment 2 — punctuation is its own pre-token (2026-11-30)
+
+Source: issue maxgfr/neoteny#10. Decided after the K0c diagnosis (docs/M0.md, "K0c diagnosis")
+and before any rerun of K0c; nothing below was chosen by looking at a rerun.
+
+**Diagnosis.** K0c failed (open EM about 50%) on the *last* token of the value, whatever its
+length. The answer's tokens occur verbatim in the gold pebble for only 52% of the held-out facts:
+the pre-tokeniser of SPEC §3.4 splits on spaces only, so punctuation fuses with the last subword
+of the word before it (`" Togon"` is `ĠT og on`, `" Togon."` is `ĠT og on.`), and 51% of the train
+statement frames put punctuation right after the value. Where the value is verbatim in the
+pebble, the pointer picks the gold entry at the last token (0.89) and `argmax p^o` is right
+(0.96); where it is not, the token to copy does not exist in the store and `argmax p^o` is right
+in 0.16 of the cases. The three candidate causes named in the issue were checked: (a) wrong
+offset and (b) another pebble are not the failure (another pebble wins ≤ 1% of the time; at the
+middle token of 3-token values `argmax p^o` is right 97% of the time); (c) the sentinel does take
+the mass back at the last token, but because the token is absent from the store.
+
+**Decision.** The fix belongs to the tokenizer, not the port: a copy mechanism over tokens needs a
+word to be cut into the same tokens wherever it occurs. The pre-tokeniser now isolates the 32
+ASCII punctuation characters (Python's `string.punctuation`: U+0021–U+002F, U+003A–U+0040,
+U+005B–U+0060, U+007B–U+007E). The span-continuation term proposed in the issue (CopyNet's
+selective read) is **not** adopted: the diagnosis shows the pointer already moves to the next
+entry of the span (the memory argmax at the 2nd position is the successor of the 1st in 89% of
+cases), so it would add a recursion to the day and the engine without addressing the failure.
+
+**Exact rule.** Normaliser NFC (unchanged), then
+
+```
+Split(Regex(" ?[^ \n!-/:-@\[-`{-~]+| ?[!-/:-@\[-`{-~]+|\n| "), behavior="isolated")
+ByteLevel(add_prefix_space=False, use_regex=False)                       (unchanged)
+```
+
+i.e., scanning left to right, a piece is (1) an optional space and the longest run of characters
+that are neither space, newline nor ASCII punctuation, or (2) an optional space and the longest
+run of ASCII punctuation, or (3) a newline, or (4) a lone space. All four classes are ASCII, so a
+byte scanner is exact on UTF-8; non-ASCII punctuation (`—`, `’`) stays with its word. Name of the
+rule: `space-prefix-punct-v2` (was `space-prefix-v1`). Reference scanner: `neoteny.tokenizer.
+pretokenize`, tested against the regex on random strings (`tests/test_tokenizer.py`).
+
+**What it changes in the data.** The tokenizer is retrained by the same build (SPEC §3.4, note 44:
+provisional world, tokenizer, final world by rejection to ≤ 3-token names and values, memmaps), so
+the final world's names, the held-out facts and the token counts change. The new data is built by
+`jobs/build_data.py` into `hf://buckets/maxgfr/neoteny/k0c/data-a2/` and is not published to the
+dataset repo until the engine follows. K0c is rerun on it with the protocol, sizes, seeds and
+threshold of docs/M0.md unchanged (Poucet-7, 2,000 steps, open EM ≥ 90% and closed EM ≤ trivial
++ 3 points in ≥ 2 of 3 seeds).
+
+**Known residuals, stated before the rerun.** 4.5% of the train statement frames put the value at
+the start of a sentence, where it has no leading space and tokenizes differently from the answer;
+the rule does not cover that case. The diagnosis also showed the pointer copying past the end of
+verbatim 2-token values (newline predicted in 56–80% of those cases). Neither is addressed here.
+
+**What changes in the engine later (separate issue, after K0c passes).** Listed in
+docs/SPEC-NOTES.md, "Amendment 2 for the engine": the pre-tokeniser scanner of
+`crates/poucet-engine/src/tokenizer.rs`, the GGUF key `poucet.tokenizer.pre`, the fixture
+tokenizer and the golden replay. The port, the day and the night are unchanged.

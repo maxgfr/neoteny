@@ -225,3 +225,36 @@ wherever the note touches the day, the port or the numerics (marked **parity**).
     softmaxes do not use the engine's 4-lane reduction order nor its Cephes transcendentals; `log`
     of a vanishing probability is computed in log space (`log_softmax`, `logsumexp`) rather than as
     `ln(max(p, f32::MIN_POSITIVE))`, which only differs when a probability underflows float32.
+
+## Amendment 2 for the engine (issue #10; to do in a separate issue once K0c passes)
+
+48. **What the Rust engine must change** (docs/AMENDMENTS.md, Amendment 2; nothing in `crates/`
+    was changed in issue #10). The port, the day, the ledger, the store and the night are
+    unchanged; only the tokenizer's pre-tokeniser moves.
+    - `crates/poucet-engine/src/tokenizer.rs`, `pretokenize`: a byte is *space* (0x20),
+      *newline* (0x0A), *punct* (0x21–0x2F, 0x3A–0x40, 0x5B–0x60, 0x7B–0x7E) or *word* (every
+      other byte, all non-ASCII bytes included). Scanning left to right: a space followed by a word
+      or punct byte starts a piece made of that space and the longest run of bytes of that
+      following byte's class; a newline is a piece; any other space is a piece on its own; a word
+      or punct byte starts a piece made of the longest run of its class. All classes are ASCII,
+      so the scan is exact on UTF-8 and never splits a multi-byte character. Reference:
+      `neoteny.tokenizer.pretokenize`; the regex is
+      `" ?[^ \n!-/:-@\[-`{-~]+| ?[!-/:-@\[-`{-~]+|\n| "`. The unit test
+      `pretokenizer_matches_the_regex` gains the cases of `tests/test_tokenizer.py::test_pieces`
+      (`"Is Togon the mentor? Togon.\n"`, `" (x), y's"`, `"é—ç!"`).
+    - The GGUF key `poucet.tokenizer.pre` becomes `space-prefix-punct-v2` (docs/GGUF.md row 53,
+      SPEC §8.1): the loader accepts `space-prefix-punct-v2` and refuses `space-prefix-v1` (no
+      child was gestated with v1 that passed K0c), and `fixture.rs` writes the new value.
+    - The fixture tokenizer (`fixture.rs`, BPE trained on the engine's own scanner) changes, so
+      `crates/poucet-engine/tests/golden/replay.txt` must be regenerated; the replay itself
+      (events, credit, writes) is otherwise unchanged in rule.
+    - Doc strings that name "the space-prefix scanner" (`lib.rs`, `tokenizer.rs`, docs/REUSE.md,
+      docs/M0-engine.md) follow.
+    - The day's event cutting (`. ? !` followed by a space, note 8) is unchanged: punctuation is
+      now its own token inside the event, which does not move any event boundary.
+49. **Data built for the rerun.** The Amendment 2 data (tokenizer, fixture tokenizer, world,
+    memmaps) is in `hf://buckets/maxgfr/neoteny/k0c/data-a2/`, built by `jobs/build_data.py`
+    with `--out /mnt/k0c/data-a2 --no-publish`; `hf://buckets/maxgfr/neoteny/data/` and the
+    dataset repo `maxgfr/neoteny-world` still hold the v1 tokenizer, which every K0c run before
+    Amendment 2 used. Publishing the v2 tokenizer is part of the engine issue, so that the two
+    sides switch together.

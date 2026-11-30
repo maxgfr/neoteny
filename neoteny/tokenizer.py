@@ -1,7 +1,17 @@
 """Byte-level BPE tokenizer, 8,192 tokens (SPEC §3.4).
 
-Normaliser NFC; pre-tokeniser `Split(Regex(" ?[^ \\n]+|\\n| "), behavior="isolated")` then
+Normaliser NFC; pre-tokeniser `Split(Regex(SPLIT_PATTERN), behavior="isolated")` then
 `ByteLevel(add_prefix_space=False, use_regex=False)`. Special tokens at ids 0-7.
+
+Amendment 2 (docs/AMENDMENTS.md): the 32 ASCII punctuation characters form pre-tokens of their
+own, so a word is cut into the same tokens whatever punctuation follows it (" Togon." is
+" Togon" + "."; before the amendment it was " Tog" + "on." and the pointer could not copy "on").
+Pieces, scanned left to right:
+  1. an optional space, then the longest run of characters that are neither space, newline nor
+     ASCII punctuation ("word");
+  2. an optional space, then the longest run of ASCII punctuation;
+  3. a newline;
+  4. a lone space (one not followed by a word or punctuation character).
 """
 
 from __future__ import annotations
@@ -13,8 +23,27 @@ from tokenizers import Regex, Tokenizer, decoders, models, normalizers, pre_toke
 
 from neoteny.config import BOS, EOS, PAD, SEP, SPECIAL_TOKENS
 
-PRE_TOKENIZER_NAME = "space-prefix-v1"
-SPLIT_PATTERN = r" ?[^ \n]+|\n| "
+PRE_TOKENIZER_NAME = "space-prefix-punct-v2"
+ASCII_PUNCT = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"  # string.punctuation, U+0021-002F, 003A-0040, 005B-0060, 007B-007E
+SPLIT_PATTERN = r" ?[^ \n!-/:-@\[-`{-~]+| ?[!-/:-@\[-`{-~]+|\n| "
+
+
+def pretokenize(text: str) -> list[str]:
+    """Reference scanner for SPLIT_PATTERN (the pieces the Rust engine must produce)."""
+    out, i, n = [], 0, len(text)
+    kind = lambda c: "nl" if c == "\n" else "sp" if c == " " else "p" if c in ASCII_PUNCT else "w"  # noqa: E731
+    while i < n:
+        start = i
+        if text[i] == " " and i + 1 < n and kind(text[i + 1]) in ("w", "p"):
+            i += 1
+        k = kind(text[i])
+        if k in ("w", "p"):
+            while i < n and kind(text[i]) == k:
+                i += 1
+        else:
+            i += 1
+        out.append(text[start:i])
+    return out
 
 
 def new_tokenizer() -> Tokenizer:
