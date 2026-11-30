@@ -402,6 +402,8 @@ async function init(o: InitOptions, reqId: number): Promise<ReadyInfo> {
   });
   files.unshift({ file: m.base.file, sha256: m.base.sha256, expected: m.base.sha256, ok: true });
   return {
+    modelRepo: m.repo,
+    modelFile: m.base.file,
     runtime: o.runtime,
     backend: bb.backend,
     device: bb.device,

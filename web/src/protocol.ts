@@ -111,6 +111,9 @@ export interface VisitReport {
 }
 
 export interface ReadyInfo {
+  /** The model repository and base file the manifest names (the demo build or the canonical base). */
+  modelRepo: string;
+  modelFile: string;
   runtime: Runtime;
   backend: string;
   device: string;

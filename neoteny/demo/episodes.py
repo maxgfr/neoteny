@@ -80,7 +80,7 @@ class _Said:
 
 
 class DemoEpisodeBuilder(EpisodeBuilder):
-    def __init__(self, *args, world: VisitorWorld, n_visitor: int, visitor_store: int = 256, visitor_seqs_per_group: int = 11,
+    def __init__(self, *args, world: VisitorWorld, n_visitor: int, visitor_store: int = 256, visitor_seqs_per_group: int = 15,
                  visitor_facts: int = 96, visitor_unknown: int = 32, unknown_weight: float = 0.5, **kw) -> None:
         super().__init__(*args, **kw)
         self.vworld = world
@@ -90,11 +90,19 @@ class DemoEpisodeBuilder(EpisodeBuilder):
         self.v_facts = visitor_facts
         self.v_unknown = visitor_unknown
         self.unknown_weight = unknown_weight
-        self.vs = Sampler(world, ("train",), _NpRandom(self))
+        self._vs: Sampler | None = None
         self.v_types = list(VISITOR_MIX)
         self.v_p = np.array([VISITOR_MIX[k] for k in self.v_types])
         vocab = self.tok.tok.get_vocab()
         self.star_ids = {i for t, i in vocab.items() if "*" in t}
+
+    @property
+    def vs(self) -> Sampler:
+        """The visitor sampler, drawing from this builder's generator (a copy made by the prefetcher
+        gets its own)."""
+        if self._vs is None or self._vs.rng.o is not self:
+            self._vs = Sampler(self.vworld, ("train",), _NpRandom(self))
+        return self._vs
 
     # ------------------------------------------------------------- pieces
     def _event_ids(self, text: str) -> list[int]:

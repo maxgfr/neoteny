@@ -1,0 +1,41 @@
+{
+  "format": "poucet-demo-manifest-v1",
+  "model": {
+    "name": "Poucet-30, gestation seed 0, step 6000 (canonical base)",
+    "repo": "maxgfr/poucet",
+    "revision": "485880dfc13fd911489dcff3d704b7717360df2a",
+    "base": {
+      "file": "poucet-30.q8_0.gguf",
+      "bytes": 32715808,
+      "sha256": "6ce261973265aec6feda1bae9b9d5f2b49fd287b1b8d8658f91aab4407a8fb69"
+    },
+    "backbone": {
+      "readerLayers": 4,
+      "quant": "f32",
+      "files": {
+        "config.json": "cfcfae3c406f4912b1dc14c16a4d75e3e6876bfedad27f59765a0b30a3ffe0a3",
+        "generation_config.json": "407e309076e3a2b1ebbfc51a2e3388ba44c4dad59bf906b7b23b6b4791f5489e",
+        "model.safetensors": "6726f4ec99fce50db9159217713bc43bf234ec3abde1c47fa8cc9d42aa914d10",
+        "tokenizer.json": "b01f7684c3f71458027b7cdef7793b0ad6fff62a36b268dfa2b982522d6055e9"
+      }
+    }
+  },
+  "gates": {
+    "source": "runs/thr/gates.derived.yaml of the project bucket (jobs/thresholds.py on the dev world), sha256 d92413469013901238ec81ce8e09e374710b0890750220652383683ae407676d; caps are the browser caps of SPEC §2.9",
+    "tauOpen": 0.878724992275238,
+    "tauSame": 0.5317750573158264,
+    "epsilon": 2.1427664756774902,
+    "jaccardMax": 0.5714285969734192,
+    "writePercentile": 0.11,
+    "returnsRequired": 1,
+    "reliefCap": 32.341346740722656,
+    "conflictEnabled": true,
+    "massFloor": 0.05,
+    "needTemperature": 1.051196323410978,
+    "thetaMemory": 0.025,
+    "thetaHabit": 0.7000000000000001,
+    "liveCap": 2048,
+    "reserveCap": 8192
+  },
+  "habits": []
+}

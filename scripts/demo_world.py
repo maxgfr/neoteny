@@ -24,6 +24,8 @@ from pathlib import Path
 
 from neoteny.demo.world import VisitorWorld, build_frames, eval_visits
 
+GENDERED = {"he", "she", "him", "his", "her", "hers", "himself", "herself"}
+
 
 def clean_vocab(vocab: dict[str, list[str]]) -> dict[str, list[str]]:
     out = {}
@@ -35,6 +37,8 @@ def clean_vocab(vocab: dict[str, list[str]]) -> dict[str, list[str]]:
                 for p in ("my ", "our ", "a ", "an ", "the "):
                     if v.startswith(p):
                         v = v[len(p) :]
+            if set(v.lower().split()) & GENDERED:  # "her grandmother's necklace": the frames avoid gendered pronouns
+                continue
             if v and v.lower() not in seen:
                 seen.add(v.lower())
                 keep.append(v)

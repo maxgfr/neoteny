@@ -29,6 +29,7 @@
         <p class="strong" data-i18n="intro.not"></p>
         <p class="local" data-i18n="intro.local"></p>
         <p class="muted" data-i18n="intro.nights"></p>
+        <p class="muted" id="intro-build"></p>
         <h2 data-i18n="intro.how.heading"></h2>
         <ul>
           <li data-i18n="intro.how.tell"></li>
@@ -137,6 +138,11 @@
     <dialog id="settings">
       <form method="dialog" class="settings">
         <h2 data-i18n="settings.heading"></h2>
+        <fieldset>
+          <legend data-i18n="settings.model"></legend>
+          <label><input type="radio" name="model" value="demo" /> <span data-i18n="settings.model.demo"></span></label>
+          <label><input type="radio" name="model" value="canonical" /> <span data-i18n="settings.model.canonical"></span></label>
+        </fieldset>
         <fieldset>
           <legend data-i18n="settings.runtime"></legend>
           <label><input type="radio" name="runtime" value="webslm" /> <span data-i18n="settings.runtime.webslm"></span></label>

@@ -64,13 +64,24 @@ const RUNTIME_KEY = "poucet.runtime";
 const DEVICE_KEY = "poucet.device";
 const STARTED_KEY = "poucet.started";
 const EXPLORATORY_KEY = "poucet.exploratory";
+const MODEL_KEY = "poucet.model";
 
-function settings(): { runtime: Runtime; device: Device } {
+/**
+ * Model source: `demo` (default) is the demo build of issue #24 (maxgfr/poucet-demo, exploratory,
+ * not pre-registered, trained on visitor-style lines); `canonical` is the canonical base of M2
+ * (maxgfr/poucet). Each has its own manifest with its day constants.
+ */
+type ModelSource = "demo" | "canonical";
+const MANIFESTS: Record<ModelSource, string> = { demo: "manifest.json", canonical: "manifest-canonical.json" };
+
+function settings(): { runtime: Runtime; device: Device; model: ModelSource } {
   const runtime = (params.get("runtime") ?? localStorage.getItem(RUNTIME_KEY) ?? "webslm") as Runtime;
   const device = (params.get("device") ?? localStorage.getItem(DEVICE_KEY) ?? "auto") as Device;
+  const model = params.get("model") ?? localStorage.getItem(MODEL_KEY) ?? "demo";
   return {
     runtime: runtime === "engine" ? "engine" : "webslm",
     device: device === "cpu" || device === "webgpu" ? device : "auto",
+    model: model === "canonical" ? "canonical" : "demo",
   };
 }
 
@@ -328,7 +339,7 @@ function renderExploratory(info: ReadyInfo): void {
 function renderFooter(info: ReadyInfo): void {
   const m = $("foot-model");
   const sha = info.baseSha256.slice(0, 12);
-  m.textContent = `${t("footer.model")}: maxgfr/poucet · poucet-30.q8_0.gguf ${sha}… · ${
+  m.textContent = `${t("footer.model")}: ${info.modelRepo} · ${info.modelFile} ${sha}… · ${
     info.filesVerified ? t("footer.verified") : ""
   }`;
   $("foot-runtime").textContent = `${t("footer.runtime")}: ${info.backend}`;
@@ -354,7 +365,7 @@ async function start(): Promise<void> {
   startWorker();
   const s = settings();
   const options: InitOptions = {
-    manifestUrl: new URL("manifest.json", document.baseURI).href,
+    manifestUrl: new URL(MANIFESTS[s.model], document.baseURI).href,
     runtime: s.runtime,
     device: s.device,
     gates: testGates(),
@@ -408,10 +419,14 @@ function wire(): void {
   const lang = initialLanguage();
   sel.value = lang;
   setLanguage(lang);
-  $("intro-size").textContent = t("intro.size", { mb: 153 });
+  const introBuild = () => {
+    $("intro-size").textContent = t("intro.size", { mb: 153 });
+    $("intro-build").textContent = t(settings().model === "demo" ? "intro.build.demo" : "intro.build.canonical");
+  };
+  introBuild();
   sel.addEventListener("change", () => {
     setLanguage(sel.value);
-    $("intro-size").textContent = t("intro.size", { mb: 153 });
+    introBuild();
     if (ready) {
       renderVisit(ready);
       renderFooter(ready);
@@ -482,6 +497,7 @@ function wire(): void {
     const s = settings();
     for (const r of dlg.querySelectorAll<HTMLInputElement>("input[name=runtime]")) r.checked = r.value === s.runtime;
     for (const r of dlg.querySelectorAll<HTMLInputElement>("input[name=device]")) r.checked = r.value === s.device;
+    for (const r of dlg.querySelectorAll<HTMLInputElement>("input[name=model]")) r.checked = r.value === s.model;
     dlg.showModal();
   });
   dlg.addEventListener("close", () => {
@@ -490,6 +506,8 @@ function wire(): void {
     const dv = dlg.querySelector<HTMLInputElement>("input[name=device]:checked")?.value;
     if (rt) localStorage.setItem(RUNTIME_KEY, rt);
     if (dv) localStorage.setItem(DEVICE_KEY, dv);
+    const md = dlg.querySelector<HTMLInputElement>("input[name=model]:checked")?.value;
+    if (md) localStorage.setItem(MODEL_KEY, md);
     location.reload();
   });
   const flush = () => {

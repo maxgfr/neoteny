@@ -117,5 +117,10 @@
   "life.nights.exploratory": "Nuit exploratoire (non pré-enregistrée)",
   "life.nights.exploratory.note": "Un fichier d'habitude exploratoire est publié avec le modèle. Il a été fait hors pré-enregistrement, à partir d'un autre flux que le vôtre, et a pu effacer une partie de ce que le modèle de base savait. L'appliquer change seulement les poids, pas vos cailloux.",
   "life.nights.exploratory.applied": "Habitude exploratoire appliquée (nuit {night}).",
-  "life.nights.exploratory.failed": "L'habitude exploratoire n'a pas pu être appliquée : {error}"
+  "life.nights.exploratory.failed": "L'habitude exploratoire n'a pas pu être appliquée : {error}",
+  "intro.build.demo": "Cette page fait tourner la version de démonstration de Poucet (maxgfr/poucet-demo) : le même modèle, entraîné un peu plus longtemps sur des lignes tapées comme les tapent les visiteurs, pour qu'il sache relire ce que vous lui dites. Elle est exploratoire et n'a pas été pré-enregistrée ; le modèle canonique de l'expérience se choisit dans les réglages.",
+  "intro.build.canonical": "Cette page fait tourner le modèle canonique de l'expérience (maxgfr/poucet), tel que pré-enregistré. Il a été entraîné sur un monde inventé et relit rarement des lignes tapées comme les tapent les visiteurs ; la version de démonstration, dans les réglages, le fait.",
+  "settings.model": "Modèle",
+  "settings.model.demo": "version de démonstration (maxgfr/poucet-demo, exploratoire, non pré-enregistrée)",
+  "settings.model.canonical": "base canonique (maxgfr/poucet, pré-enregistrée)"
 }

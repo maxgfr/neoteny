@@ -20,7 +20,7 @@ episodes in the page's format (neoteny.demo.episodes), from the visitor-style wo
 sentinel loss at questions about facts never stated. Checkpoints every `--ckpt-every` steps are
 kept; a relaunch resumes from the latest.
 
-    uv run scripts/launch.py jobs/demo_gestate.py --ref <commit> -- --run demo --steps 3500 --world-revision <rev>
+    uv run scripts/launch.py jobs/demo_gestate.py --ref <commit> -- --run demo --steps 3000 --world-revision <rev>
     # sanity run (a few minutes):
     uv run scripts/launch.py jobs/demo_gestate.py --ref <commit> --timeout 15m -- --run demo-sanity --steps 150 --ckpt-every 150
 """
@@ -62,14 +62,14 @@ def main() -> None:
     ap.add_argument("--world-revision", default=None)
     ap.add_argument("--world-dir", default=None, help="a local visitor_world/ instead of the dataset's")
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--steps", type=int, default=3500)
+    ap.add_argument("--steps", type=int, default=3000)
     ap.add_argument("--ckpt-every", type=int, default=1000)
     ap.add_argument("--n-human", type=int, default=77)
     ap.add_argument("--n-episode", type=int, default=90)
     ap.add_argument("--n-visitor", type=int, default=89)
     ap.add_argument("--store", type=int, default=512)
     ap.add_argument("--visitor-store", type=int, default=256)
-    ap.add_argument("--visitor-seqs-per-group", type=int, default=11)
+    ap.add_argument("--visitor-seqs-per-group", type=int, default=15)
     ap.add_argument("--visitor-facts", type=int, default=96)
     ap.add_argument("--unknown-weight", type=float, default=0.5)
     ap.add_argument("--force-frac", type=float, default=0.15, help="gold forcing decays from 1 to 0 over this fraction of steps")
