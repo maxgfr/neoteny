@@ -5,8 +5,8 @@
 # ]
 #
 # [tool.hf-jobs]
-# flavor  = "l40sx1"
-# timeout = "4h"
+# flavor  = "cpu-upgrade"
+# timeout = "10h"
 # volumes = ["hf://buckets/maxgfr/neoteny:/mnt"]
 # secrets = ["HF_TOKEN"]
 # ///
@@ -14,12 +14,13 @@
 stream, one seed, nights looped inside this job, arms as parallel processes (4 per GPU), full
 evaluation on nights {1, 2, 4, 8, 10}. Resumes after the last completed night when relaunched.
 
+    # M5 as budgeted (docs/M1.md): this job (cpu-upgrade) runs the day passes and launches each
+    # night and its evaluation as an a10g-small job, then waits for it
     uv run scripts/launch.py jobs/pilot.py --ref <commit> -- --run m5 --nights 10 --procs 4 --arms all \\
+        --night-runner hf --night-flavor a10g-small --night-procs 4 \\
         --ckpt /mnt/runs/g0/seed0/base.q8_0.gguf --gates /mnt/runs/g1/gates.final.yaml --gates-sha256 <sha>
-    # split (the M5 plan of docs/M1.md): this job on cpu-upgrade runs the day passes and launches
-    # each night (and its evaluation) as an a10g-small job, then waits for it
-    uv run scripts/launch.py jobs/pilot.py --ref <commit> --flavor cpu-upgrade --timeout 8h -- --run m5 --procs 4 \\
-        --night-runner hf --night-flavor a10g-small --night-procs 4 --ckpt ... --gates ... --gates-sha256 <sha>
+    # everything in one GPU job instead
+    uv run scripts/launch.py jobs/pilot.py --ref <commit> --flavor l40sx1 --timeout 4h -- --run m5 ... (no --night-runner)
     # fixture dry run (plumbing: thresholds overridden so that pebbles can earn on an untrained model):
     uv run python jobs/pilot.py --data runs/j0/data --tokenizer-name tokenizer-fixture --out-root runs/j0/out --gates-sha256 unregistered --run pilot \\
         --ckpt runs/j0/out/gest/seed0/ckpt_8.pt --gates runs/j0/out/g1/gates.final.yaml --nights 2 --procs 2 --M 4 \\

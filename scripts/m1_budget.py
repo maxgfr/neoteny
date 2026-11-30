@@ -14,9 +14,9 @@ import math
 
 PRICE = {"a10g-small": 1.00, "l40sx1": 1.80, "cpu-upgrade": 0.03}
 CAP = 8.0
-SPENT_M1 = 0.58  # docs/M1.md, "Jobs and cost"
+SPENT_M1 = 0.84  # docs/M1.md, "Jobs and cost" (rounds 1-5 and the split test)
 SETUP = 90  # s per job: environment, data, memmap copy, base export
-PREFETCHED_L40S = 0.917  # s per spec step on l40sx1 with prefetch (round 3, docs/M1.md)
+PREFETCHED_L40S = 0.729  # s per spec step on l40sx1 with prefetch (round 5, docs/M1.md)
 NIGHT_JOB_SETUP = 150  # s per night job of the split pilot: environment, data, base, 4 workers' context
 
 # Measured (docs/M1.md). Gestation: one spec step of 256 x 256 tokens, bf16.
@@ -47,10 +47,12 @@ def night_seconds(flavor: str, steps: int, views: int = 24, M: int = 48) -> floa
 
 
 def m5(mode: str, steps: int) -> list[tuple[str, str, float]]:
-    if mode == "split":  # days on cpu-upgrade (the driver job), each night and its evaluation in an a10g-small job
-        gpu = (NIGHTS * night_seconds("a10g-small", steps) + EVALS * 30) / GPU_SHARE + 10 * NIGHT_JOB_SETUP
+    if mode.startswith("split"):  # days on cpu-upgrade (the driver job), each night and its evaluation in a GPU job
+        fl = "l40sx1" if mode == "split-l40s" else "a10g-small"
+        per_eval = 20 if fl == "l40sx1" else 30
+        gpu = (NIGHTS * night_seconds(fl, steps) + EVALS * per_eval) / GPU_SHARE + 10 * NIGHT_JOB_SETUP
         cpu = DAY_EVENTS / 10.7 + SETUP + gpu  # the driver waits for each night job
-        return [("M5 pilot nights and evaluations (10 jobs)", "a10g-small", gpu), ("M5 pilot days (driver)", "cpu-upgrade", cpu)]
+        return [("M5 pilot nights and evaluations (10 jobs)", fl, gpu), ("M5 pilot days (driver)", "cpu-upgrade", cpu)]
     flavor = {"l40s": "l40sx1", "a10g": "a10g-small"}[mode]
     rate = {"l40sx1": 14.0, "a10g-small": 5.0}[flavor]  # day events per second, 4 processes
     gpu = (NIGHTS * night_seconds(flavor, steps) + EVALS * (20 if flavor == "l40sx1" else 30)) / GPU_SHARE
@@ -89,15 +91,10 @@ def main() -> None:
     print(f"  {'M1 (spent)':36s} {'':12s} {'':7s}      ${SPENT_M1:.2f}")
     print(f"  with 100 night steps in M5: ${plan(steps, night_steps=100)[1]:.2f}")
     print(f"spec plan (12,800 steps): ${plan(12800)[1]:.2f}")
-    for label, kw in [("without prefetch and split (v1 draft)", {"prefetch": False, "pilot": "l40s"}),
-                      ("prefetch only", {"pilot": "l40s"}), ("split only", {"prefetch": False}),
-                      ("ideal prefetch (step = GPU time)", {}), ]:
-        if label.startswith("ideal"):
-            GEST["l40sx1"]["prefetched"], keep = GEST["l40sx1"]["gpu"], GEST["l40sx1"]["prefetched"]
-            print(f"{label}: {largest(**kw)} steps")
-            GEST["l40sx1"]["prefetched"] = keep
-        else:
-            print(f"{label}: {largest(**kw)} steps")
+    for label, kw in [("without prefetch and split (code of the v1 draft)", {"prefetch": False, "pilot": "l40s"}),
+                      ("prefetch only", {"pilot": "l40s"}), ("split pilot only", {"prefetch": False}),
+                      ("split pilot with the nights on l40sx1", {"pilot": "split-l40s"})]:
+        print(f"{label}: {largest(**kw)} steps")
 
 
 if __name__ == "__main__":

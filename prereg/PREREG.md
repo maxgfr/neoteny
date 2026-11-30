@@ -39,7 +39,7 @@ published (§6).
 | Port | the sentinel pointer of SPEC §2.3 (`port_kind = "pointer"`). The cross-attention port of Amendment 4 stays in the code as a measured alternative and is not used | Amendments 4, 5 |
 | Tokenizer | byte-level BPE, 8,192 tokens, rule `line-prefix-punct-v3`: ASCII punctuation is its own pre-token, and a space is put before a word that opens a line. sha256 `b01f7684c3f71458027b7cdef7793b0ad6fff62a36b268dfa2b982522d6055e9` | Amendments 2, 3 |
 | Data | `hf://buckets/maxgfr/neoteny/k0c/data-a3/` (build `4302957`); hashes in §8 | docs/M0.md |
-| Gestation | SPEC §3.5: 256 sequences of 256 tokens per step (154 human, 102 episode), store 64 → 512 over the first 30% of steps, AdamW (0.9, 0.95), wd 0.1, lr 6e-4 → 6e-5 cosine, 400 warm-up steps, clip 1.0, bf16 autocast on CUDA with the port and the losses in fp32. **Steps: `gestation.steps` in `gates.yaml`** | SPEC §3.5, §4 M1 |
+| Gestation | SPEC §3.5: 256 sequences of 256 tokens per step (154 human, 102 episode; batches built ahead, identical to the serial loop's), store 64 → 512 over the first 30% of steps, AdamW (0.9, 0.95), wd 0.1, lr 6e-4 → 6e-5 cosine, 400 warm-up steps, clip 1.0, bf16 autocast on CUDA with the port and the losses in fp32. **Steps: `gestation.steps` in `gates.yaml`** | SPEC §3.5, §4 M1 |
 | Canonical base | the Q8_0 GGUF of the final checkpoint, dequantised to fp32, read by every step after gestation | SPEC §8.1, SPEC-NOTES note 71 |
 | Night | SPEC §2.6 with SPEC-NOTES notes 56–63. LoRA on `mlp.gate/up/down` of the habit blocks, or a dense delta on every matrix of the habit blocks; capacity, `V` and steps tuned in G1 | SPEC §2.6, Amendment 1 |
 | Parity | SPEC §10 with Amendment 6: P4 binds on decisions; P5 is reported at fixture scale and binds on the real files after ε is derived; the parity-gated WASM build is baseline SIMD128 | Amendment 6 |
@@ -205,17 +205,23 @@ hash, never after.
 
 | Milestone | What | Flavor | Forecast |
 |---|---|---|---|
-| M1 | smoke runs (spent) | a10g-small, l40sx1, cpu-upgrade | $0.58 |
-| M2 | gestation of seed 0: **4,000 steps** of 256 × 256 tokens (261M tokens; the spec planned 12,800), bf16; G0 read at steps 1,000 / 2,000 / 3,000 / 4,000; no-store twin of 602 steps of 256 human sequences, compared with checkpoint 1,000 | l40sx1 (gestation, twin), a10g-small (evaluations) | $2.50 |
-| M3 | derived thresholds; G1 grid of 24 configurations on 256 facts | cpu-upgrade, a10g-small | $0.40 |
-| M5 | pilot: 18 arms, plus A and B′ on the control stream, 10 nights, 1 seed, 4 processes | l40sx1 | $4.44 |
-| | **M1–M5** | | **$7.92** (cap $8) |
+| M1 | smoke runs and the split-pilot test (spent) | a10g-small, l40sx1, cpu-upgrade, cpu-basic | $0.84 |
+| M2 | gestation of seed 0: **6,000 steps** of 256 × 256 tokens (393M tokens; the spec planned 12,800), bf16, batches prefetched in a forked process; G0 read at steps 1,500 / 3,000 / 4,500 / 6,000; no-store twin of 902 steps of 256 human sequences, compared with checkpoint 1,500 | l40sx1 (gestation, twin), a10g-small (evaluations) | $2.79 |
+| M3 | derived thresholds; G1 grid of 24 configurations on 256 facts | cpu-upgrade, a10g-small | $0.39 |
+| M5 | pilot: 18 arms, plus A and B′ on the control stream, 10 nights, 1 seed, 4 processes; day passes in a driver job, each night and its evaluation in its own job | cpu-upgrade (days), a10g-small (nights) | $3.91 |
+| | **M1–M5** | | **$7.93** (cap $8) |
 
-The cut from 12,800 to 4,000 steps follows from the measured rates. The spec's batch does not fit
-an A10G, and a step costs 1.0 s on an L40S with the batch built serially. The pilot's day passes
-are CPU-bound, about 74,000 events. `docs/M1.md` lists the changes that would buy steps back if
-made before this hash: prefetched batches give 5,200 steps, pilot days on a CPU flavor 6,000, and
-both 8,000.
+The cut from 12,800 to 6,000 steps follows from the measured rates.
+- The spec's batch does not fit an A10G.
+- A step costs 0.73 s on an L40S, with the next batch built in a forked process while the GPU runs
+  the current one.
+- The pilot's day passes are CPU-bound, about 74,000 events. They run on a CPU flavor, and the
+  nights run in GPU jobs.
+
+Neither change alters what a step computes:
+- prefetched batches are byte-identical to the serial loop's (`tests/test_prefetch.py`);
+- the split pilot gives the same selections, commits, habit files and evaluations as the
+  single-process pilot (gate J0).
 
 ## 8. Data pinned by this hash
 

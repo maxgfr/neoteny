@@ -66,7 +66,7 @@ night:
   release_nights:    {kind: declared, value: 2}
 
 gestation:
-  steps:             {kind: declared, value: 4000}   # M1 step budget (docs/M1.md): the largest multiple of 400 with M1-M5 <= $8
+  steps:             {kind: declared, value: 6000}   # M1 step budget (docs/M1.md): the largest multiple of 400 with M1-M5 <= $8
   precision:         {kind: declared, value: bf16}   # bf16 autocast on CUDA, port and losses in fp32 (SPEC §3.5)
   batch_sequences:   {kind: declared, value: 256}
   sequence_length:   {kind: declared, value: 256}
@@ -115,10 +115,10 @@ gates_m3:
 budget:   # SPEC §4 M1: step budgets of M2-M5 from the measured throughput (docs/M1.md, scripts/m1_budget.py)
   cost_cap_m1_m5_usd:  {kind: declared, value: 8.0}
   gestation_flavor:    {kind: declared, value: l40sx1}     # 256 x 256 tokens does not fit 24 GB in bf16
-  g0_checkpoints:      {kind: declared, value: [1000, 2000, 3000, 4000]}  # 25/50/75/100% of gestation.steps
+  g0_checkpoints:      {kind: declared, value: [1500, 3000, 4500, 6000]}  # 25/50/75/100% of gestation.steps
   twin_n_human:        {kind: declared, value: 256}        # human sequences per twin step
-  twin_steps:          {kind: declared, value: 602}        # human tokens of the main run at 25%: steps x 0.25 x 154 / 256
-  twin_main_checkpoint: {kind: declared, value: 1000}      # G0t compares the twin with this checkpoint of the main run
+  twin_steps:          {kind: declared, value: 902}        # human tokens of the main run at 25%: steps x 0.25 x 154 / 256
+  twin_main_checkpoint: {kind: declared, value: 1500}      # G0t compares the twin with this checkpoint of the main run
   g1_facts:            {kind: declared, value: 256}
   g1_views:            {kind: declared, value: [2, 4, 8, 24]}
   g1_night_steps:      {kind: declared, value: [100, 400]}
@@ -130,9 +130,11 @@ budget:   # SPEC §4 M1: step budgets of M2-M5 from the measured throughput (doc
   pilot_arms:          {kind: declared, value: all}        # 14 trained + 4 store-only; A and B' also on dev_control
   pilot_seeds:         {kind: declared, value: 1}
   pilot_processes:     {kind: declared, value: 4}
-  pilot_flavor:        {kind: declared, value: l40sx1}     # the day passes are CPU-bound: 8 vCPUs against 4 on a10g-small
-  forecast_m1_usd:     {kind: declared, value: 0.58}
-  forecast_m2_usd:     {kind: declared, value: 2.50}
-  forecast_m3_usd:     {kind: declared, value: 0.40}
-  forecast_m5_usd:     {kind: declared, value: 4.44}
-  forecast_total_usd:  {kind: declared, value: 7.92}
+  pilot_day_flavor:    {kind: declared, value: cpu-upgrade}  # split pilot: the driver job runs the CPU-bound day passes
+  pilot_night_flavor:  {kind: declared, value: a10g-small}   # each night and its evaluation in its own job
+  gestation_prefetch:  {kind: declared, value: process}      # batches built ahead in a forked process (same batches)
+  forecast_m1_usd:     {kind: declared, value: 0.84}
+  forecast_m2_usd:     {kind: declared, value: 2.79}
+  forecast_m3_usd:     {kind: declared, value: 0.39}
+  forecast_m5_usd:     {kind: declared, value: 3.91}
+  forecast_total_usd:  {kind: declared, value: 7.93}
