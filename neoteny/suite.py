@@ -24,6 +24,7 @@ import math
 import random
 
 import numpy as np
+import torch
 
 from neoteny.config import BOS
 from neoteny.world.frames import render, split_question
@@ -102,4 +103,58 @@ def nll_change_by_class(before: np.ndarray, after: np.ndarray, classes: dict[str
             "nll_after": float(after[m].mean()) if c else float("nan"),
             "contribution": float((after[m] - before[m]).sum() / n),
         }
+    return out
+
+
+POSITION_BUCKETS = ((0, 1), (1, 4), (4, 16), (16, 64), (64, 1 << 30))
+
+
+@torch.no_grad()
+def window_nll(model, tokens: np.ndarray, seq_len: int, bos: bool = True, batch: int = 16) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Per-token NLL of a token slice cut into windows, with the position of each scored token in
+    its window and the token itself. `bos=True` is `neoteny.eval.metrics.perplexity`'s convention
+    (BOS, then seq_len - 1 tokens, every token scored at positions 0, 1, ...); `bos=False` is the
+    gestation's human-text batches (seq_len raw tokens, the first one is context only, the others
+    are scored at positions 0, 1, ...)."""
+    from neoteny.config import BOS, PAD
+
+    device = next(model.parameters()).device
+    toks = np.asarray(tokens, dtype=np.int64)
+    w = seq_len - 1
+    if bos:
+        chunks = [np.concatenate([[BOS], toks[i : i + w]]) for i in range(0, len(toks) - 1, w) if len(toks[i : i + w]) > 1]
+    else:
+        chunks = [toks[i : i + seq_len] for i in range(0, len(toks) - 1, w) if len(toks[i : i + seq_len]) > 1]
+    nll, pos, tgt = [], [], []
+    for b0 in range(0, len(chunks), batch):
+        cs = chunks[b0 : b0 + batch]
+        L = max(len(c) for c in cs)
+        x = torch.full((len(cs), L), PAD, dtype=torch.long)
+        for j, c in enumerate(cs):
+            x[j, : len(c)] = torch.from_numpy(c)
+        x = x.to(device)
+        lp = torch.log_softmax(model(x)["logits"][:, :-1].float(), -1).gather(2, x[:, 1:, None])[:, :, 0].cpu().numpy()
+        for j, c in enumerate(cs):
+            n = len(c) - 1
+            nll.append(-lp[j, :n].astype(np.float64))
+            pos.append(np.arange(n))
+            tgt.append(c[1:])
+    if not nll:
+        return np.zeros(0), np.zeros(0, np.int64), np.zeros(0, np.int64)
+    return np.concatenate(nll), np.concatenate(pos), np.concatenate(tgt)
+
+
+def nll_by_position(before: np.ndarray, after: np.ndarray, pos: np.ndarray) -> dict:
+    """Per bucket of window positions: share of tokens, mean NLL before and after, and the
+    contribution to the change of the mean NLL (contributions sum to the total change)."""
+    n = len(before)
+    out = {}
+    for lo, hi in POSITION_BUCKETS:
+        m = (pos >= lo) & (pos < hi)
+        c = int(m.sum())
+        key = f"{lo}-{hi - 1}" if hi < (1 << 30) else f"{lo}+"
+        out[key] = {"share": c / n if n else float("nan"),
+                    "nll_before": float(before[m].mean()) if c else float("nan"),
+                    "nll_after": float(after[m].mean()) if c else float("nan"),
+                    "contribution": float((after[m] - before[m]).sum() / n) if n else float("nan")}
     return out

@@ -142,3 +142,18 @@ def test_m5a_draw_excludes_m3b_and_parses_configs():
     assert job.parse_config("V8_s400_full_none")["beta_canon"] == 0.0
     with pytest.raises(SystemExit):
         job.parse_config("V8_s400_full_none_b0.5_sh0.25")
+
+
+def test_window_nll_with_and_without_bos(fixture_model):
+    from neoteny.suite import nll_by_position, window_nll
+
+    rng = np.random.default_rng(1)
+    toks = rng.integers(10, 400, 200)
+    nll, pos, tgt = window_nll(fixture_model, toks, 32, bos=True)
+    assert np.allclose(nll, token_nll(fixture_model, toks, 32)) and (tgt == toks[: len(tgt)]).all()
+    assert pos.max() == 30 and (pos[:31] == np.arange(31)).all()
+    raw, rpos, rtgt = window_nll(fixture_model, toks, 32, bos=False)
+    assert rpos.max() == 30 and (rtgt[:31] == toks[1:32]).all()  # the first token of each window is context only
+    d = nll_by_position(raw, raw - 1.0, rpos)
+    assert sum(v["contribution"] for v in d.values()) == pytest.approx(-1.0)
+    assert sum(v["share"] for v in d.values()) == pytest.approx(1.0)

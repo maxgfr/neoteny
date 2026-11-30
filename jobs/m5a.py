@@ -77,7 +77,7 @@ from neoteny.night import Night, NightConfig, SuiteItems, text_view
 from neoteny.replay import assert_disjoint, build_keep_canon, entities_of, fact_entities, split_canon
 from neoteny.store import Store
 from neoteny.suite import canon_items as suite_canon_items
-from neoteny.suite import nll_change_by_class, token_classes
+from neoteny.suite import nll_by_position, nll_change_by_class, token_classes, window_nll
 from neoteny.world.frames import render, split_question
 
 EXPLORATORY = ("exploratory: issue #26 (M5a), outside the pre-registration prereg-v1; the registered G1 verdict "
@@ -485,6 +485,44 @@ def run_nights(S: Setup, c: dict, seed: int) -> None:
     print("M5A NIGHTS SUMMARY", json.dumps(summary["retention"]), flush=True)
 
 
+def run_ppl(a, out: Path) -> None:
+    """The perplexity diagnostic (docs/M5a.md): per-token NLL of the gestation model and of each
+    habit in `--habits`, on three slices, read with BOS + seq_len - 1 tokens (the suite's and
+    M2's perplexity) and as raw windows (the format of gestation's human batches and of the keep
+    anchor), by window position and by token class."""
+    g = gates_for_job(a.gates, a.gates_sha256)
+    dev = device_auto(a.device)
+    data = load_data(a.data, a.tokenizer_name)
+    base, base_sha, _ = load_base(a.ckpt, data, g, a.base_quant, out)
+    ctx = base.cfg.context
+    dev_toks = np.asarray(data.human_tokens("dev"), dtype=np.int64)
+    slices = {"suite": dev_toks[: a.suite_ppl], "dev64k": dev_toks[a.suite_ppl : a.suite_ppl + a.ppl_diag],
+              "train64k": np.asarray(data.human_tokens("train")[: a.ppl_diag], dtype=np.int64)}
+    gm = bare_copy(base).to(dev).eval()
+    ref = {(k, bos): window_nll(gm, v, ctx, bos) for k, v in slices.items() for bos in (True, False)}
+    res = {"exploratory": EXPLORATORY, "base_sha256": base_sha, "gestation": {}, "habits": {}}
+    for (k, bos), (nll, pos, tgt) in ref.items():
+        res["gestation"][f"{k}/{'bos' if bos else 'raw'}"] = {"tokens": len(nll), "ppl": float(math.exp(nll.mean()))}
+    for path in a.habits:
+        m = bare_copy(base).to(dev).eval()
+        h = Habit(m, "full")
+        h.load_state(load_torch(path))
+        r = {}
+        for (k, bos), (nll0, pos, tgt) in ref.items():
+            nll1, pos1, _ = window_nll(m, slices[k], ctx, bos)
+            assert len(nll1) == len(nll0) and (pos1 == pos).all()
+            cls = token_classes(tgt, data.newline)
+            # token_classes looks at the previous token of the target sequence, which is the window's
+            # previous target: close enough for the newline / line-start split
+            r[f"{k}/{'bos' if bos else 'raw'}"] = {"by_class": nll_change_by_class(nll0, nll1, cls),
+                                                   "by_position": nll_by_position(nll0, nll1, pos)}
+        res["habits"][path] = r
+        print("M5A PPL", path, json.dumps({kk: (round(v["by_class"]["ppl_before"], 2), round(v["by_class"]["ppl_after"], 2))
+                                           for kk, v in r.items()}), flush=True)
+    write_json(out / "m5a_ppl.json", res)
+    print("M5A PPL DONE", flush=True)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", default="/mnt/k0c/data-a3")
@@ -496,7 +534,8 @@ def main() -> None:
     ap.add_argument("--gates-sha256", default=None)
     ap.add_argument("--base-quant", default="q8_0", choices=["q8_0", "f16", "f32", "none"])
     ap.add_argument("--device", default=None)
-    ap.add_argument("--mode", required=True, choices=("confirm", "nights"))
+    ap.add_argument("--mode", required=True, choices=("confirm", "nights", "ppl"))
+    ap.add_argument("--habits", nargs="*", default=[], help="--mode ppl: habit_state.pt files to read")
     ap.add_argument("--configs", nargs="+", default=["V24_s400_full_generative_b0.5_sh0.25"])
     ap.add_argument("--seeds", type=int, nargs="+", default=[0])
     ap.add_argument("--draw", type=int, default=1, help="the dev-fact and canon draw (M3b's facts are excluded)")
@@ -523,10 +562,13 @@ def main() -> None:
         a.exclude_n, a.n_facts, a.batch, a.nights, a.canon, a.blimp = 8, 8, 4, min(a.nights, 3), 8, 20
         a.suite_canon, a.suite_blimp, a.suite_cloze, a.canon_seqs, a.ppl_diag = 4, 10, 4, 8, 512
         a.configs = [re.sub(r"_s\d+_", "_s2_", n) for n in a.configs]
-    configs = [parse_config(n) for n in a.configs]
+    configs = [parse_config(n) for n in a.configs] if a.mode != "ppl" else []
     out = Path(a.out_root) / a.run
     out.mkdir(parents=True, exist_ok=True)
     print(EXPLORATORY, flush=True)
+    if a.mode == "ppl":
+        run_ppl(a, out)
+        return
     S = Setup(a, out)
     if a.mode == "confirm":
         run_confirm(S, configs, a.seeds)
