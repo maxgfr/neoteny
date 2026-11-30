@@ -5,8 +5,8 @@
 # ]
 #
 # [tool.hf-jobs]
-# flavor  = "a10g-small"
-# timeout = "60m"
+# flavor  = "l40sx1"
+# timeout = "45m"
 # volumes = ["hf://buckets/maxgfr/neoteny:/mnt"]
 # secrets = ["HF_TOKEN"]
 # ///
@@ -18,7 +18,7 @@ With `--main-ckpt`, G0t is read: store-off perplexity ratio main / twin ≤ 1.05
     uv run scripts/launch.py jobs/twin.py --ref <commit> -- --run g0 --human-tokens-matched \\
         --main-ckpt /mnt/runs/g0/seed0/ckpt_3200.pt
     # fixture dry run:
-    uv run python jobs/twin.py --data runs/j0/data --tokenizer-name tokenizer-fixture --out-root runs/j0/out --run twin \\
+    uv run python jobs/twin.py --data runs/j0/data --tokenizer-name tokenizer-fixture --out-root runs/j0/out --gates-sha256 unregistered --run twin \\
         --size fixture --human-tokens-matched --main-steps 8 --main-n-human 4 --n-human 4 --seq-len 64 --ckpt-every 2 \\
         --warmup 1 --main-ckpt runs/j0/out/gest/seed0/ckpt_2.pt
 """

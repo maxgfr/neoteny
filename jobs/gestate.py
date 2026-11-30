@@ -5,8 +5,8 @@
 # ]
 #
 # [tool.hf-jobs]
-# flavor  = "a10g-small"
-# timeout = "210m"
+# flavor  = "l40sx1"
+# timeout = "2h"
 # volumes = ["hf://buckets/maxgfr/neoteny:/mnt"]
 # secrets = ["HF_TOKEN"]
 # ///
@@ -14,9 +14,9 @@
 resume from the latest checkpoint when relaunched (a preempted or timed-out job loses at most
 400 steps). Keeps the checkpoints at 25/50/75/100% of the steps for gate G0.
 
-    uv run scripts/launch.py jobs/gestate.py --ref <commit> -- --run g0 --seed 0 --steps 12800
+    uv run scripts/launch.py jobs/gestate.py --ref <commit> -- --run g0 --seed 0 --gates-sha256 <sha256 of prereg/gates.yaml>
     # fixture dry run (seconds):
-    uv run python jobs/gestate.py --data runs/j0/data --tokenizer-name tokenizer-fixture --out-root runs/j0/out \\
+    uv run python jobs/gestate.py --data runs/j0/data --tokenizer-name tokenizer-fixture --out-root runs/j0/out --gates-sha256 unregistered \\
         --run gest --size fixture --steps 8 --ckpt-every 4 --n-human 4 --n-episode 4 --seq-len 64 --store-start 16 --store-end 32 --warmup 2
 """
 

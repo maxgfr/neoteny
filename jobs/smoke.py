@@ -30,9 +30,9 @@ Run it once per flavor (a10g-small, then l40sx1). Writes smoke.json.
 
     uv run scripts/launch.py jobs/smoke.py --ref <commit> -- --run m1-a10g --minutes 10
     # fixture dry run:
-    uv run python jobs/smoke.py --data runs/j0/data --tokenizer-name tokenizer-fixture --out-root runs/j0/out --run smoke \\
+    uv run python jobs/smoke.py --data runs/j0/data --tokenizer-name tokenizer-fixture --out-root runs/j0/out --gates-sha256 unregistered --run smoke \\
         --size fixture --minutes 0.2 --n-human 4 --n-episode 4 --seq-len 64 --store-size 32 --eval-facts 16 --fold-steps 2 \\
-        --gates runs/j0/out/thr/gates.derived.yaml --gates-sha256 unregistered
+        --gates runs/j0/out/thr/gates.derived.yaml
 """
 
 from __future__ import annotations

@@ -66,7 +66,8 @@ night:
   release_nights:    {kind: declared, value: 2}
 
 gestation:
-  steps:             {kind: declared, value: null}   # written after M1 (step budget), hashed then
+  steps:             {kind: declared, value: 4000}   # M1 step budget (docs/M1.md): the largest multiple of 400 with M1-M5 <= $8
+  precision:         {kind: declared, value: bf16}   # bf16 autocast on CUDA, port and losses in fp32 (SPEC §3.5)
   batch_sequences:   {kind: declared, value: 256}
   sequence_length:   {kind: declared, value: 256}
   human_fraction:    {kind: declared, value: 0.6}
@@ -110,3 +111,28 @@ gates_m3:
   g1_closed_em:      {kind: declared, value: 0.30}
   g1_keep_points:    {kind: declared, value: 3.0}
   g1_choice_ratio:   {kind: declared, value: 0.8}
+
+budget:   # SPEC §4 M1: step budgets of M2-M5 from the measured throughput (docs/M1.md, scripts/m1_budget.py)
+  cost_cap_m1_m5_usd:  {kind: declared, value: 8.0}
+  gestation_flavor:    {kind: declared, value: l40sx1}     # 256 x 256 tokens does not fit 24 GB in bf16
+  g0_checkpoints:      {kind: declared, value: [1000, 2000, 3000, 4000]}  # 25/50/75/100% of gestation.steps
+  twin_n_human:        {kind: declared, value: 256}        # human sequences per twin step
+  twin_steps:          {kind: declared, value: 602}        # human tokens of the main run at 25%: steps x 0.25 x 154 / 256
+  twin_main_checkpoint: {kind: declared, value: 1000}      # G0t compares the twin with this checkpoint of the main run
+  g1_facts:            {kind: declared, value: 256}
+  g1_views:            {kind: declared, value: [2, 4, 8, 24]}
+  g1_night_steps:      {kind: declared, value: [100, 400]}
+  g1_capacities:       {kind: declared, value: [rank16, rank64, full]}
+  g1_flavor:           {kind: declared, value: a10g-small}
+  thresholds_flavor:   {kind: declared, value: cpu-upgrade}
+  pilot_nights:        {kind: declared, value: 10}
+  pilot_eval_nights:   {kind: declared, value: [1, 2, 4, 8, 10]}
+  pilot_arms:          {kind: declared, value: all}        # 14 trained + 4 store-only; A and B' also on dev_control
+  pilot_seeds:         {kind: declared, value: 1}
+  pilot_processes:     {kind: declared, value: 4}
+  pilot_flavor:        {kind: declared, value: l40sx1}     # the day passes are CPU-bound: 8 vCPUs against 4 on a10g-small
+  forecast_m1_usd:     {kind: declared, value: 0.62}
+  forecast_m2_usd:     {kind: declared, value: 2.53}
+  forecast_m3_usd:     {kind: declared, value: 0.40}
+  forecast_m5_usd:     {kind: declared, value: 4.44}
+  forecast_total_usd:  {kind: declared, value: 7.98}

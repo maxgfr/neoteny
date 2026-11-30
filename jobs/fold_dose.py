@@ -25,9 +25,9 @@ within 0.8× of the best EM; it is written into gates.final.yaml (the tuned cons
 steps, adapter capacity). One result file per configuration, so a relaunched job resumes.
 
     uv run scripts/launch.py jobs/fold_dose.py --ref <commit> -- --run g1 --grid prereg \\
-        --ckpt /mnt/runs/g0/seed0/ckpt_12800.pt --gates /mnt/runs/thr/gates.derived.yaml
+        --ckpt /mnt/runs/g0/seed0/ckpt_<steps>.pt --gates /mnt/runs/thr/gates.derived.yaml --gates-sha256 <sha of that file>
     # fixture dry run:
-    uv run python jobs/fold_dose.py --data runs/j0/data --tokenizer-name tokenizer-fixture --out-root runs/j0/out --run g1 \\
+    uv run python jobs/fold_dose.py --data runs/j0/data --tokenizer-name tokenizer-fixture --out-root runs/j0/out --gates-sha256 unregistered --run g1 \\
         --ckpt runs/j0/out/gest/seed0/ckpt_8.pt --gates runs/j0/out/thr/gates.derived.yaml --grid fixture --n-facts 8
 """
 

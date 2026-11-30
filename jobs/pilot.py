@@ -5,8 +5,8 @@
 # ]
 #
 # [tool.hf-jobs]
-# flavor  = "a10g-small"
-# timeout = "120m"
+# flavor  = "l40sx1"
+# timeout = "4h"
 # volumes = ["hf://buckets/maxgfr/neoteny:/mnt"]
 # secrets = ["HF_TOKEN"]
 # ///
@@ -17,7 +17,7 @@ evaluation on nights {1, 2, 4, 8, 10}. Resumes after the last completed night wh
     uv run scripts/launch.py jobs/pilot.py --ref <commit> -- --run m5 --nights 10 --procs 4 --arms all \\
         --ckpt /mnt/runs/g0/seed0/base.q8_0.gguf --gates /mnt/runs/g1/gates.final.yaml --gates-sha256 <sha>
     # fixture dry run (plumbing: thresholds overridden so that pebbles can earn on an untrained model):
-    uv run python jobs/pilot.py --data runs/j0/data --tokenizer-name tokenizer-fixture --out-root runs/j0/out --run pilot \\
+    uv run python jobs/pilot.py --data runs/j0/data --tokenizer-name tokenizer-fixture --out-root runs/j0/out --gates-sha256 unregistered --run pilot \\
         --ckpt runs/j0/out/gest/seed0/ckpt_8.pt --gates runs/j0/out/g1/gates.final.yaml --nights 2 --procs 2 --M 4 \\
         --eval-nights 1,2 --override epsilon=0.001 --override returns_required=1 --fixture
 """

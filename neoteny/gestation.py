@@ -177,13 +177,13 @@ def cli_parser() -> argparse.ArgumentParser:
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--steps", type=int, default=None, help="default: gestation.steps of the gates file (written after M1)")
     ap.add_argument("--ckpt-every", type=int, default=400)
-    ap.add_argument("--n-human", type=int, default=154)
+    ap.add_argument("--n-human", type=int, default=None, help="default 154 (gestation, SPEC §3.5) or twin_n_human (twin)")
     ap.add_argument("--n-episode", type=int, default=102)
     ap.add_argument("--seq-len", type=int, default=256)
     ap.add_argument("--store-start", type=int, default=64)
     ap.add_argument("--store-end", type=int, default=512)
     ap.add_argument("--warmup", type=int, default=400)
-    ap.add_argument("--bf16", action="store_true")
+    ap.add_argument("--bf16", action="store_true", help="bf16 autocast on CUDA (on by default when gestation.precision is bf16)")
     ap.add_argument("--max-minutes", type=float, default=0.0)
     ap.add_argument("--no-resume", action="store_true")
     ap.add_argument("--device", default=None)
@@ -215,6 +215,8 @@ def cli_main(twin: bool = False, argv=None) -> dict:
     dev = device_auto(a.device)
     data = load_data(a.data, a.tokenizer_name)
     cfg = MODEL_CONFIGS[a.size]
+    if a.n_human is None:
+        a.n_human = int(g.get("twin_n_human", 256)) if twin else 154
     if twin and a.human_tokens_matched:
         main_steps = gestation_steps(g, a.main_steps)
         steps = max(1, round(main_steps * a.match_fraction * a.main_n_human / a.n_human))
@@ -223,7 +225,7 @@ def cli_main(twin: bool = False, argv=None) -> dict:
     ga = GestationArgs(steps=steps, seed=a.seed, n_human=a.n_human, n_episode=0 if twin else a.n_episode, seq_len=a.seq_len,
                        store_start=a.store_start, store_end=a.store_end, warmup=a.warmup, lr_peak=g["lr_peak"],
                        lr_final=g["lr_final"], weight_decay=g["weight_decay"], betas=tuple(g["adam_betas"]),
-                       grad_clip=g["grad_clip"], ckpt_every=a.ckpt_every, bf16=a.bf16, twin=twin, max_minutes=a.max_minutes,
+                       grad_clip=g["grad_clip"], ckpt_every=a.ckpt_every, bf16=a.bf16 or g.get("precision") == "bf16", twin=twin, max_minutes=a.max_minutes,
                        curriculum_frac=g["curriculum_fraction"])
     out = Path(a.out_root) / a.run / f"seed{a.seed}"
     torch.manual_seed(a.seed)

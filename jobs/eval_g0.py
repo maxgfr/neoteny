@@ -14,9 +14,9 @@
 G0c, G0k, and the language probes (BLiMP, human perplexity). One result file per checkpoint, so a
 relaunched job skips the checkpoints already read.
 
-    uv run scripts/launch.py jobs/eval_g0.py --ref <commit> -- --run g0 --ckpts 3200,6400,9600,12800
+    uv run scripts/launch.py jobs/eval_g0.py --ref <commit> -- --run g0 --gates-sha256 <sha>   # checkpoints at 25/50/75/100% of gestation.steps
     # fixture dry run:
-    uv run python jobs/eval_g0.py --data runs/j0/data --tokenizer-name tokenizer-fixture --out-root runs/j0/out --run gest \\
+    uv run python jobs/eval_g0.py --data runs/j0/data --tokenizer-name tokenizer-fixture --out-root runs/j0/out --gates-sha256 unregistered --run gest \\
         --ckpts 4,8 --store-size 32 --n-facts 16 --blimp 50 --ppl-tokens 2048
 """
 
