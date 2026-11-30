@@ -1,0 +1,18 @@
+[package]
+name = "poucet-web"
+description = "wasm-bindgen API of the Poucet engine for the browser (SPEC §9.4)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+poucet-engine.workspace = true
+wasm-bindgen.workspace = true
+js-sys.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+wasm-bindgen-test = "0.3"
