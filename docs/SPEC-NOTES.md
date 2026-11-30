@@ -183,6 +183,35 @@ wherever the note touches the day, the port or the numerics (marked **parity**).
 
 ## Local runs
 
+43. **K0c batch.** The K0c jobs (`jobs/k0c.py`, one seed per t4-small job) use 24 human + 16
+    episode sequences of 256 tokens per step (not 154 + 102) to fit a T4 in fp32 (no bf16 on a
+    T4); the store grows from 16 to 64 over the first 30% of steps; warm-up is 200 steps; each run
+    stops and evaluates after 45 minutes if it has not reached 2,000 steps. Held-out train-world
+    facts (2% by hash) never appear in gestation and are asked with held-out question frames, 16
+    per store of 64 (48 distractors, half of them siblings).
+
+## Tokenizer and the 3-token rule
+
+44. **Names of 3 syllables are rarely 3 tokens.** Byte-level BPE does not cut invented names at
+    syllable boundaries: with the tokenizer trained as §3.4 says, 60% of the names (and 7 of the
+    40 GLM craft words) were 4–6 tokens, so the build failed as §3.1 requires. The fix keeps the
+    tokenizer of §3.4 and moves the rule into the world build: (1) a provisional world gives the
+    rendered text and name lists, (2) the tokenizer is trained on the human sample plus that text
+    seen 4 times, (3) the final world draws names by rejection until every name is at most 3
+    tokens, and removes class words longer than 3 tokens (4 crafts, 36 left), then asserts the
+    rule and fails otherwise. The tokenizer therefore saw names of the provisional world, drawn
+    from the same syllable inventory, not the final names; it is the same distribution.
+
+## Gates
+
+45. **K0g on a scalar.** "Never < 1e-6" over 200 steps is fragile for `b_0`: a scalar's
+    gradient crosses zero when its sign changes, and one step in 200 can land arbitrarily close to
+    0 (observed: 2.3e-7 at step 148 of the fixture run, median 7e-3). The gate is reported as
+    written (fail) together with the per-step trace; a windowed criterion (e.g. the median over
+    10 steps) would test what the gate means. Not changed, since gates are pre-registered.
+
+## Local runs
+
 43. **K0c batch.** The local K0c runs use 12 human + 8 episode sequences of 256 tokens per step
     (not 154 + 102) to fit the Mac; the store grows from 16 to 64 over the first 30% of steps;
     warm-up is 200 steps. Held-out train-world facts (2% by hash) never appear in gestation and are

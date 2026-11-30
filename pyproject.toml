@@ -24,6 +24,9 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["neoteny"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"prereg/gates.yaml" = "neoteny/_prereg/gates.yaml"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"

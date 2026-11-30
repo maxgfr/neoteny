@@ -19,3 +19,13 @@ uv sync
 uv run pytest
 uv run python scripts/gen_world.py --out data/world
 ```
+
+Training and data building run on Hugging Face Jobs (`jobs/`), launched from their PEP 723
+header with a pinned commit:
+
+```sh
+uv run python scripts/launch.py jobs/build_data.py --ref <commit> --detach
+uv run python scripts/launch.py jobs/k0c.py --ref <commit> --detach -- --run k0c-v1 --seeds 0
+```
+
+Code: Apache-2.0. Generated data: see `docs/DATA.md` and the dataset `maxgfr/neoteny-world`.

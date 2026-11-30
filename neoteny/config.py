@@ -11,6 +11,8 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 GATES_PATH = REPO_ROOT / "prereg" / "gates.yaml"
+if not GATES_PATH.exists():  # installed wheel: the file is shipped inside the package
+    GATES_PATH = Path(__file__).resolve().parent / "_prereg" / "gates.yaml"
 
 # Special tokens (SPEC §3.4).
 BOS, EOS, PAD, SEP = 0, 1, 2, 3
