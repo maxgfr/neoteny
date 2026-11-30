@@ -1,0 +1,484 @@
+"""The night (SPEC §2.6): fold, commit, release.
+
+    teacher  = habit of the previous night, port open, pebble i forced into the read set
+    student  = same weights, adapters trainable, port closed
+    L_fold   = Σ_{i∈S} π_i · mean_{c ∈ views(i)} Σ_{t∈c} m_t · [KL(p^o_teacher,t ‖ p^c_student,t) − log p^c_student,t(x_{t+1})]
+    L_keep   = mean over human text of Σ_t KL(p^c_gestation,t ‖ p^c_student,t)
+    L        = L_fold + L_replay + β·L_keep
+
+- Batches of 32 fold views (sampled ∝ π), 16 replay views (pebbles folded on earlier nights, live
+  or in reserve, again with their own pebble forced open) and 16 human-text sequences.
+- The reader is frozen, so its activations (h after block n_reader) are computed once per night
+  and the student runs the habit blocks only. Teacher outputs are cached once per night as the
+  top-k of p^o_teacher plus the remaining mass (`teacher_topk`; the KL is then the KL of the two
+  distributions coarsened to those k tokens and one tail bucket, exact when k covers the
+  vocabulary; docs/SPEC-NOTES.md note 59).
+- AdamW, lr 5e-4, cosine to 0 over the night's steps; norm anchor after every step.
+- Commit: the largest a in {1, 1/2, 1/4} for which the behavioural suite of §5.6 passes and the
+  mean held-out `need` of S fell; otherwise the night is rejected and the habit is unchanged.
+- Release: a folded pebble whose held-out need is below ε on two consecutive nights goes to the
+  reserve (arms A-rr and A-ir change this rule, `release_mode`).
+
+Loss variants for the arms of §5.2: ``fold`` (above), ``span_ce`` (arm D: cross-entropy on the
+verbatim span, no teacher) and ``stream_ce`` (arm E: cross-entropy on the raw day stream).
+"""
+
+from __future__ import annotations
+
+import math
+import random
+import time
+from dataclasses import asdict, dataclass, field
+
+import numpy as np
+import torch
+
+from neoteny.config import BOS, PAD, DayConstants
+from neoteny.eval.baselines import gestation_reading
+from neoteny.eval.blimp import blimp_accuracy
+from neoteny.eval.metrics import em, perplexity
+from neoteny.habit import Habit, bare_copy
+from neoteny.reading import Reader, StoreTensors, open_probs, read_mixture, read_sets
+from neoteny.store import Flag, Status, Store
+
+
+@dataclass
+class NightConfig:
+    steps: int
+    capacity: str = "rank16"
+    alpha: float | None = None
+    lr: float = 5e-4
+    beta: float = 1.0
+    kl_ce: float = 1.0
+    norm_anchor: float = 0.2
+    batch: tuple[int, int, int] = (32, 16, 16)
+    scales: tuple[float, ...] = (1.0, 0.5, 0.25)
+    release_nights: int = 2
+    loss: str = "fold"  # fold | span_ce | stream_ce
+    human_len: int = 256
+    teacher_topk: int = 64
+    weight_decay: float = 0.0
+    seed: int = 0
+    commit: bool = True  # False: keep the candidate at a = 1 without the suite (gate G1)
+    release_mode: str = "rule"  # rule | random (A-rr) | immediate (A-ir) | none
+
+
+@dataclass
+class View:
+    pid: int  # pebble id (-1: a stream window of arm E)
+    ids: list[int]  # the sequence, BOS first
+    start: int  # the loss covers the predictions of ids[start:], i.e. positions start-1 .. len-2
+    weight: float = 1.0
+
+
+@dataclass
+class NightResult:
+    night: int
+    committed: bool
+    scale: float
+    folded: list[int]
+    released: list[int]
+    selected: list[int]
+    suite_before: dict
+    suite_after: dict
+    need_before: float
+    need_after: float
+    tries: list[dict] = field(default_factory=list)
+    losses: list[dict] = field(default_factory=list)
+    seconds: dict = field(default_factory=dict)
+    norm_anchor_hits: int = 0
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+# ----------------------------------------------------------------- views
+
+
+def span_view(p, max_cue: int) -> View:
+    """The pebble's own text, cue + span; its loss covers the span (held-out view, arm D)."""
+    cue = list(p.cue[-max_cue:])
+    if cue and cue[0] == BOS:
+        cue = cue[1:]
+    ids = [BOS] + cue + list(p.span)
+    return View(p.id, ids, 1 + len(cue))
+
+
+def text_view(pid: int, tokens: list[int], newline: int | None = None, weight: float = 1.0, cue: list[int] | None = None) -> View:
+    cue = [t for t in (cue or []) if t != BOS]
+    ids = [BOS] + cue + list(tokens) + ([newline] if newline is not None and (not tokens or tokens[-1] != newline) else [])
+    return View(pid, ids, 1 + len(cue), weight)
+
+
+# ----------------------------------------------------------------- teacher cache
+
+
+@dataclass
+class Cached:
+    view: View
+    h: torch.Tensor  # [T, d] reader activations
+    tgt: torch.Tensor  # [T] next tokens (PAD beyond)
+    lmask: torch.Tensor  # [T] bool, loss positions
+    m: torch.Tensor | None = None  # [T] teacher memory mass
+    sup: torch.Tensor | None = None  # [T, k] support tokens of p^o_teacher
+    prob: torch.Tensor | None = None  # [T, k] their probabilities
+
+
+def _batch_ids(views: list[View]) -> tuple[torch.Tensor, list[int]]:
+    L = max(len(v.ids) for v in views)
+    x = torch.full((len(views), L), PAD, dtype=torch.long)
+    for j, v in enumerate(views):
+        x[j, : len(v.ids)] = torch.tensor(v.ids)
+    return x, [len(v.ids) for v in views]
+
+
+@torch.no_grad()
+def cache_views(model, views: list[View], st: StoreTensors | None, n_cand: int, consts: DayConstants | None,
+                teacher: bool, topk: int, device, chunk: int = 64) -> list[Cached]:
+    """Reader activations of every view and, with `teacher`, the teacher's p^o (pebble forced)."""
+    out: list[Cached] = []
+    cfg = model.cfg
+    rows_of = {pid: j for j, pid in enumerate(st.ids)} if st is not None else {}
+    for c0 in range(0, len(views), chunk):
+        vs = views[c0 : c0 + chunk]
+        x, lens = _batch_ids(vs)
+        x = x.to(device)
+        o = model(x)
+        for j, v in enumerate(vs):
+            T = lens[j] - 1
+            tgt = x[j, 1 : T + 1].clone()
+            lm = torch.zeros(T, dtype=torch.bool, device=device)
+            lm[v.start - 1 :] = True
+            c = Cached(v, o["h_reader"][j, :T].float().clone(), tgt, lm)
+            if teacher:
+                f = rows_of[v.pid]
+                rows, scores = read_sets(o["a"][j, :T], st, consts, cfg.top_k, forced=[f] * T, n_cand=n_cand)
+                mix = read_mixture(model.port, o["a"][j, :T], o["q"][j, :T], o["logits"][j, :T], tgt, st, rows, scores, cfg.top_k)
+                po = open_probs(o["logits"][j, :T], mix)
+                k = po.shape[1] if topk <= 0 else min(topk, po.shape[1])
+                pr, sup = torch.topk(po, k, dim=1)
+                c.m, c.sup, c.prob = mix["mass"].float(), sup, pr.float()
+            out.append(c)
+    return out
+
+
+def _pad_cached(cs: list[Cached], device) -> dict:
+    T = max(c.h.shape[0] for c in cs)
+    B, d = len(cs), cs[0].h.shape[1]
+    h = torch.zeros(B, T, d, device=device)
+    tgt = torch.full((B, T), PAD, dtype=torch.long, device=device)
+    lm = torch.zeros(B, T, dtype=torch.bool, device=device)
+    out = {"h": h, "tgt": tgt, "lm": lm}
+    teacher = cs[0].sup is not None
+    if teacher:
+        k = cs[0].sup.shape[1]
+        out["m"] = torch.zeros(B, T, device=device)
+        out["sup"] = torch.zeros(B, T, k, dtype=torch.long, device=device)
+        out["prob"] = torch.zeros(B, T, k, device=device)
+    for j, c in enumerate(cs):
+        n = c.h.shape[0]
+        h[j, :n], tgt[j, :n], lm[j, :n] = c.h, c.tgt, c.lmask
+        if teacher:
+            out["m"][j, :n], out["sup"][j, :n], out["prob"][j, :n] = c.m, c.sup, c.prob
+    return out
+
+
+# ----------------------------------------------------------------- losses
+
+
+def coarse_kl(prob: torch.Tensor, sup: torch.Tensor, logq: torch.Tensor) -> torch.Tensor:
+    """KL(p ‖ q) with p known on `sup` (prob) and its remaining mass in one tail bucket; q is the
+    full student distribution (log). prob, sup [..., k]; logq [..., V]. Returns [...]."""
+    lq = logq.gather(-1, sup)
+    p = prob.clamp(min=0)
+    terms = torch.where(p > 0, p * (torch.log(p.clamp(min=1e-30)) - lq), torch.zeros_like(p))
+    r = (1.0 - p.sum(-1)).clamp(min=0)
+    q_tail = (1.0 - torch.exp(lq).sum(-1)).clamp(min=1e-12)
+    tail = torch.where(r > 1e-9, r * (torch.log(r.clamp(min=1e-30)) - torch.log(q_tail)), torch.zeros_like(r))
+    return terms.sum(-1) + tail
+
+
+def fold_loss(model, batch: dict, kl_ce: float) -> torch.Tensor:
+    """Σ_t m_t [KL(p^o_T ‖ p^c_S) − log p^c_S(x)] per view, mean over the views."""
+    logits = model.backbone.tail(batch["h"], model.cfg.n_reader).float()
+    logq = torch.log_softmax(logits, -1)
+    lp = logq.gather(2, batch["tgt"][:, :, None])[:, :, 0]
+    kl = coarse_kl(batch["prob"], batch["sup"], logq)
+    w = batch["m"] * batch["lm"].float()
+    per = (w * (kl_ce * kl - lp)).sum(1)
+    return per.mean()
+
+
+def ce_loss(model, batch: dict) -> torch.Tensor:
+    """Σ_t −log p^c_S(x) over the loss positions, mean over the views (arms D and E)."""
+    logits = model.backbone.tail(batch["h"], model.cfg.n_reader).float()
+    lp = torch.log_softmax(logits, -1).gather(2, batch["tgt"][:, :, None])[:, :, 0]
+    return -(lp * batch["lm"].float()).sum(1).mean()
+
+
+def keep_loss(model, habit: Habit, ids: torch.Tensor) -> torch.Tensor:
+    """Σ_t KL(p^c_gestation ‖ p^c_student) on human windows, mean over the windows."""
+    with torch.no_grad():
+        h = model.backbone(ids, reader_only=True)["h_reader"]
+        with gestation_reading(habit):
+            lg = model.backbone.tail(h, model.cfg.n_reader).float()
+        lp_t = torch.log_softmax(lg, -1)
+    lq = torch.log_softmax(model.backbone.tail(h, model.cfg.n_reader).float(), -1)
+    kl = (torch.exp(lp_t) * (lp_t - lq)).sum(-1)
+    return kl.sum(1).mean()
+
+
+# ----------------------------------------------------------------- commit suite
+
+
+@dataclass
+class SuiteItems:
+    """The behavioural commit suite of SPEC §5.6 (fixed per run, except the folded items)."""
+
+    canon: list[dict]  # {prompt_ids, answer, max_new}
+    blimp: list[dict]
+    cloze: list[dict]
+    ppl_tokens: np.ndarray
+    ppl_seq_len: int
+
+
+@torch.no_grad()
+def closed_em(model, tok, items: list[dict], newline: int) -> float:
+    if not items:
+        return float("nan")
+    r = Reader(model, Store(), DayConstants(0, 1, 0, 0, 0), conflict=False)
+    gen = r.generate([it["prompt_ids"] for it in items], [it["max_new"] for it in items], newline, "closed")
+    return float(np.mean([em(tok.decode(g["tokens"]), it["answer"]) for g, it in zip(gen, items)]))
+
+
+@torch.no_grad()
+def run_suite(model, tok, suite: SuiteItems, folded_items: list[dict], newline: int) -> dict:
+    t0 = time.monotonic()
+    out = {
+        "folded_em": closed_em(model, tok, folded_items, newline),
+        "canon_em": closed_em(model, tok, suite.canon, newline),
+        "blimp": blimp_accuracy(model, tok, suite.blimp)["accuracy"] if suite.blimp else float("nan"),
+        "cloze_em": closed_em(model, tok, suite.cloze, newline),
+        "ppl": perplexity(model, suite.ppl_tokens, suite.ppl_seq_len) if len(suite.ppl_tokens) > 1 else float("nan"),
+        "n_folded": len(folded_items),
+    }
+    out["seconds"] = round(time.monotonic() - t0, 2)
+    return out
+
+
+def suite_passes(before: dict, after: dict, ppl_gest: float, em_points: float = 0.03, blimp_points: float = 0.02,
+                 ppl_ratio: float = 1.05) -> tuple[bool, list[str]]:
+    fails = []
+    for k in ("folded_em", "canon_em", "cloze_em"):
+        if not math.isnan(before.get(k, float("nan"))) and not math.isnan(after.get(k, float("nan"))):
+            if after[k] < before[k] - em_points - 1e-9:
+                fails.append(k)
+    if not math.isnan(before.get("blimp", float("nan"))) and after["blimp"] < before["blimp"] - blimp_points - 1e-9:
+        fails.append("blimp")
+    if not math.isnan(after.get("ppl", float("nan"))) and ppl_gest > 0 and after["ppl"] / ppl_gest > ppl_ratio:
+        fails.append("ppl")
+    return not fails, fails
+
+
+# ----------------------------------------------------------------- need on held-out views
+
+
+@torch.no_grad()
+def heldout_need(model, views: list[View], store: Store, consts: DayConstants, device) -> dict[int, float]:
+    """need(o) = Σ_t [log p^o − log p^c] on each pebble's held-out view, read normally (live store,
+    nothing forced). Returns {pid: need}."""
+    if not views:
+        return {}
+    cfg = model.cfg
+    st = StoreTensors.live(store, cfg, device)
+    out = {}
+    x, lens = _batch_ids(views)
+    x = x.to(device)
+    o = model(x)
+    for j, v in enumerate(views):
+        T = lens[j] - 1
+        tgt = x[j, 1 : T + 1]
+        rows, scores = read_sets(o["a"][j, :T], st, consts, cfg.top_k)
+        mix = read_mixture(model.port, o["a"][j, :T], o["q"][j, :T], o["logits"][j, :T], tgt, st, rows, scores, cfg.top_k)
+        d = (mix["logpo"] - mix["logpc"])[v.start - 1 :]
+        out[v.pid] = float(d.sum())
+    return out
+
+
+# ----------------------------------------------------------------- the night
+
+
+class Night:
+    """One night of one lineage. `base` is the gestation model (no hooks); `prev_state` the habit
+    of the previous night (None on the first night)."""
+
+    def __init__(self, base, tok, cfg: NightConfig, consts: DayConstants, device, newline: int) -> None:
+        self.base = base
+        self.tok = tok
+        self.cfg = cfg
+        self.c = consts
+        self.dev = device
+        self.newline = newline
+
+    def model_with(self, state: dict | None):
+        m = bare_copy(self.base).to(self.dev).eval()
+        for p in m.parameters():
+            p.requires_grad_(False)
+        h = Habit(m, self.cfg.capacity, self.cfg.alpha, seed=self.cfg.seed)
+        if state is not None:
+            h.load_state(state)
+        return m, h
+
+    def run(self, night: int, store: Store, fold: list[View], replay: list[View], human, prev_state: dict | None,
+            suite: SuiteItems, folded_items: list[dict], ppl_gest: float, release_state: dict[int, int],
+            suite_before: dict | None = None) -> tuple[NightResult, dict]:
+        t_start = time.monotonic()
+        cfg = self.cfg
+        model, habit = self.model_with(prev_state)
+        prev = habit.state()
+        rng = random.Random(cfg.seed * 1000 + night)
+        torch.manual_seed(cfg.seed * 1000 + night)
+        sec = {}
+        if not fold and not replay:  # nothing selected and nothing to replay: no fold tonight
+            res = NightResult(night, False, 0.0, [], [], [], suite_before or {}, suite_before or {}, 0.0, 0.0,
+                              [{"skipped": "nothing to fold"}], [], {"total": round(time.monotonic() - t_start, 2)}, 0)
+            res.released = self.release(model, store, [], release_state, rng)
+            return res, prev
+
+        # ---- teacher outputs and reader activations, once per night
+        t0 = time.monotonic()
+        teacher = cfg.loss == "fold"
+        live = [store.live[i] for i in sorted(store.live)]
+        extra_ids = sorted({v.pid for v in fold + replay if v.pid >= 0 and v.pid not in store.live})
+        extra = [store.get(i) for i in extra_ids]
+        st = StoreTensors.build(live + extra, model.cfg.max_span, model.cfg.addr_dim, self.dev) if teacher else None
+        fold_c = cache_views(model, fold, st, len(live), self.c, teacher, cfg.teacher_topk, self.dev)
+        replay_c = cache_views(model, replay, st, len(live), self.c, teacher, cfg.teacher_topk, self.dev)
+        sec["cache"] = round(time.monotonic() - t0, 2)
+
+        # ---- the held-out need of S and the suite before the night
+        selected = sorted({v.pid for v in fold if v.pid >= 0})
+        hv = [span_view(store.get(i), model.cfg.max_cue) for i in selected]
+        t0 = time.monotonic()
+        need_prev = heldout_need(model, hv, store, self.c, self.dev)
+        if suite_before is None and cfg.commit:
+            suite_before = run_suite(model, self.tok, suite, folded_items, self.newline)
+        sec["before"] = round(time.monotonic() - t0, 2)
+
+        # ---- fold
+        t0 = time.monotonic()
+        params = habit.trainable()
+        for p in params:
+            p.requires_grad_(True)
+        opt = torch.optim.AdamW(params, lr=cfg.lr, weight_decay=cfg.weight_decay)
+        weights = [max(0.0, c.view.weight) for c in fold_c]
+        if fold_c and sum(weights) <= 0:
+            weights = [1.0] * len(fold_c)
+        nf, nr, nh = cfg.batch
+        losses, anchors = [], 0
+        for step in range(cfg.steps if (fold_c or replay_c) else 0):
+            lr = 0.5 * cfg.lr * (1 + math.cos(math.pi * step / max(1, cfg.steps)))
+            for g in opt.param_groups:
+                g["lr"] = lr
+            loss = torch.zeros((), device=self.dev)
+            rec = {"step": step, "lr": lr}
+            if fold_c and nf:
+                b = _pad_cached(rng.choices(fold_c, weights=weights, k=nf), self.dev)
+                lf = fold_loss(model, b, cfg.kl_ce) if teacher else ce_loss(model, b)
+                loss = loss + lf
+                rec["fold"] = lf.item()
+            if replay_c and nr:
+                b = _pad_cached(rng.choices(replay_c, k=nr), self.dev)
+                lr_ = fold_loss(model, b, cfg.kl_ce) if teacher else ce_loss(model, b)
+                loss = loss + lr_
+                rec["replay"] = lr_.item()
+            if human is not None and nh and cfg.beta > 0:
+                hrng = np.random.default_rng(cfg.seed * 7919 + night * 131 + step)
+                ids = torch.from_numpy(np.stack([human.window(hrng, cfg.human_len) for _ in range(nh)])).to(self.dev)
+                lk = keep_loss(model, habit, ids)
+                loss = loss + cfg.beta * lk
+                rec["keep"] = lk.item()
+            opt.zero_grad(set_to_none=True)
+            loss.backward()
+            opt.step()
+            anchors += habit.norm_anchor(cfg.norm_anchor)
+            rec["loss"] = loss.item()
+            losses.append(rec)
+        for p in params:
+            p.requires_grad_(False)
+        cand = habit.state()
+        sec["fold"] = round(time.monotonic() - t0, 2)
+
+        # ---- commit line search
+        t0 = time.monotonic()
+        tries, committed, scale = [], False, 0.0
+        suite_after, need_after = dict(suite_before or {}), float(np.mean(list(need_prev.values()))) if need_prev else 0.0
+        need_before = need_after
+        scales = cfg.scales if cfg.commit else (1.0,)
+        for a in scales:
+            habit.load_interp(prev, cand, a)
+            if not cfg.commit:
+                committed, scale = True, a
+                break
+            sa = run_suite(model, self.tok, suite, folded_items, self.newline)
+            na = heldout_need(model, hv, store, self.c, self.dev)
+            mean_na = float(np.mean(list(na.values()))) if na else 0.0
+            ok_suite, fails = suite_passes(suite_before, sa, ppl_gest)
+            ok_need = (not na) or mean_na < need_before
+            tries.append({"a": a, "suite": sa, "need": mean_na, "suite_ok": ok_suite, "fails": fails, "need_ok": ok_need})
+            if ok_suite and ok_need:
+                committed, scale, suite_after, need_after = True, a, sa, mean_na
+                break
+        if not committed:
+            habit.load_state(prev)
+        final = habit.state()
+        sec["commit"] = round(time.monotonic() - t0, 2)
+
+        # ---- mark folded
+        folded = []
+        if committed:
+            for pid in selected:
+                p = store.live.get(pid) or store.reserve.get(pid)
+                if p is None:
+                    continue
+                p.set_flag(Flag.FOLDED)
+                p.set_flag(Flag.LAPSED, False)
+                p.folded_night = night
+                folded.append(pid)
+            store.habit_night = night
+
+        # ---- release
+        t0 = time.monotonic()
+        released = self.release(model, store, folded, release_state, rng)
+        sec["release"] = round(time.monotonic() - t0, 2)
+        sec["total"] = round(time.monotonic() - t_start, 2)
+        res = NightResult(night, committed, scale, folded, released, selected, suite_before or {}, suite_after,
+                          need_before, need_after, tries, losses, sec, anchors)
+        return res, final
+
+    @torch.no_grad()
+    def release(self, model, store: Store, folded_tonight: list[int], counts: dict[int, int], rng: random.Random) -> list[int]:
+        mode = self.cfg.release_mode
+        if mode == "none":
+            return []
+        if mode == "immediate":
+            out = [pid for pid in folded_tonight if pid in store.live and not store.live[pid].has(Flag.PINNED)]
+            for pid in out:
+                store.to_reserve(pid, Status.RESERVE)
+            return out
+        cand = [p for _, p in sorted(store.live.items()) if p.has(Flag.FOLDED) and not p.has(Flag.PINNED)]
+        need = heldout_need(model, [span_view(p, model.cfg.max_cue) for p in cand], store, self.c, self.dev)
+        due = []
+        for p in cand:
+            if need.get(p.id, 0.0) < self.c.epsilon:
+                counts[p.id] = counts.get(p.id, 0) + 1
+            else:
+                counts[p.id] = 0
+            if counts[p.id] >= self.cfg.release_nights:
+                due.append(p.id)
+        if mode == "random":  # A-rr: as many releases as the rule, chosen at random among folded pebbles
+            due = sorted(rng.sample([p.id for p in cand], min(len(due), len(cand))))
+        for pid in due:
+            store.to_reserve(pid, Status.RESERVE)
+            counts.pop(pid, None)
+        return due

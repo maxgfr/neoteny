@@ -64,6 +64,11 @@ class EventReport:
     logp_open: list[float] = field(default_factory=list)
     logp_closed: list[float] = field(default_factory=list)
     threshold: float | None = None
+    # per pebble read in the event: alpha mass summed over its read positions, and its exact
+    # leave-one-out relief summed over the event (shadow included, mass floor not applied);
+    # diagnostics for the arms and the credit measurement of issue #12
+    pebble_mass: dict[int, float] = field(default_factory=dict)
+    pebble_relief: dict[int, float] = field(default_factory=dict)
 
 
 @dataclass
@@ -286,6 +291,7 @@ class Day:
         A = np.stack([p.addr_f32() for p in pebbles]) if pebbles else np.zeros((0, self.cfg.addr_dim), np.float32)
         relief: dict[int, list[float]] = {}
         mass: dict[int, float] = {}
+        mass_sum: dict[int, float] = {}
         shadow: set[int] = set()
         pairs: list[tuple[Pebble, Pebble]] = []
         logpo, logpc, mm, read_sets, argmax_ok, Rs, scs = [], [], [], [], [], [], []
@@ -304,6 +310,7 @@ class Day:
             for k, p in enumerate(R):
                 relief.setdefault(p.id, []).append(float(F32(float(r["logpo"])) - F32(r["loo"][k])))
                 mass[p.id] = max(mass.get(p.id, 0.0), r["mass"][k])
+                mass_sum[p.id] = mass_sum.get(p.id, 0.0) + r["mass"][k]
             for w, l in conf:
                 if (w.id, l.id) not in {(a.id, b.id) for a, b in pairs}:
                     pairs.append((w, l))
@@ -316,6 +323,7 @@ class Day:
         return {
             "relief": relief,
             "mass": mass,
+            "mass_sum": mass_sum,
             "shadow": shadow,
             "pairs": pairs,
             "logpo": logpo,
@@ -347,7 +355,9 @@ class Day:
         nll = sorted((F32(-x) for x in logpo), reverse=True)
         g = sum_f32(nll[:3])
         rep = EventReport(len(tokens), float(g), float(need), int(org), read_sets=rd["read_sets"], memory_mass=rd["m"],
-                          logp_open=logpo, logp_closed=rd["logpc"], erased=list(expired))
+                          logp_open=logpo, logp_closed=rd["logpc"], erased=list(expired),
+                          pebble_mass=dict(rd["mass_sum"]),
+                          pebble_relief={pid: float(sum_f32(v)) for pid, v in rd["relief"].items()})
 
         any_relief = False
         if learning:

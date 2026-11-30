@@ -1,0 +1,275 @@
+"""Helpers shared by the HF job scripts (SPEC §6): data loading, the gates hash check, checkpoints
+written atomically to the bucket, resume, and the kill switch of the J0 dry runs.
+
+Data layout (the bucket's `k0c/data-a3/` after Amendments 2-3, or a fixture built by
+`neoteny.fixture`):
+
+    <data>/tokenizer/tokenizer.json         (fixture: tokenizer-fixture/)
+    <data>/world/                           worlds, streams, view pools (scripts/gen_world.py)
+    <data>/memmap/human_{train,dev,test}.bin
+    <data>/blimp/blimp.jsonl                cached BLiMP pairs (downloaded once when missing)
+"""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import os
+import pickle
+import sys
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import numpy as np
+import torch
+
+from neoteny.config import MODEL_CONFIGS, DayConstants, Gates, load_gates
+
+KILL_ENV = "NEOTENY_KILL_AFTER"
+KILL_CODE = 99
+
+
+# ----------------------------------------------------------------- gates
+
+
+def gates_for_job(path: str | None, sha256: str | None) -> Gates:
+    """gates.yaml (or a derived copy); refuses a file whose sha256 differs from `sha256` (§5.7)."""
+    g = load_gates(path) if path else load_gates()
+    if sha256 and g.sha256 != sha256:
+        raise SystemExit(f"gates file {g.path} has sha256 {g.sha256}, the job was launched for {sha256}")
+    return g
+
+
+def day_constants(g: Gates, **overrides) -> DayConstants:
+    return DayConstants.from_gates(g, **overrides)
+
+
+# ----------------------------------------------------------------- files
+
+
+def write_json(path: str | Path, obj, indent: int = 1) -> None:
+    p = Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(p.name + ".tmp")
+    tmp.write_text(json.dumps(obj, indent=indent, default=_json_default))
+    _replace(tmp, p)
+
+
+def _json_default(o):
+    if isinstance(o, (np.floating, np.integer)):
+        return o.item()
+    if isinstance(o, np.ndarray):
+        return o.tolist()
+    if isinstance(o, torch.Tensor):
+        return o.tolist()
+    if isinstance(o, set):
+        return sorted(o)
+    raise TypeError(type(o))
+
+
+def _replace(tmp: Path, dst: Path) -> None:
+    try:
+        os.replace(tmp, dst)
+    except OSError:  # some bucket mounts do not rename over a file
+        dst.write_bytes(tmp.read_bytes())
+        tmp.unlink(missing_ok=True)
+
+
+def save_torch(path: str | Path, obj) -> None:
+    p = Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    buf = io.BytesIO()
+    torch.save(obj, buf)
+    tmp = p.with_name(p.name + ".tmp")
+    tmp.write_bytes(buf.getvalue())
+    _replace(tmp, p)
+
+
+def load_torch(path: str | Path):
+    return torch.load(str(path), map_location="cpu", weights_only=False)
+
+
+def save_pickle(path: str | Path, obj) -> None:
+    p = Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(p.name + ".tmp")
+    tmp.write_bytes(pickle.dumps(obj, protocol=5))
+    _replace(tmp, p)
+
+
+def load_pickle(path: str | Path):
+    return pickle.loads(Path(path).read_bytes())
+
+
+def sha256_file(path: str | Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def kill_requested(stage: str, value: int) -> bool:
+    return os.environ.get(KILL_ENV, "") == f"{stage}:{value}"
+
+
+def maybe_kill(stage: str, value: int) -> None:
+    """J0: `NEOTENY_KILL_AFTER=<stage>:<value>` ends the process right after that checkpoint was
+    written, as a preemption would, so that the next run must resume from it."""
+    spec = os.environ.get(KILL_ENV, "")
+    if spec and spec == f"{stage}:{value}":
+        print(f"KILLED after {stage} {value} ({KILL_ENV})", flush=True)
+        sys.stdout.flush()
+        os._exit(KILL_CODE)
+
+
+class Timer:
+    def __init__(self) -> None:
+        self.t0 = time.monotonic()
+
+    def __call__(self) -> float:
+        return round(time.monotonic() - self.t0, 2)
+
+
+def device_auto(arg: str | None = None) -> str:
+    if arg:
+        return arg
+    return "cuda" if torch.cuda.is_available() else "cpu"
+
+
+def env_info() -> dict:
+    return {"torch": torch.__version__, "cuda": torch.cuda.is_available(),
+            "device_name": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
+            "ref": os.environ.get("NEOTENY_REF"), "python": sys.version.split()[0]}
+
+
+# ----------------------------------------------------------------- checkpoints of gestation
+
+
+def latest_step_ckpt(directory: str | Path) -> tuple[int, Path] | None:
+    d = Path(directory)
+    best = None
+    for p in d.glob("ckpt_*.pt"):
+        try:
+            s = int(p.stem.split("_")[1])
+        except ValueError:
+            continue
+        if best is None or s > best[0]:
+            best = (s, p)
+    return best
+
+
+def load_model_ckpt(path: str | Path, device: str = "cpu"):
+    """A Poucet from a gestation checkpoint (`neoteny.gestation`) or a K0c `checkpoint.pt`."""
+    from neoteny.config import ModelConfig
+    from neoteny.model import Poucet
+
+    ck = load_torch(path)
+    cfg = ModelConfig(**ck["cfg"])
+    m = Poucet(cfg)
+    m.load_state_dict(ck["model"])
+    return m.to(device).eval(), ck
+
+
+# ----------------------------------------------------------------- data
+
+
+@dataclass
+class Data:
+    root: Path
+    tok: object
+    newline: int
+    schema: object
+    bank: object
+    worlds: dict = field(default_factory=dict)
+    human: dict = field(default_factory=dict)  # split -> np.memmap uint16
+    human_idx: dict = field(default_factory=dict)
+
+    def world(self, name: str):
+        if name not in self.worlds:
+            from neoteny.world.generate import load_world
+
+            self.worlds[name] = load_world(self.root / "world", name)
+        return self.worlds[name]
+
+    def stream(self, name: str) -> tuple[list[dict], dict[str, dict], dict[str, dict]]:
+        w = self.root / "world"
+        events = [json.loads(line) for line in (w / f"{name}_events.jsonl").read_text().splitlines() if line]
+        items = {d["id"]: d for d in (json.loads(line) for line in (w / f"{name}_items.jsonl").read_text().splitlines() if line)}
+        base = name.replace("_control", "")
+        vp = w / f"{base}_views.jsonl"
+        views = {}
+        if vp.exists():
+            views = {d["item"]: d for d in (json.loads(line) for line in vp.read_text().splitlines() if line)}
+        if name.endswith("_control"):
+            # the control stream has its own items; give them fact views built the same way
+            views.update(control_views(self, items, base))
+        return events, items, views
+
+    def human_tokens(self, split: str) -> np.ndarray:
+        if split not in self.human:
+            self.human[split] = np.memmap(self.root / "memmap" / f"human_{split}.bin", dtype=np.uint16, mode="r")
+            ip = self.root / "memmap" / f"human_{split}.idx"
+            self.human_idx[split] = np.fromfile(ip, dtype=np.int64) if ip.exists() else None
+        return self.human[split]
+
+    def human_docs(self, split: str, n: int) -> list[np.ndarray]:
+        toks = self.human_tokens(split)
+        idx = self.human_idx.get(split)
+        if idx is None or len(idx) < 2:
+            return [np.asarray(toks[i : i + 256], dtype=np.int64) for i in range(0, min(len(toks), 256 * n), 256)]
+        return [np.asarray(toks[idx[i] : idx[i + 1]], dtype=np.int64) for i in range(min(n, len(idx) - 1))]
+
+    def human_chunk(self, split: str, k: int, n: int = 64) -> list[int]:
+        toks = self.human_tokens(split)
+        n_chunks = max(1, len(toks) // n)
+        s = (k % n_chunks) * n
+        return [int(t) for t in toks[s : s + n]]
+
+
+def control_views(data: Data, items: dict[str, dict], world_name: str) -> dict[str, dict]:
+    from neoteny.world.stream import Item
+    from neoteny.world.views import build_view_pool
+
+    its = {k: Item(**{kk: vv for kk, vv in v.items() if kk in Item.__dataclass_fields__}) for k, v in items.items()}
+    pool = build_view_pool(its, data.world(world_name), data.world("canon"), data.bank, 20261130)
+    return {d["item"]: d for d in pool}
+
+
+def load_data(root: str | Path, tokenizer: str = "tokenizer", world_seed: int = 20261130) -> Data:
+    from neoteny.tokenizer import PoucetTokenizer
+    from neoteny.world.frames import load_frames
+    from neoteny.world.schema import load_world_schema
+
+    root = Path(root)
+    tok = PoucetTokenizer.from_file(root / tokenizer / "tokenizer.json")
+    return Data(root, tok, tok.encode("\n")[0], load_world_schema(root / "world"), load_frames(seed=world_seed))
+
+
+def model_config(size: str):
+    return MODEL_CONFIGS[size]
+
+
+def load_base(path: str | Path, data: Data | None = None, gates: Gates | None = None, quant: str = "q8_0",
+              out_dir: str | Path | None = None):
+    """The base every step after gestation reads (SPEC §8.1, canonical base rule): a base GGUF
+    loaded with every tensor dequantised to float32, or a gestation checkpoint exported at `quant`
+    into `out_dir` and loaded back the same way (`quant = "none"` keeps the checkpoint as is).
+    Returns (model on CPU, sha256 of the file that habit files name as their base, that file)."""
+    p = Path(path)
+    if p.suffix == ".gguf":
+        from neoteny.export.gguf import load_gguf
+
+        return load_gguf(p).model.eval(), sha256_file(p), p
+    model, _ = load_model_ckpt(p, "cpu")
+    if quant == "none":
+        return model, sha256_file(p), p
+    from neoteny.export.gguf import TokenizerData, canonical_base, values_from_gates
+
+    dst = Path(out_dir or p.parent) / f"base.{quant}.gguf"
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    values = values_from_gates(gates) if gates is not None else None
+    b = canonical_base(model, TokenizerData.from_tokenizer(data.tok), quant, values, path=dst)
+    return b.model.eval(), sha256_file(dst), dst
