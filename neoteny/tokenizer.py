@@ -1,7 +1,8 @@
 """Byte-level BPE tokenizer, 8,192 tokens (SPEC §3.4).
 
-Normaliser NFC; pre-tokeniser `Split(Regex(SPLIT_PATTERN), behavior="isolated")` then
-`ByteLevel(add_prefix_space=False, use_regex=False)`. Special tokens at ids 0-7.
+Normaliser NFC then the line prefix space (Amendment 3); pre-tokeniser
+`Split(Regex(SPLIT_PATTERN), behavior="isolated")` then `ByteLevel(add_prefix_space=False,
+use_regex=False)`. Special tokens at ids 0-7.
 
 Amendment 2 (docs/AMENDMENTS.md): the 32 ASCII punctuation characters form pre-tokens of their
 own, so a word is cut into the same tokens whatever punctuation follows it (" Togon." is
@@ -12,6 +13,12 @@ Pieces, scanned left to right:
   2. an optional space, then the longest run of ASCII punctuation;
   3. a newline;
   4. a lone space (one not followed by a word or punctuation character).
+
+Amendment 3: before pre-tokenisation a space is inserted at the start of the text and after every
+newline when the next character is neither a space nor a newline (GPT-2's add_prefix_space,
+applied per line), so a word that opens a line or an event is cut like the same word inside a
+sentence ("Togon is" is " Togon" + " is", as in "... is Togon"). It is written as normalisers
+in tokenizer.json, so every consumer of the file applies it.
 """
 
 from __future__ import annotations
@@ -23,9 +30,26 @@ from tokenizers import Regex, Tokenizer, decoders, models, normalizers, pre_toke
 
 from neoteny.config import BOS, EOS, PAD, SEP, SPECIAL_TOKENS
 
-PRE_TOKENIZER_NAME = "space-prefix-punct-v2"
+PRE_TOKENIZER_NAME = "line-prefix-punct-v3"
+# Amendment 3 as `tokenizers` normalisers (every match is non-empty: an empty-match Replace breaks
+# the offsets of `tokenizers`): a space after each newline that is followed by another character
+# than space or newline, a space prepended to the text, and that prepended space removed again
+# when the text was empty or already starts with a space or a newline.
+NEWLINE_PREFIX = (r"\n(?=[^ \n])", "\n ")
+UNDO_PREPEND = (r"(?<![\s\S]) (?=[ \n]|(?![\s\S]))", "")
 ASCII_PUNCT = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"  # string.punctuation, U+0021-002F, 003A-0040, 005B-0060, 007B-007E
 SPLIT_PATTERN = r" ?[^ \n!-/:-@\[-`{-~]+| ?[!-/:-@\[-`{-~]+|\n| "
+
+
+def prefix_lines(text: str) -> str:
+    """Reference for the Amendment 3 normaliser: a space at the start of the text and after every
+    newline, when the next character is neither a space nor a newline."""
+    out = []
+    for i, c in enumerate(text):
+        if (i == 0 or text[i - 1] == "\n") and c not in " \n":
+            out.append(" ")
+        out.append(c)
+    return "".join(out)
 
 
 def pretokenize(text: str) -> list[str]:
@@ -48,7 +72,14 @@ def pretokenize(text: str) -> list[str]:
 
 def new_tokenizer() -> Tokenizer:
     tok = Tokenizer(models.BPE())
-    tok.normalizer = normalizers.NFC()
+    tok.normalizer = normalizers.Sequence(
+        [
+            normalizers.NFC(),
+            normalizers.Replace(Regex(NEWLINE_PREFIX[0]), NEWLINE_PREFIX[1]),
+            normalizers.Prepend(" "),
+            normalizers.Replace(Regex(UNDO_PREPEND[0]), UNDO_PREPEND[1]),
+        ]
+    )
     tok.pre_tokenizer = pre_tokenizers.Sequence(
         [
             pre_tokenizers.Split(Regex(SPLIT_PATTERN), behavior="isolated"),

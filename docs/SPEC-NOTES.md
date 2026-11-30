@@ -226,7 +226,7 @@ wherever the note touches the day, the port or the numerics (marked **parity**).
     of a vanishing probability is computed in log space (`log_softmax`, `logsumexp`) rather than as
     `ln(max(p, f32::MIN_POSITIVE))`, which only differs when a probability underflows float32.
 
-## Amendment 2 for the engine (issue #10; to do in a separate issue once K0c passes)
+## Amendments 2 and 3 for the engine (issue #10; to do in a separate issue once K0c passes)
 
 48. **What the Rust engine must change** (docs/AMENDMENTS.md, Amendment 2; nothing in `crates/`
     was changed in issue #10). The port, the day, the ledger, the store and the night are
@@ -258,3 +258,17 @@ wherever the note touches the day, the port or the numerics (marked **parity**).
     dataset repo `maxgfr/neoteny-world` still hold the v1 tokenizer, which every K0c run before
     Amendment 2 used. Publishing the v2 tokenizer is part of the engine issue, so that the two
     sides switch together.
+50. **Amendment 3: line prefix space (normaliser).** After NFC and before the pre-tokeniser of
+    note 48, the engine inserts a space (0x20) at the start of the text and after every newline
+    (0x0A) when the next byte exists and is neither a space nor a newline. It does this on every
+    string it encodes: events cut by `events_of` (so an event that opens a line starts with a
+    space; mid-line events already start with one), `teach` cue and text, and the fixture
+    corpus. Both bytes are ASCII, so a byte scan is exact on UTF-8. Reference:
+    `neoteny.tokenizer.prefix_lines`. In `tokenizer.json` the rule is four normalisers (NFC,
+    `Replace("\n(?=[^ \n])" → "\n ")`, `Prepend(" ")`, `Replace("(?<![\s\S]) (?=[ \n]|(?![\s\S]))"
+    → "")`), which the engine's tokenizer loader must recognise. The loader may also accept them
+    and apply its hand-written scan. `poucet.tokenizer.pre` becomes `line-prefix-punct-v3`,
+    replacing `space-prefix-punct-v2` in note 48: only v3 is accepted. Decoding is unchanged, so
+    decoded text keeps the inserted spaces; the browser strips a leading space when it displays a
+    line. The Amendment 3 data is in `hf://buckets/maxgfr/neoteny/k0c/data-a3/`, built like
+    note 49 (`--out /mnt/k0c/data-a3 --no-publish`).

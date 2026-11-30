@@ -106,3 +106,58 @@ tokenizer and the golden replay. The port, the day and the night are unchanged.
 closed EM within the bound (docs/M0.md, "K0c rerun after Amendment 2"). Nothing was tuned after
 the result. The issue's plan names the next step, the fallback port of SPEC §7 risk 1, as a new
 amendment; it is left to the owner.
+
+## Amendment 3 — a word that opens a line is cut like the same word inside a sentence (2026-11-30)
+
+Source: issue maxgfr/neoteny#10, lead decision after the second K0c failure. Decided after the
+diagnosis of the Amendment 2 checkpoints (docs/M0.md, "K0c diagnosis after Amendment 2") and
+before any rerun.
+
+**Why the cross-attention fallback is not triggered.** SPEC §7 risk 1 is about a late port that
+*cannot read* what it retrieves. The diagnoses say the opposite: before Amendment 2 the last value
+token was right 96% of the time when the value was verbatim in its pebble, and after it the port
+answers 89.9–91.3% of the facts whose value is verbatim. The gap to the gate comes from the data
+and its tokenization, which the diagnoses named before each rerun.
+
+**Diagnosis.** After Amendment 2, 15 of the 512 evaluation facts (2.9%) still have a gold value that
+is not verbatim in its pebble, all for one reason: the value opens the pebble's sentence
+(`"Kimus is …"`), where it has no leading space and is cut differently from the answer
+`" Kimus"`. All 15 are wrong in all three seeds. The other residuals (over-copying the pebble's
+next word, early stops, a wrong first token; 7–9% of answers) do not depend on tokenization.
+
+**Decision.** A space is put before a word that opens a line, like GPT-2's `add_prefix_space`
+applied to every line. After NFC, and before the unchanged pre-tokeniser of Amendment 2, a space
+(U+0020) is inserted at the start of the text and after every newline (U+000A), when the next
+character is neither a space nor a newline:
+
+```
+normalise(x) = NFC(x), then insert " " at every position p such that
+               (p = 0 or x[p-1] = "\n") and x[p] exists and x[p] ∉ {" ", "\n"}
+```
+
+It applies to everything that is encoded: pebble spans, episode lines, questions, events of the
+day, the human corpus and the tokenizer's own training text. Answers already start with a space and
+are unchanged. In `tokenizer.json` it is written as four normalisers, so every consumer of the file
+(transformers, webslm) applies it: `NFC`, `Replace(Regex("\n(?=[^ \n])"), "\n ")`, `Prepend(" ")`,
+`Replace(Regex("(?<![\s\S]) (?=[ \n]|(?![\s\S]))"), "")`. A zero-width `Replace` would be simpler but
+breaks the offsets of `tokenizers`. Reference: `neoteny.tokenizer.prefix_lines`, tested against the
+normalisers on random strings. Rule name: `line-prefix-punct-v3`.
+
+**Not changed:** the port, the losses, the step budget, the K0c protocol, the evaluation and the
+threshold. The data is rebuilt by the same build into `hf://buckets/maxgfr/neoteny/k0c/data-a3/`,
+and K0c is rerun with the same three seeds.
+
+**Not addressed, stated before the rerun.** Over-copying (the extra token is never punctuation; it is
+the pebble's next word in 30 of 34 cases), early stops (5% of answers with the previous one) and
+wrong first tokens (4%). No tokenization rule removes them, and changing what pebbles or answers
+contain would change the task or the evaluation. Expected effect: if the 15 sentence-initial facts
+are then read like the other verbatim ones, EM would be near 91.1%, 91.3% and 89.9% on the
+Amendment 2 checkpoints. This is an expectation, not a threshold.
+
+**What a third failure means.** If K0c fails again after this amendment, every gold value is verbatim
+in its pebble, so the remaining errors are errors of the reading itself (wrong first token,
+over-copy, early stop). That points at the port and triggers the cross-attention fallback of SPEC §7
+risk 1, as a new amendment.
+
+**Engine.** The engine must implement the normaliser as well; see docs/SPEC-NOTES.md, "Amendment 2
+for the engine", note 50.
