@@ -3,20 +3,18 @@
 use crate::kernels::{dot, sum};
 use crate::math;
 
-/// `√(2/π)` rounded to f32.
-pub const SQRT_2_OVER_PI: f32 = 0.797_884_6;
-
-/// `gelu_tanh(x) = 0.5·x·(1 + tanh(√(2/π)·(x + 0.044715·x³)))` (PyTorch `approximate="tanh"`).
+/// `silu(x) = x / (1 + exp(−x))` (PyTorch `F.silu`), with the engine's deterministic `exp`.
 #[inline]
-pub fn gelu_tanh(x: f32) -> f32 {
-    let inner = SQRT_2_OVER_PI * (x + 0.044_715 * (x * x * x));
-    0.5 * x * (1.0 + math::tanh(inner))
+pub fn silu(x: f32) -> f32 {
+    x / (1.0 + math::exp(-x))
 }
 
-/// In-place [`gelu_tanh`].
-pub fn gelu_tanh_inplace(x: &mut [f32]) {
-    for v in x {
-        *v = gelu_tanh(*v);
+/// The llama SwiGLU product in place: `gate[i] = silu(gate[i]) · up[i]`, i.e. the input of
+/// `down` in `down(silu(gate(x)) ⊙ up(x))`.
+pub fn swiglu_inplace(gate: &mut [f32], up: &[f32]) {
+    assert_eq!(gate.len(), up.len(), "swiglu operands differ in length");
+    for (g, &u) in gate.iter_mut().zip(up) {
+        *g = silu(*g) * u;
     }
 }
 
@@ -227,20 +225,30 @@ mod tests {
     use super::*;
 
     #[test]
-    fn gelu_matches_formula_in_f64() {
-        let mut x = -8.0f32;
-        while x < 8.0 {
+    fn silu_matches_formula_in_f64() {
+        let mut x = -20.0f32;
+        while x < 20.0 {
             let xd = x as f64;
-            let want = 0.5
-                * xd
-                * (1.0
-                    + ((2.0 / std::f64::consts::PI).sqrt() * (xd + 0.044715 * xd.powi(3))).tanh());
+            let want = xd / (1.0 + (-xd).exp());
             assert!(
-                (gelu_tanh(x) as f64 - want).abs() < 1e-6 * want.abs().max(1.0),
+                (silu(x) as f64 - want).abs() < 1e-6 * want.abs().max(1.0),
                 "{x}"
             );
             x += 0.013;
         }
+        // saturation: exp overflows to +inf below −88.7, giving −0 rather than NaN
+        assert_eq!(silu(-200.0), 0.0);
+        assert_eq!(silu(200.0), 200.0);
+        assert_eq!(silu(0.0), 0.0);
+    }
+
+    #[test]
+    fn swiglu_is_silu_gate_times_up() {
+        let mut g = vec![-2.0f32, -0.5, 0.0, 0.7, 3.0];
+        let u = vec![1.5f32, -2.0, 4.0, 0.25, -1.0];
+        let want: Vec<f32> = g.iter().zip(&u).map(|(&a, &b)| silu(a) * b).collect();
+        swiglu_inplace(&mut g, &u);
+        assert_eq!(g, want);
     }
 
     #[test]

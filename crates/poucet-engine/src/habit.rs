@@ -10,7 +10,9 @@ use crate::model::matrix_shape;
 use crate::{Error, Result};
 
 /// Matrices an adapter may target, with their GGUF name suffix.
-pub const TARGETS: [&str; 6] = ["attn.q", "attn.k", "attn.v", "attn.o", "mlp.up", "mlp.down"];
+pub const TARGETS: [&str; 7] = [
+    "attn.q", "attn.k", "attn.v", "attn.o", "mlp.gate", "mlp.up", "mlp.down",
+];
 
 /// What applying a habit file did.
 #[derive(Clone, Debug, PartialEq, Default)]

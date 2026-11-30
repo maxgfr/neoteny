@@ -4,7 +4,7 @@
 
 use poucet_core::kernels::{dot, lane4, matmul, scalar};
 use poucet_core::math;
-use poucet_core::ops::{gelu_tanh, rms_norm, softmax};
+use poucet_core::ops::{rms_norm, silu, softmax};
 
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
@@ -61,7 +61,7 @@ fn simd_dot_and_matmul_within_1e5_of_scalar() {
 
 /// Bit patterns that must be identical on every target (they are hashed in the golden replay,
 /// this pins the individual functions).
-const PINNED: u64 = 11743702620368222766;
+const PINNED: u64 = 2522193977819102882;
 
 #[test]
 fn deterministic_math_bits() {
@@ -73,7 +73,7 @@ fn deterministic_math_bits() {
             math::tanh(x),
             math::sin(x),
             math::cos(x),
-            gelu_tanh(x),
+            silu(x),
         ] {
             acc = acc.wrapping_mul(31).wrapping_add(v.to_bits() as u64);
         }

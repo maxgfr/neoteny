@@ -1,6 +1,6 @@
 [package]
 name = "poucet-core"
-description = "fp32 kernels of the Poucet engine: dot and matrix products in a fixed reduction order, deterministic math, RMSNorm, RoPE attention with a KV cache, gelu_tanh, softmax, sampler"
+description = "fp32 kernels of the Poucet engine: dot and matrix products in a fixed reduction order, deterministic math, RMSNorm, RoPE attention with a KV cache, silu (SwiGLU), softmax, sampler"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

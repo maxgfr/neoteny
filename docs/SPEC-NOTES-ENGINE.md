@@ -2,7 +2,27 @@
 
 Ambiguities, gaps and flaws found in `docs/SPEC.md` while writing the Rust engine (issue #2), with
 the reading implemented and the reason. The PyTorch side (`neoteny/`) must make the same choices
-for parity (§10); each item says where the engine implements it. SPEC.md itself is unchanged.
+for parity (§10); each item says where the engine implements it. SPEC.md itself is unchanged;
+amendments to it are recorded in docs/AMENDMENTS.md.
+
+## Amendment 1: llama backbone (issue #7)
+
+The MLP of SPEC §2.2 is now llama SwiGLU, `down(silu(gate(x)) ⊙ up(x))` with no biases, instead
+of `down(gelu_tanh(up(x)))`, so that the backbone is a plain `LlamaForCausalLM` checkpoint.
+`feed_forward_length` is 1408 for Poucet-30, 704 for Poucet-7 and 192 for the test fixture. The
+engine side:
+
+- `silu(x) = x / (1 + exp(−x))` in f32 with the deterministic `exp` of item 5 (`exp` overflows to
+  `+inf` below `x ≈ −88.7`, which gives `−0`, never NaN); the product is `silu(g_j) · u_j`, one
+  rounding. `gate` and `up` are two matrix products in the fixed reduction order of item 6.
+  (`poucet-core/src/ops.rs`, `silu`, `swiglu_inplace`; `poucet-engine/src/model.rs`.)
+- GGUF: tensors `blk.{i}.mlp.{gate,up,down}.weight`, `poucet.activation = "swiglu"`; a base
+  carrying `gelu_tanh` (or any other activation) is refused. Habit adapters may target
+  `mlp.gate` as well, and the default habit adapter is `mlp.gate`, `mlp.up`, `mlp.down` of the
+  habit blocks. (docs/GGUF.md §2–3.)
+- Every other arithmetic rule of this file is unchanged. The fixture, the golden digests of
+  `tests/golden/replay.txt` and the pinned bits of the deterministic math (now hashing `silu`
+  instead of `gelu_tanh`) were regenerated; native and WebAssembly stay bit-identical.
 
 ## A. Arithmetic and model
 
@@ -120,7 +140,8 @@ for parity (§10); each item says where the engine implements it. SPEC.md itself
     released ids move live pebbles to status reserve. The context is recomputed after a habit is
     applied.
 31. **Habit blocks are 0-indexed.** `habit.blk.{4..7}` in §8.2 are blocks 5–8 of §2.1; the engine
-    accepts adapters on any block and any of the six matrices.
+    accepts adapters on any block and any of the seven matrices (`attn.{q,k,v,o}`,
+    `mlp.{gate,up,down}`).
 32. **No `general.alignment` key** is written in Poucet files, matching `gguf.GGUFWriter`, so that
     X0 byte identity is reachable. The canonical key and tensor orders are fixed in docs/GGUF.md.
 33. **Ring size.** PBS1 fixes `ring[512]`; the engine refuses a base whose
@@ -137,8 +158,9 @@ for parity (§10); each item says where the engine implements it. SPEC.md itself
 ## D. Numbers in the spec
 
 37. **Fixture size (§2.2).** With the declared port width of 128, the test fixture
-    (d 64, 2 + 2 blocks, MLP 256, vocabulary 512) has 271,360 parameters, not 0.25M; the port
-    alone is 41k. Poucet-30 comes out at 29,697,408 as stated.
+    (d 64, 2 + 2 blocks, SwiGLU MLP 192, vocabulary 512) has 287,744 parameters, not 0.25M; the
+    port alone is 41k. With the SwiGLU sizes of amendment 1, Poucet-30 has 30,221,696 parameters
+    and Poucet-7 7,081,856 (29,697,408 and 6,983,552 with the original GELU MLP).
 38. **Port overhead (§9.6).** "≤ 5% of token time" is measured two ways in docs/M0-engine.md:
     against generation time per token (the port read alone) and against a batched teacher-forced
     pass over the same events (read, leave-one-out, ledger, writes, eviction). The second is the

@@ -57,10 +57,10 @@ tensor data, each tensor padded with zeros to a multiple of 32
 | 9 | `poucet.block_count` | u32 | 8 | yes |
 | 10 | `poucet.reader_block_count` | u32 | 4 | yes |
 | 11 | `poucet.attention.head_count` | u32 | 8 | yes |
-| 12 | `poucet.feed_forward_length` | u32 | 2048 | yes |
+| 12 | `poucet.feed_forward_length` | u32 | 1408 (Poucet-7: 704, fixture: 192) | yes |
 | 13 | `poucet.attention.layer_norm_rms_epsilon` | f32 | 1e-5 | default 1e-5 |
 | 14 | `poucet.rope.freq_base` | f32 | 10000 | default 10000 |
-| 15 | `poucet.activation` | string | `gelu_tanh` | checked if present |
+| 15 | `poucet.activation` | string | `swiglu` | checked if present (anything else, `gelu_tanh` included, is refused) |
 | 16 | `poucet.tie_embeddings` | bool | true | must not be false |
 | 17 | `poucet.port.address_dim` | u32 | 128 | default 128 |
 | 18 | `poucet.port.key_dim` | u32 | 128 | default 128; must equal address_dim |
@@ -88,7 +88,7 @@ tensor data, each tensor padded with zeros to a multiple of 32
 | 40 | `poucet.need.theta_habit` | f32 | `θ_h` | default 0.5 |
 | 41 | `poucet.parent.credit` | f32 | 0.5 | default 0.5 |
 | 42 | `poucet.parent.expiry_days` | u32 | 7 | default 7 |
-| 43 | `poucet.habit.targets` | string array | e.g. `["mlp.up", "mlp.down"]` | informative |
+| 43 | `poucet.habit.targets` | string array | e.g. `["mlp.gate", "mlp.up", "mlp.down"]` | informative |
 | 44 | `poucet.habit.rank` | u32 | from G1 | informative |
 | 45 | `poucet.habit.alpha` | f32 | from G1 | informative |
 | 46 | `tokenizer.ggml.model` | string | `gpt2` | yes |
@@ -123,8 +123,9 @@ where a u32 or an f32 is listed; byte identity of course needs the listed types.
 
 ### 2.3 Tensors, in canonical order
 
-`d` = embedding_length, `f` = feed_forward_length, `V` = vocab_size, `a` = address_dim. Shapes are
-PyTorch shapes; the GGUF `dims` are the reverse.
+`d` = embedding_length, `f` = feed_forward_length (the SwiGLU intermediate size, a multiple of 32
+for Q8_0 blocks), `V` = vocab_size, `a` = address_dim. Shapes are PyTorch shapes; the GGUF `dims`
+are the reverse.
 
 | Name | PyTorch shape | GGUF dims | Type in `q8_0` files | Type in `f32` files |
 |---|---|---|---|---|
@@ -136,6 +137,7 @@ PyTorch shapes; the GGUF `dims` are the reverse.
 | `blk.{i}.attn.v.weight` | [d, d] | [d, d] | Q8_0 | F32 |
 | `blk.{i}.attn.o.weight` | [d, d] | [d, d] | Q8_0 | F32 |
 | `blk.{i}.mlp_norm.weight` | [d] | [d] | F32 | F32 |
+| `blk.{i}.mlp.gate.weight` | [f, d] | [d, f] | Q8_0 | F32 |
 | `blk.{i}.mlp.up.weight` | [f, d] | [d, f] | Q8_0 | F32 |
 | `blk.{i}.mlp.down.weight` | [d, f] | [f, d] | Q8_0 | F32 |
 | `out_norm.weight` | [d] | [d] | F32 | F32 |
@@ -156,9 +158,29 @@ habit blocks; the port reads the residual stream after block `R-1`.
 
 Matrices are used as `y = W x` with `W` row-major `[out, in]`, the `nn.Linear` convention.
 
+Sizes (SPEC §2.2 with amendment 1): Poucet-30 `d` 512, 8 blocks, `f` 1408, 30,221,696
+parameters; Poucet-7 `d` 256, 6 blocks, `f` 704, 7,081,856 parameters; the test fixture `d` 64,
+4 blocks, `f` 192, 287,744 parameters (port included, `a` = 128).
+
+The backbone is a plain llama model, so every backbone tensor has a Hugging Face `LlamaForCausalLM`
+counterpart with the same PyTorch shape and values (the HF export of amendment 1 writes those
+names; the port tensors have none and go to `port.safetensors`):
+
+| GGUF (this file) | Hugging Face llama |
+|---|---|
+| `tok_emb.weight` | `model.embed_tokens.weight` (tied: also `lm_head`) |
+| `blk.{i}.attn_norm.weight` | `model.layers.{i}.input_layernorm.weight` |
+| `blk.{i}.attn.{q,k,v,o}.weight` | `model.layers.{i}.self_attn.{q,k,v,o}_proj.weight` |
+| `blk.{i}.mlp_norm.weight` | `model.layers.{i}.post_attention_layernorm.weight` |
+| `blk.{i}.mlp.{gate,up,down}.weight` | `model.layers.{i}.mlp.{gate,up,down}_proj.weight` |
+| `out_norm.weight` | `model.norm.weight` |
+
 ### 2.4 Arithmetic the file implies
 
-- Block: `x += o(Attn(RMSNorm_attn(x)))`, `x += down(gelu_tanh(up(RMSNorm_mlp(x))))`.
+- Block: `x += o(Attn(RMSNorm_attn(x)))`, then with `z = RMSNorm_mlp(x)`,
+  `x += down(silu(gate(z)) ⊙ up(z))` (llama SwiGLU, no biases), where
+  `silu(t) = t / (1 + exp(−t))` is computed in f32 with the engine's deterministic `exp`, and the
+  product is `silu(gate_j) · up_j` rounded once.
 - RoPE, **half-split convention** (GPT-NeoX, Hugging Face `rotate_half`): for each head of size
   `hd = d / heads` and `i < hd/2`, `θ = pos · base^(−2i/hd)`,
   `h'[i] = h[i]·cos θ − h[i+hd/2]·sin θ`, `h'[i+hd/2] = h[i+hd/2]·cos θ + h[i]·sin θ`, on queries
@@ -188,16 +210,25 @@ Matrices are used as `y = W x` with `W` row-major `[out, in]`, the `nn.Linear` c
 ### 3.2 Tensors
 
 For each habit block `i` (`reader_block_count ≤ i < block_count`, so `4..7` for Poucet-30) and each
-adapted target `t` among `attn.q`, `attn.k`, `attn.v`, `attn.o`, `mlp.up`, `mlp.down`:
+adapted target `t` among `attn.q`, `attn.k`, `attn.v`, `attn.o`, `mlp.gate`, `mlp.up`,
+`mlp.down` (the default habit adapter of amendment 1 targets `mlp.gate`, `mlp.up` and `mlp.down`):
 
 | Name | PyTorch shape | Type |
 |---|---|---|
 | `habit.blk.{i}.{t}.A` | [r, in] | F16 |
 | `habit.blk.{i}.{t}.B` | [out, r] | F16 |
 
-e.g. `habit.blk.5.mlp.up.A` [16, 512], `habit.blk.5.mlp.up.B` [2048, 16],
-`habit.blk.5.mlp.down.A` [16, 2048], `habit.blk.5.mlp.down.B` [512, 16]. Canonical order: blocks
-ascending, then targets in the order listed above, `A` before `B`.
+e.g. for Poucet-30 at rank 16: `habit.blk.5.mlp.gate.A` [16, 512], `habit.blk.5.mlp.gate.B`
+[1408, 16], `habit.blk.5.mlp.up.A` [16, 512], `habit.blk.5.mlp.up.B` [1408, 16],
+`habit.blk.5.mlp.down.A` [16, 1408], `habit.blk.5.mlp.down.B` [512, 16]; 92,160 numbers per
+block, 368,640 over blocks 4–7. Canonical order: blocks ascending, then targets in the order
+listed above, `A` before `B`.
+
+The same adapter as a PEFT LoRA (amendment 1, `adapter_model.safetensors`) uses the names
+`base_model.model.model.layers.{i}.mlp.{gate,up,down}_proj.lora_{A,B}.weight` with the same
+shapes and values (`lora_A` = `A`, `lora_B` = `B`), `r` and `lora_alpha` equal to
+`poucet.habit.rank` and `poucet.habit.alpha`, and `target_modules` `gate_proj`, `up_proj`,
+`down_proj` on `layers_to_transform` 4–7.
 
 The engine computes, in fp32, `s[o][j] = Σ_k B[o][k]·A[k][j]` (k ascending) and
 `W'[o][j] = W[o][j] + (alpha / r)·s[o][j]` with `alpha / r` rounded to f32 first. **The file must

@@ -1,7 +1,7 @@
 //! The backbone (SPEC §2.2) and the running context with its shift (§9.3).
 
 use poucet_core::kernels::matmul;
-use poucet_core::ops::{attend, gelu_tanh_inplace, rms_norm_rows, KvCache, Rope};
+use poucet_core::ops::{attend, rms_norm_rows, swiglu_inplace, KvCache, Rope};
 use poucet_core::quant::load_f32;
 use poucet_gguf::Gguf;
 
@@ -9,7 +9,8 @@ use crate::config::ModelConfig;
 use crate::port::PortWeights;
 use crate::{Error, Result};
 
-/// One pre-norm block. Matrices are row-major `[out][in]`.
+/// One pre-norm llama block (attention, then the SwiGLU MLP `down(silu(gate(x)) ⊙ up(x))`, no
+/// biases). Matrices are row-major `[out][in]`.
 #[derive(Clone, Debug)]
 pub struct Block {
     pub attn_norm: Vec<f32>,
@@ -19,19 +20,23 @@ pub struct Block {
     pub wo: Vec<f32>,
     pub mlp_norm: Vec<f32>,
     /// `[ff][d]`
+    pub gate: Vec<f32>,
+    /// `[ff][d]`
     pub up: Vec<f32>,
     /// `[d][ff]`
     pub down: Vec<f32>,
 }
 
 impl Block {
-    /// The matrix named `attn.q`, `attn.k`, `attn.v`, `attn.o`, `mlp.up` or `mlp.down`.
+    /// The matrix named `attn.q`, `attn.k`, `attn.v`, `attn.o`, `mlp.gate`, `mlp.up` or
+    /// `mlp.down`.
     pub fn matrix_mut(&mut self, target: &str) -> Option<&mut Vec<f32>> {
         Some(match target {
             "attn.q" => &mut self.wq,
             "attn.k" => &mut self.wk,
             "attn.v" => &mut self.wv,
             "attn.o" => &mut self.wo,
+            "mlp.gate" => &mut self.gate,
             "mlp.up" => &mut self.up,
             "mlp.down" => &mut self.down,
             _ => return None,
@@ -44,6 +49,7 @@ impl Block {
             "attn.k" => &self.wk,
             "attn.v" => &self.wv,
             "attn.o" => &self.wo,
+            "mlp.gate" => &self.gate,
             "mlp.up" => &self.up,
             "mlp.down" => &self.down,
             _ => return None,
@@ -55,7 +61,7 @@ impl Block {
 pub fn matrix_shape(cfg: &ModelConfig, target: &str) -> Option<[usize; 2]> {
     Some(match target {
         "attn.q" | "attn.k" | "attn.v" | "attn.o" => [cfg.d, cfg.d],
-        "mlp.up" => [cfg.ff, cfg.d],
+        "mlp.gate" | "mlp.up" => [cfg.ff, cfg.d],
         "mlp.down" => [cfg.d, cfg.ff],
         _ => return None,
     })
@@ -90,6 +96,7 @@ impl Model {
                 wv: load(g, &n("attn.v.weight"), &[d, d])?,
                 wo: load(g, &n("attn.o.weight"), &[d, d])?,
                 mlp_norm: load(g, &n("mlp_norm.weight"), &[d])?,
+                gate: load(g, &n("mlp.gate.weight"), &[ff, d])?,
                 up: load(g, &n("mlp.up.weight"), &[ff, d])?,
                 down: load(g, &n("mlp.down.weight"), &[d, ff])?,
             });
@@ -127,6 +134,7 @@ impl Model {
                     + b.wv.len()
                     + b.wo.len()
                     + b.mlp_norm.len()
+                    + b.gate.len()
                     + b.up.len()
                     + b.down.len()
             })
@@ -206,6 +214,7 @@ pub struct Scratch {
     att: Vec<f32>,
     proj: Vec<f32>,
     mid: Vec<f32>,
+    mid_up: Vec<f32>,
     scores: Vec<f32>,
 }
 
@@ -279,8 +288,10 @@ impl Model {
             }
             rms_norm_rows(x, d, &b.mlp_norm, cfg.eps, xn);
             let mid = grow(&mut sc.mid, n * ff);
-            matmul(xn, n, d, &b.up, ff, mid);
-            gelu_tanh_inplace(mid);
+            matmul(xn, n, d, &b.gate, ff, mid);
+            let mid_up = grow(&mut sc.mid_up, n * ff);
+            matmul(xn, n, d, &b.up, ff, mid_up);
+            swiglu_inplace(mid, mid_up);
             matmul(mid, n, ff, &b.down, d, proj);
             for (xi, pi) in x.iter_mut().zip(proj.iter()) {
                 *xi += pi;

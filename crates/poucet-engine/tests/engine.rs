@@ -46,9 +46,32 @@ fn x0_fixture_gguf_round_trips_byte_identical() {
     let t = g.tensor("blk.0.mlp.up.weight").unwrap();
     assert_eq!(
         t.dims,
-        vec![64, 256],
-        "PyTorch [256, 64] is stored as dims [64, 256]"
+        vec![64, 192],
+        "PyTorch [192, 64] is stored as dims [64, 192]"
     );
+    assert_eq!(
+        g.tensor("blk.0.mlp.gate.weight").unwrap().dims,
+        vec![64, 192]
+    );
+    assert_eq!(
+        g.tensor("blk.0.mlp.down.weight").unwrap().dims,
+        vec![192, 64]
+    );
+    assert_eq!(n, 287_744, "SwiGLU fixture (SPEC amendment 1)");
+}
+
+/// SPEC amendment 1: the MLP is llama SwiGLU; a pre-amendment `gelu_tanh` base is refused.
+#[test]
+fn pre_amendment_activation_is_refused() {
+    let (_, bytes) = fixture();
+    let g = Gguf::parse(&bytes).unwrap();
+    let mut w = GgufWriter::from_gguf(&g).unwrap();
+    w.add_kv("poucet.activation", "gelu_tanh");
+    let old = w.to_bytes().unwrap();
+    match Engine::load(&old) {
+        Ok(_) => panic!("a gelu_tanh base must be refused"),
+        Err(e) => assert!(e.to_string().contains("gelu_tanh"), "{e}"),
+    }
 }
 
 #[test]
@@ -331,8 +354,8 @@ fn habit_application_changes_weights_and_marks_pebbles() {
     assert_eq!(rep.night, 3);
     assert_eq!(
         rep.matrices.len(),
-        4,
-        "mlp.up and mlp.down of the two habit blocks"
+        6,
+        "mlp.gate, mlp.up and mlp.down of the two habit blocks"
     );
     assert_eq!(rep.folded, vec![a]);
     assert_eq!(rep.released, vec![b]);

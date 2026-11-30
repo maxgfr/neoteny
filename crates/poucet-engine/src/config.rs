@@ -208,9 +208,9 @@ impl ModelConfig {
             )));
         }
         if let Some(a) = g.get_str("poucet.activation") {
-            if a != "gelu_tanh" {
+            if a != "swiglu" {
                 return Err(Error::Format(format!(
-                    "poucet.activation {a:?} is not supported"
+                    "poucet.activation {a:?} is not supported (the MLP is llama SwiGLU, \"swiglu\")"
                 )));
             }
         }
