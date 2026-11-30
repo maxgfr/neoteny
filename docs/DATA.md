@@ -51,6 +51,12 @@ Switchboard 0.3M. Tokenising everything took 65 s. Memmap sha256: `human_train.b
   `feed553ecf4bdba71dbb5b7fd1c2450176d9cbdc83e783ef873b1d0d143041bc` (5% of the documents, world
   text once).
 
+On HF Jobs, `jobs/build_data.py` (job `6b0d73b46c5d61fff191571e`, cpu-upgrade, 4 min 9 s) runs
+the same pipeline at a pinned commit and writes `data/` to `hf://buckets/maxgfr/neoteny/data/`;
+its tokenizer is byte-identical to the Mac build (same sha256) and the memmaps have the same token
+counts. The tokenizers are published in the dataset `maxgfr/neoteny-world` (`tokenizer/`,
+`tokenizer-fixture/`), next to the GLM artefacts (`assets/`, `glm/`) and a dataset card.
+
 Commands:
 
 ```sh
