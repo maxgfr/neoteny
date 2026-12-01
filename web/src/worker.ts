@@ -10,6 +10,7 @@ import type {
   Answer,
   BenchResult,
   EventReport,
+  ExploratoryHabit,
   ExploratoryInfo,
   InitOptions,
   PebbleView,
@@ -311,67 +312,88 @@ async function restoreStore(): Promise<VisitReport> {
 
 // ------------------------------------------------------------------ exploratory night
 
-const EXPLORATORY = "exploratory/m3b";
+const EXPLORATORY_SETS = ["m3b", "m5a"];
 
 /**
- * The model repository may hold an exploratory, non-pre-registered habit (issue #22) under
- * exploratory/m3b/: a PEFT LoRA (adapter_config.json, adapter_model.safetensors) for webslm, and
- * a habit GGUF for the reference engine. Only its weights are applied: the pebble ids a habit file
- * names belong to the store it was made from, not to this browser's store.
+ * The model repository may hold exploratory, non-pre-registered habits under exploratory/<set>/:
+ * m3b (issue #22, one night) and m5a (issue #26, the habit after each committed night of five
+ * consecutive nights; each file holds the whole habit up to that night, so one file is applied,
+ * never several on top of each other). A set may hold a PEFT LoRA (adapter_config.json,
+ * adapter_model.safetensors) for webslm, and habit GGUF files for the reference engine. Only the
+ * weights are applied: the pebble ids a habit file names belong to the store it was made from,
+ * not to this browser's store.
  */
-async function exploratory(apply: boolean, reqId: number): Promise<ExploratoryInfo> {
+async function exploratory(want: string | undefined, reqId: number): Promise<ExploratoryInfo> {
   const m = manifest!.model;
-  const info: ExploratoryInfo = { available: false, applied: false, files: [] };
+  const info: ExploratoryInfo = { available: false, applied: false, files: [], habits: [] };
   try {
     const rev = await fetch(`https://huggingface.co/api/models/${m.repo}/revision/main`);
     if (!rev.ok) return info;
     const sha = ((await rev.json()) as { sha: string }).sha;
-    const res = await fetch(`https://huggingface.co/api/models/${m.repo}/tree/${sha}/${EXPLORATORY}`);
-    if (!res.ok) return info;
-    const files = ((await res.json()) as { path: string; type: string }[])
-      .filter((x) => x.type === "file")
-      .map((x) => x.path.slice(EXPLORATORY.length + 1));
-    const peft = files.includes("adapter_config.json") && files.includes("adapter_model.safetensors");
-    const gguf = files.find((f) => f.endsWith(".gguf"));
-    info.files = files;
     info.revision = sha;
     // A habit is a change of the weights of one base: it must only be applied to the base it was
-    // folded on. Its manifest names that base (base.sha256); the habit GGUF names it too
+    // folded on. Each set's manifest names that base (base.sha256); the habit GGUF names it too
     // (poucet.habit.base_sha256), and the engine refuses a GGUF folded on another base. The PEFT
     // adapter carries no such key, so without a manifest naming the loaded base nothing is offered.
     const loaded = String((engine().info() as Record<string, unknown>).baseSha256);
-    let folded: string | undefined;
-    if (files.includes("manifest.json")) {
-      const r = await fetch(`https://huggingface.co/${m.repo}/resolve/${sha}/${EXPLORATORY}/manifest.json`);
-      if (r.ok) folded = ((await r.json()) as { base?: { sha256?: string } }).base?.sha256;
+    const peftOf: Record<string, boolean> = {};
+    const refused: string[] = [];
+    for (const set of EXPLORATORY_SETS) {
+      const dir = `exploratory/${set}`;
+      const res = await fetch(`https://huggingface.co/api/models/${m.repo}/tree/${sha}/${dir}`);
+      if (!res.ok) continue;
+      const files = ((await res.json()) as { path: string; type: string }[])
+        .filter((x) => x.type === "file")
+        .map((x) => x.path.slice(dir.length + 1));
+      info.files.push(...files.map((f) => `${set}/${f}`));
+      let folded: string | undefined;
+      if (files.includes("manifest.json")) {
+        const r = await fetch(`https://huggingface.co/${m.repo}/resolve/${sha}/${dir}/manifest.json`);
+        if (r.ok) folded = ((await r.json()) as { base?: { sha256?: string } }).base?.sha256;
+      }
+      if (folded !== loaded) {
+        refused.push(
+          folded
+            ? `${set}: the habit was folded on base ${folded.slice(0, 12)}…, the loaded base is ${loaded.slice(0, 12)}…`
+            : `${set}: the habit's manifest does not name the base it was folded on`,
+        );
+        continue;
+      }
+      const peft = files.includes("adapter_config.json") && files.includes("adapter_model.safetensors");
+      peftOf[set] = peft;
+      // webslm needs the PEFT adapter; the reference engine reads the habit GGUF files
+      const ggufs = files.filter((f) => /^habit-\d+\.gguf$/.test(f)).sort();
+      const offered: ExploratoryHabit[] = bb!.external
+        ? peft
+          ? [{ id: `${set}/peft`, set, file: ggufs[0] ?? "", night: ggufs.length ? Number(ggufs[0]!.slice(6, 10)) : 1 }]
+          : []
+        : ggufs.map((f) => ({ id: `${set}/${f}`, set, file: f, night: Number(f.slice(6, 10)) }));
+      info.habits.push(...offered);
     }
-    if (folded !== loaded) {
-      info.refused = folded
-        ? `the habit was folded on base ${folded.slice(0, 12)}…, the loaded base is ${loaded.slice(0, 12)}…`
-        : "the habit's manifest does not name the base it was folded on";
-      return info;
-    }
-    info.available = bb!.external ? peft : gguf !== undefined;
-    if (!apply || !info.available) return info;
+    if (refused.length && !info.habits.length) info.refused = refused.join("; ");
+    info.available = info.habits.length > 0;
+    const chosen = info.habits.find((h) => h.id === want);
+    if (!chosen) return info;
     post({ kind: "progress", id: reqId, progress: { phase: "habit" } });
     const get = async (f: string) => {
-      const r = await fetch(`https://huggingface.co/${m.repo}/resolve/${sha}/${EXPLORATORY}/${f}`);
+      const r = await fetch(`https://huggingface.co/${m.repo}/resolve/${sha}/exploratory/${chosen.set}/${f}`);
       if (!r.ok) throw new Error(`${f}: HTTP ${r.status}`);
       return new Uint8Array(await r.arrayBuffer());
     };
-    const p = engine();
-    if (gguf) {
-      const rep = p.applyHabitWeights(await get(gguf)) as Record<string, unknown>;
-      info.night = rep.night as number;
-    }
     if (bb!.external) {
+      if (chosen.file) engine().applyHabitWeights(await get(chosen.file));
       await bb!.applyAdapter({
         "adapter_config.json": await get("adapter_config.json"),
         "adapter_model.safetensors": await get("adapter_model.safetensors"),
       });
       await resetContext("main");
+      info.night = chosen.night;
+    } else {
+      const rep = engine().applyHabitWeights(await get(chosen.file)) as Record<string, unknown>;
+      info.night = rep.night as number;
     }
     info.applied = true;
+    info.appliedId = chosen.id;
   } catch (e) {
     info.error = e instanceof Error ? e.message : String(e);
   }
@@ -411,8 +433,8 @@ async function init(o: InitOptions, reqId: number): Promise<ReadyInfo> {
   post({ kind: "progress", id: reqId, progress: { phase: "store" } });
   const visit = await restoreStore();
   const expl: ExploratoryInfo = o.lookForHabit === false
-    ? { available: false, applied: false, files: [] }
-    : await exploratory(!!o.exploratory, reqId);
+    ? { available: false, applied: false, files: [], habits: [] }
+    : await exploratory(o.exploratory, reqId);
   tick();
   const files = bb.files.map((f) => {
     const expected = m.backbone.files[f.file];

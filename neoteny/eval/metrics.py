@@ -44,6 +44,31 @@ def perplexity(model, tokens: np.ndarray, seq_len: int, device=None, batch: int 
     return math.exp(nll / max(1, n))
 
 
+@torch.no_grad()
+def token_nll(model, tokens: np.ndarray, seq_len: int, device=None, batch: int = 16) -> np.ndarray:
+    """The per-token negative log-likelihoods behind `perplexity` (same windows, same BOS): entry i
+    is the NLL of tokens[i], for the first N tokens that `perplexity` scores; exp(mean) is its
+    value."""
+    device = device or next(model.parameters()).device
+    toks = np.asarray(tokens, dtype=np.int64)
+    w = seq_len - 1
+    chunks = [toks[i : i + w] for i in range(0, len(toks) - 1, w) if len(toks[i : i + w]) > 1]
+    out = []
+    for b0 in range(0, len(chunks), batch):
+        cs = chunks[b0 : b0 + batch]
+        L = max(len(c) for c in cs) + 1
+        x = torch.full((len(cs), L), PAD, dtype=torch.long)
+        for j, c in enumerate(cs):
+            x[j, 0] = BOS
+            x[j, 1 : len(c) + 1] = torch.from_numpy(c)
+        x = x.to(device)
+        lp = torch.log_softmax(model(x)["logits"][:, :-1].float(), -1).gather(2, x[:, 1:, None])[:, :, 0]
+        lp = lp.cpu().numpy()
+        for j, c in enumerate(cs):
+            out.append(-lp[j, : len(c)].astype(np.float64))
+    return np.concatenate(out) if out else np.zeros(0)
+
+
 _WORD = re.compile(r"^[A-Za-z]{4,}$")
 
 

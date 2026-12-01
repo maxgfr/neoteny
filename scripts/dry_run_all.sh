@@ -58,6 +58,12 @@ G1="$C --run g1 --ckpt $CK --gates $OUT/thr/gates.derived.yaml --grid fixture --
 killed config:1 $PY jobs/fold_dose.py $G1
 run $PY jobs/fold_dose.py $G1
 
+step "m5a.py (exploratory, issue #26): confirmation, then nights killed after night 1 and resumed"
+M5A="$C --ckpt $CK --gates $OUT/thr/gates.derived.yaml --fixture"
+run $PY jobs/m5a.py $M5A --run m5a_confirm --mode confirm --configs V2_s400_full_generative_b0.5_sh0.25 --seeds 0 1
+killed night:1 $PY jobs/m5a.py $M5A --run m5a_nights --mode nights
+run $PY jobs/m5a.py $M5A --run m5a_nights --mode nights
+
 # The pilot reads gates.final.yaml; on an untrained fixture no pebble earns at the derived ε, so the
 # dry run overrides a few constants to exercise every path (plumbing only).
 PIL="$C --ckpt $CK --gates $OUT/g1/gates.final.yaml --nights 3 --M 4 --eval-nights 1,3 --fixture \

@@ -58,7 +58,6 @@ from neoteny.config import DayConstants
 from neoteny.data.episodes import HumanText
 from neoteny.day import Day
 from neoteny.eval.baselines import most_frequent_values, trivial_em
-from neoteny.config import BOS
 from neoteny.eval.blimp import blimp_accuracy, load_blimp, sample_pairs
 from neoteny.eval.metrics import cloze_items, perplexity
 from neoteny.eval.probes import Probe, answer_probes
@@ -69,6 +68,7 @@ from neoteny.jobsutil import (Timer, device_auto, env_info, gates_for_job, load_
 from neoteny.night import Night, NightConfig, SuiteItems, text_view
 from neoteny.replay import REPLAY_KINDS, assert_disjoint, build_keep_canon, split_canon
 from neoteny.store import Store
+from neoteny.suite import canon_items as suite_canon_items
 from neoteny.world.frames import render, split_question
 
 GRIDS = {
@@ -127,6 +127,9 @@ def main() -> None:
                      help="habit GGUF files to read with G1's readings (the file as the browser loads it), then exit")
     m3b.add_argument("--canon-seqs", type=int, default=512, help="packed canon replay sequences per replay kind")
     m3b.add_argument("--suite-canon", type=int, default=40)
+    m3b.add_argument("--suite-canon-frames", default="train", choices=("train", "heldout"),
+                     help="question frames of the suite's canon items (train: M3b; heldout: issue #26)")
+    m3b.add_argument("--suite-canon-per-fact", type=int, default=1, help="frames per suite canon fact (0: all)")
     m3b.add_argument("--suite-blimp", type=int, default=50)
     m3b.add_argument("--suite-cloze", type=int, default=50)
     m3b.add_argument("--suite-ppl", type=int, default=4096)
@@ -276,21 +279,16 @@ def run_m3b(a, g, data, base, consts, dev, out, store, pids, views_by_pid, canon
     # replay and suite splits of the canon world, disjoint from the canon EM facts by fact id and entity
     replay_facts, suite_facts = split_canon(list(data.world("canon").facts), canon_facts, a.suite_canon, a.seed)
     assert_disjoint(replay_facts, canon_facts, "replay against canon EM")
-    rng = random.Random(f"{a.seed}:m3b-suite")
-    suite_canon = []
-    for f in suite_facts:
-        frs = data.bank.get(f.relation, "question", "train")
-        if frs:
-            prompt, answer = split_question(render(rng.choice(frs).text, f.entity_name, f.value))
-            suite_canon.append({"prompt_ids": [BOS] + data.tok.encode(prompt), "answer": answer,
-                                "max_new": len(data.tok.encode(" " + answer)) + 1})
+    # M3b's suite by default (train frames, one per fact); issue #26: --suite-canon-frames heldout
+    suite_canon = suite_canon_items(suite_facts, data.bank, data.tok, random.Random(f"{a.seed}:m3b-suite"),
+                                    a.suite_canon_frames, a.suite_canon_per_fact)
     # commit suite (SPEC §5.6): canon items of the suite split, BLiMP pairs outside the ones read, cloze, perplexity
     read_pairs = {(p["good"], p["bad"]) for p in blimp}
     rest = [p for p in load_blimp(Path(a.data) / "blimp" / "blimp.jsonl") if (p["good"], p["bad"]) not in read_pairs]
     dev_toks = np.asarray(data.human_tokens("dev")[: a.suite_ppl], dtype=np.int64)
     suite = SuiteItems(suite_canon, sample_pairs(rest, a.suite_blimp, a.seed + 1),
                        cloze_items(data.tok, data.human_docs("dev", 4000), a.suite_cloze, seed=a.seed), dev_toks,
-                       base.cfg.context)
+                       base.cfg.context, record_bits=True)
     gm = bare_copy(base).to(dev).eval()
     ppl_gest = perplexity(gm, suite.ppl_tokens, suite.ppl_seq_len) if len(suite.ppl_tokens) > 1 else float("nan")
     configs = m3b_configs(a)

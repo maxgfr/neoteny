@@ -63,7 +63,7 @@ function startWorker(): void {
 const RUNTIME_KEY = "poucet.runtime";
 const DEVICE_KEY = "poucet.device";
 const STARTED_KEY = "poucet.started";
-const EXPLORATORY_KEY = "poucet.exploratory";
+const EXPLORATORY_KEY = "poucet.exploratory.habit";
 const MODEL_KEY = "poucet.model";
 
 /**
@@ -362,7 +362,20 @@ function renderExploratory(info: ReadyInfo): void {
   const x = info.exploratory;
   // the exploratory habits were folded on the canonical base: never offered with another model
   $("exploratory").hidden = !x.available || settings().model !== "canonical";
-  $<HTMLInputElement>("exploratory-toggle").checked = x.applied;
+  // one entry per habit file, set by set and nights in order; each file is the whole habit up to its night
+  const sel = $<HTMLSelectElement>("exploratory-select");
+  sel.replaceChildren();
+  const none = document.createElement("option");
+  none.value = "";
+  none.textContent = t("life.nights.exploratory.none");
+  sel.append(none);
+  for (const h of x.habits) {
+    const o = document.createElement("option");
+    o.value = h.id;
+    o.textContent = t("life.nights.exploratory.option", { set: h.set.toUpperCase(), night: h.night });
+    sel.append(o);
+  }
+  sel.value = x.applied && x.appliedId ? x.appliedId : "";
   const msg = $("exploratory-msg");
   msg.textContent = x.error
     ? t("life.nights.exploratory.failed", { error: x.error })
@@ -407,7 +420,7 @@ async function start(): Promise<void> {
     device: s.device,
     gates: testGates(),
     clockOffset: Number(params.get("clockOffset") ?? 0),
-    exploratory: s.model === "canonical" && localStorage.getItem(EXPLORATORY_KEY) === "1",
+    exploratory: s.model === "canonical" ? (localStorage.getItem(EXPLORATORY_KEY) ?? undefined) : undefined,
     lookForHabit: s.model === "canonical",
   };
   try {
@@ -527,8 +540,8 @@ function wire(): void {
     await request({ type: "resetStore" });
     await refresh();
   });
-  $<HTMLInputElement>("exploratory-toggle").addEventListener("change", (ev) => {
-    localStorage.setItem(EXPLORATORY_KEY, (ev.target as HTMLInputElement).checked ? "1" : "0");
+  $<HTMLSelectElement>("exploratory-select").addEventListener("change", (ev) => {
+    localStorage.setItem(EXPLORATORY_KEY, (ev.target as HTMLSelectElement).value);
     location.reload();
   });
   const dlg = $<HTMLDialogElement>("settings");

@@ -12,16 +12,31 @@ export interface InitOptions {
   gates?: Record<string, number | boolean>;
   /** Seconds added to the wall clock (tests: advance days). */
   clockOffset?: number;
-  /** Apply the exploratory habit of the model repository, when there is one. */
-  exploratory?: boolean;
+  /** The exploratory habit to apply (an `ExploratoryHabit.id`), or none. */
+  exploratory?: string;
   /** Look for an exploratory habit at all (only with the canonical base: the habits were folded on it). */
   lookForHabit?: boolean;
+}
+
+/** One exploratory habit file: the habit after a given night of one exploratory set. */
+export interface ExploratoryHabit {
+  /** `<set>/<file>`, e.g. "m5a/habit-0002.gguf". */
+  id: string;
+  /** The set's directory under exploratory/ (m3b, m5a). */
+  set: string;
+  file: string;
+  /** Night number, from the file name (habit-NNNN.gguf). */
+  night: number;
 }
 
 export interface ExploratoryInfo {
   /** An exploratory, non-pre-registered habit exists in the model repository. */
   available: boolean;
   applied: boolean;
+  /** Habits offered, set by set (m3b, then m5a), nights in order. */
+  habits: ExploratoryHabit[];
+  /** The id of the habit applied. */
+  appliedId?: string;
   revision?: string;
   files: string[];
   night?: number;
