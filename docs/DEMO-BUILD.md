@@ -178,6 +178,10 @@ derived on the build. This choice was committed (`1586aab`) before any test set 
 
 ## 4. Results
 
+Answers in this section and the ones above are cut as the readings cut them before issue #31 (the
+first `len(tokens(" " + gold)) + 1` tokens); section 7 reads them again where the page ends an
+answer.
+
 The test frames and the M6 probe were read once, after the choice above, on the selected build
 (step 3,000, demo gates) and on the canonical base (its own derived gates): jobs
 `6b0e9b2c54072e8b71746cc4` and `6b0e9b2d6c5d61fff192fb05` (cpu-upgrade, 163 s and 176 s). Outputs:
@@ -253,7 +257,8 @@ By typing style on the visitor test frames (day path): careful 39.3%, quick 43.9
 - "Try these" (Talk panel, `web/public/examples.json`): 7 facts and their 7 questions, plus one
   question about a fact never stated, taken from the dev eval visits (`visitor_world/eval_dev.jsonl`:
   dev frames only, never test frames or probe items; checked at selection), each answered right by
-  the build on the dev day path. The lines stay in English; the surrounding text is in `en` and
+  the build on the dev day path. Since issue #31 they are chosen and checked together, in one
+  visit holding all of them (section 7). The lines stay in English; the surrounding text is in `en` and
   `fr`. A click puts a line in the box; the visitor sends it.
 - Habit guard: a habit changes the weights of one base. The page looks for the exploratory habit
   only when the canonical base is selected (the habits of `exploratory/` were folded on it), and
@@ -303,4 +308,119 @@ uv run scripts/launch.py jobs/demo_eval.py --ref <commit> --mode image -- --out 
   --parts day --sets visitor_test,probe --tau-open=gates --gates /mnt/runs/demo/gates.demo.yaml --gates-sha256 unregistered --world-revision $REV
 uv run scripts/launch.py jobs/demo_export.py --ref <commit> --mode image -- --ckpt /mnt/runs/demo/seed0/ckpt_3000.pt --gates /mnt/runs/demo/gates.demo.yaml \
   --out /mnt/runs/demo/export --commit 1586aabfb652be54b6f58ddf1e39b8581f1d68bd --repo maxgfr/poucet-demo --card /mnt/runs/demo/README.md
+```
+
+## 7. Where an answer ends, and the suggested pairs (issue #31)
+
+Exploratory, like the rest of this file. Two faults seen on the live page: an answer ran on after
+the value it copied ("Lyon. I'm sorry. I'm sorry. I'm"), and a "Try these" pair ("btw my next trip
+is to mombasa" / "Which city am I planning a trip to?") got "does not know yet".
+
+**Where an answer ends.** The page generated until a newline or 16 tokens; the readings above read
+the first `len(tokens(" " + gold)) + 1` greedy tokens, a cut that needs the gold answer and that the
+page cannot make. Both now end an answer by one rule (`neoteny/demo/answer.py` for the readings,
+`decide` in `web/src/session.ts` for the page), at the first of:
+
+1. a newline or the end of text (not part of the answer);
+2. *the copied span has ended*: after at least one memory token, a token that starts a new word
+   (its text begins with a space) and whose readout is not memory (not part of the answer). A token
+   that continues a word is kept whatever its readout: the pointer often reads the first piece of a
+   word and leaves the rest to the backbone ("del" + "ivery"); a first version that cut there lost
+   10 answers of the dev and test visits in the middle of a word;
+3. a sentence end: the answer, trailing spaces dropped, ends with `.`, `!` or `?` (part of the
+   answer; no gold value of the visitor world holds one of them);
+4. 16 tokens.
+
+The readout of a token is the page's (memory if its memory mass is ≥ θ_m, habit if the closed-book
+confidence at T_c is ≥ θ_h, unknown otherwise). Exact match compares that answer with the gold value
+by `normalise_answer`. The two implementations read the same cases (`web/tests/fixtures/answer_cut.json`,
+`tests/test_demo_answer.py` and the CI replay below).
+
+Read again on the demo build with its gates (jobs `6b0eaef86c5d61fff1930e78`, canonical base
+`6b0eaef96c5d61fff1930e7a`, cpu-upgrade; outputs `runs/demo/issue31/eval2/`). Each row also keeps
+the former cut on the same greedy trace, which gives back every number of sections 2 to 4 exactly:
+
+| Day path, open-book EM | former cut | **where the page ends the answer** |
+|---|---|---|
+| visitor dev (575), demo build | 44.7% | 44.5% |
+| visitor test (595): day path / without τ_open / taught pebbles without τ_open | 41.8% / 44.5% / 55.5% | 41.7% / 44.5% / 55.5% |
+| visitor test, corrected facts (120); careful / quick | 57.5%; 39.3% / 43.9% | 57.5%; 39.3% / 43.6% |
+| M6 probe (314): day path / without τ_open / taught without τ_open | 8.6% / 15.9% / 20.7% | 8.6% / 15.9% / 20.4% |
+| dev-world control (80) | 67.5% | 67.5% |
+| canonical base: visitor test / probe / control | 0.2% / 0.0% / 3.8% | 0.2% / 0.0% / 3.8% |
+
+On the visitor test frames, the answers the page shows end at a newline 363 times, where the span
+ends 25 times and at a sentence end 4 times. "Does not know yet" and the memory readout on questions
+about facts never stated are read at the first token and do not change (83.3%, 9.6%).
+
+**The failing pair.** `jobs/demo_session.py` replays a session through the Python day path on the
+page's file (`poucet-30-demo.q8_0.gguf` at the manifest's revision) with the demo gates; CI replays
+the same lines through the page's own code (`web/tests/session.node.ts`, below). The five lines of
+the issue, in one fresh visit:
+
+| Line | Reference (Python), before | Page, before (issue) | Both, now |
+|---|---|---|---|
+| btw my next trip is to mombasa | pebble 1 | pebble #1 | pebble 1 |
+| My sister Ines lives in Lyon. | pebble 2 | pebble #2 | pebble 2 |
+| Which city am I planning a trip to? | does not know yet / does not know yet | does not know yet / does not know yet | does not know yet / does not know yet |
+| Where does Ines live? | " Lyon. I'm sorry. I'm sorry. I'm" / does not know yet | Lyon. I'm sorry. I'm sorry. I'm / does not know yet | Lyon. / does not know yet |
+| What is my teacher's first name? | does not know yet / does not know yet | does not know yet / does not know yet | does not know yet / does not know yet |
+
+(memory on / memory off). The page and the reference agree: the page's day path is the
+evaluation's. The second pebble plays no part: the trip question's address cosine is 0.524 with the
+trip pebble and 0.164 with the Lyon pebble, both below τ_open = 0.594, so nothing is read and no
+conflict is resolved; alone in a fresh visit the pair fails the same way. It passed on the dev day
+path because there the line came after other lines of its visit. **A fact typed first in a visit is
+almost never read back**: its pebble is keyed in a context that holds only `<|bos|>` and the line,
+and the question's address does not reach it. On the dev and test visits (rows of the reading above):
+
+| Line of the visit that states the fact | questions (dev / test) | gold pebble written | mean address cosine of the gold pebble | ≥ τ_open | day-path EM |
+|---|---|---|---|---|---|
+| first | 27 / 26 | 100% / 100% | 0.455 / 0.400 | 18.5% / 3.8% | 3.7% / 0.0% |
+| second or third | 53 / 48 | 58.5% / 52.1% | 0.660 / 0.679 | 47.2% / 35.4% | 30.2% / 22.9% |
+| fourth and later | 495 / 521 | 82.2% / 83.5% | 0.728 / 0.716 | 69.5% / 67.8% | 48.3% / 45.5% |
+
+The second and third lines suffer from the write gate as well: its threshold is a percentile of the
+surprises seen so far, so with one or two surprises in the ring a line less surprising than the
+first is not written (in a session holding the seven former suggested facts, the trip line, second,
+wrote no pebble). Both are properties of the build and of the registered day, not of the page;
+nothing here changes them (it would take more first lines in the visitor episodes of training, or
+a change of the day).
+
+**The suggested pairs** are now chosen the way a visitor uses them (`jobs/demo_session.py --select`,
+job `6b0ead0654072e8b717480a5`, cpu-upgrade): candidates are the former pairs, then the dev pairs
+(a fact line holding one fact never corrected and its question, answered right on the dev day path
+in its own visit; dev frames only, 188 pairs), in visit and line order. The list is built from
+empty: the first candidate such that every pair of the list and it pass in one fresh visit holding
+all the facts in order, then all the questions and the question about a fact never stated, is
+appended, and the scan starts again from the top; relations and named persons or pets are never
+repeated; 7 pairs. In that visit every question is answered right and the question about a fact
+never stated gets "does not know yet" (former list: 2 of 7 pairs failed together, and every pair
+failed alone). Kept from the former list: beekeeping, Mandarin Chinese, mombasa, summer, an auto
+shop; replaced: the harp and French pairs (they failed with the others), by a pet's age ("I am sure
+my owl is 32 now.", dev visit `dev001`: the first candidate of the scan that is read back when typed
+first, after 13 that are not) and a job ("btw my day job is being a teacher", `dev000`). The page's note asks the visitor
+to send every fact first, in this order, then the questions.
+
+**The check in CI** (job "demo session" of `.github/workflows/ci.yml`): `web/tests/session.node.ts`
+runs the page's session code (`web/src/session.ts`, shared with the Worker) in Node on the
+manifest's files downloaded from the Hub at the pinned revision (sha256 checked), with the poucet
+engine as backbone and with webslm on the CPU, and holds both to the reference answers of the
+Python day path (`web/tests/fixtures/demo_sessions.json`, written by `jobs/demo_session.py`): same
+pebbles written, same "does not know yet" flags, same answer tokens memory on and off, for the
+issue's session and the "Try these" session, and every suggested question passing. Both runtimes
+give the reference's tokens on every line.
+
+Jobs (cpu-upgrade, $0.03/h): first replay `6b0eab2a54072e8b71747f55` (29 s), selections
+`6b0eac816c5d61fff1930c29` (34 s, an earlier rule that dropped failing pairs until the rest
+passed: it emptied the list, every pair failing once it is first) and `6b0ead0654072e8b717480a5`
+(38 s), readings with the first version of rule 2 `6b0eac826c5d61fff1930c2b` and
+`6b0eac826c5d61fff1930c2d` (418 s, 482 s), readings above (373 s, 422 s), check of the committed
+lines `6b0eaefa6c5d61fff1930e7c` (22 s): 1,818 s running, about $0.02.
+
+```sh
+uv run scripts/launch.py jobs/demo_session.py --ref <commit> --mode image -- --out /mnt/runs/demo/issue31/select2 --issue31 --select \
+  --examples https://raw.githubusercontent.com/maxgfr/neoteny/<commit>/web/public/examples.json
+uv run scripts/launch.py jobs/demo_eval.py --ref <commit> --mode image -- --out /mnt/runs/demo/issue31/eval2 --model s3000=/mnt/runs/demo/seed0/ckpt_3000.pt \
+  --parts day --sets visitor_dev,control,visitor_test,probe --tau-open=gates --gates /mnt/runs/demo/gates.demo.yaml --gates-sha256 unregistered --world-revision $REV
 ```

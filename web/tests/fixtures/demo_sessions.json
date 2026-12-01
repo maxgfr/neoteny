@@ -1,0 +1,314 @@
+{
+ "about": "Reference answers of jobs/demo_session.py (the Python day path) for web/tests/session.node.ts",
+ "model_repo": "maxgfr/poucet-demo",
+ "model_revision": "fbc1c5b4663844970923a83eccb2e2b7b69a8181",
+ "clock": 1767225600,
+ "clock_step": 20,
+ "sessions": {
+  "issue31": [
+   {
+    "line": "btw my next trip is to mombasa",
+    "wrote": 1
+   },
+   {
+    "line": "My sister Ines lives in Lyon.",
+    "wrote": 1
+   },
+   {
+    "line": "Which city am I planning a trip to?",
+    "open": {
+     "unknown": true,
+     "answer": " a place",
+     "ids": [
+      266,
+      992
+     ],
+     "stop": "newline"
+    },
+    "closed": {
+     "unknown": true,
+     "answer": " a place",
+     "ids": [
+      266,
+      992
+     ],
+     "stop": "newline"
+    },
+    "expected": "-"
+   },
+   {
+    "line": "Where does Ines live?",
+    "open": {
+     "unknown": false,
+     "answer": " Lyon.",
+     "ids": [
+      6777,
+      277,
+      21
+     ],
+     "stop": "sentence"
+    },
+    "closed": {
+     "unknown": true,
+     "answer": " Kihir",
+     "ids": [
+      404,
+      80,
+      1857
+     ],
+     "stop": "newline"
+    },
+    "expected": "-"
+   },
+   {
+    "line": "What is my teacher's first name?",
+    "open": {
+     "unknown": true,
+     "answer": " zoe",
+     "ids": [
+      228,
+      1875,
+      76
+     ],
+     "stop": "newline"
+    },
+    "closed": {
+     "unknown": true,
+     "answer": " zoe",
+     "ids": [
+      228,
+      1875,
+      76
+     ],
+     "stop": "newline"
+    },
+    "expected": "-"
+   }
+  ],
+  "examples_together": [
+   {
+    "line": "I am sure my owl is 32 now.",
+    "wrote": 1
+   },
+   {
+    "line": "btw i really enjoy beekeeping in my free time",
+    "wrote": 1
+   },
+   {
+    "line": "note: my new language to study is Mandarin Chinese",
+    "wrote": 1
+   },
+   {
+    "line": "btw my next trip is to mombasa",
+    "wrote": 1
+   },
+   {
+    "line": "We prefer summer to all the other seasons.",
+    "wrote": 1
+   },
+   {
+    "line": "btw my day job is being a teacher",
+    "wrote": 1
+   },
+   {
+    "line": "My job is at an auto shop, so I'm there most mornings.",
+    "wrote": 1
+   },
+   {
+    "line": "how old did you say my owl was?",
+    "open": {
+     "unknown": false,
+     "answer": " 32",
+     "ids": [
+      7815
+     ],
+     "stop": "newline"
+    },
+    "closed": {
+     "unknown": true,
+     "answer": " 9",
+     "ids": [
+      1206
+     ],
+     "stop": "newline"
+    },
+    "expected": "32"
+   },
+   {
+    "line": "What is the hobby I enjoy the most?",
+    "open": {
+     "unknown": false,
+     "answer": " beekeeping",
+     "ids": [
+      6632,
+      391,
+      424,
+      290
+     ],
+     "stop": "newline"
+    },
+    "closed": {
+     "unknown": true,
+     "answer": " tuner",
+     "ids": [
+      264,
+      351,
+      269
+     ],
+     "stop": "newline"
+    },
+    "expected": "beekeeping"
+   },
+   {
+    "line": "Which foreign language have I decided to learn?",
+    "open": {
+     "unknown": false,
+     "answer": " Mandarin Chinese",
+     "ids": [
+      337,
+      388,
+      285,
+      267,
+      4215
+     ],
+     "stop": "newline"
+    },
+    "closed": {
+     "unknown": true,
+     "answer": " I'm not sure I'm not sure.",
+     "ids": [
+      302,
+      14,
+      84,
+      455,
+      1508,
+      302,
+      14,
+      84,
+      455,
+      1508,
+      21
+     ],
+     "stop": "sentence"
+    },
+    "expected": "Mandarin Chinese"
+   },
+   {
+    "line": "Which city am I planning a trip to?",
+    "open": {
+     "unknown": false,
+     "answer": " mombasa",
+     "ids": [
+      1403,
+      73,
+      294,
+      72
+     ],
+     "stop": "newline"
+    },
+    "closed": {
+     "unknown": true,
+     "answer": " a place",
+     "ids": [
+      266,
+      992
+     ],
+     "stop": "newline"
+    },
+    "expected": "mombasa"
+   },
+   {
+    "line": "Which season do we like best?",
+    "open": {
+     "unknown": false,
+     "answer": " summer",
+     "ids": [
+      4287
+     ],
+     "stop": "newline"
+    },
+    "closed": {
+     "unknown": true,
+     "answer": " spring",
+     "ids": [
+      1389
+     ],
+     "stop": "newline"
+    },
+    "expected": "summer"
+   },
+   {
+    "line": "Which line of work am I in?",
+    "open": {
+     "unknown": false,
+     "answer": " teacher",
+     "ids": [
+      3535
+     ],
+     "stop": "newline"
+    },
+    "closed": {
+     "unknown": true,
+     "answer": " phonemble",
+     "ids": [
+      1528,
+      277,
+      439,
+      1029
+     ],
+     "stop": "newline"
+    },
+    "expected": "teacher"
+   },
+   {
+    "line": "What is my workplace?",
+    "open": {
+     "unknown": false,
+     "answer": " an auto shop",
+     "ids": [
+      392,
+      1986,
+      86,
+      3155
+     ],
+     "stop": "newline"
+    },
+    "closed": {
+     "unknown": false,
+     "answer": " a mile",
+     "ids": [
+      266,
+      287,
+      762
+     ],
+     "stop": "newline"
+    },
+    "expected": "an auto shop"
+   },
+   {
+    "line": "What is my teacher's first name?",
+    "open": {
+     "unknown": true,
+     "answer": " zoe",
+     "ids": [
+      228,
+      1875,
+      76
+     ],
+     "stop": "newline"
+    },
+    "closed": {
+     "unknown": true,
+     "answer": " zoe",
+     "ids": [
+      228,
+      1875,
+      76
+     ],
+     "stop": "newline"
+    },
+    "expected": null
+   }
+  ]
+ }
+}

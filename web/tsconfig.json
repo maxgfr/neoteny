@@ -8,12 +8,12 @@
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "skipLibCheck": true,
     "resolveJsonModule": true,
     "isolatedModules": true,
     "baseUrl": ".",
     "paths": {
-      "webslm": ["../target/webslm/packages/webslm/dist/index.d.ts"],
       "@poucet/web": ["../target/wasm-pkg/poucet_web.d.ts"]
     }
   },

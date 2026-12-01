@@ -32,8 +32,11 @@ async function open(query = ""): Promise<{ ctx: BrowserContext; page: Page }> {
 
 type Answer = { tokens: { id: number; text: string; readout: string; memoryMass: number }[]; text: string; unknown: boolean };
 
-/** Exact match as every reading of the project: the first `maxNew` tokens, first line, case and
- * spacing folded, final punctuation dropped (neoteny.data.episodes.normalise_answer). */
+/** Exact match as the M6 reference reads it (jobs/visitor_probe.py): the first `maxNew` tokens,
+ * first line, case and spacing folded, final punctuation dropped
+ * (neoteny.data.episodes.normalise_answer). Since issue #31 the page ends an answer earlier (at a
+ * sentence end or where the copied span ends: src/session.ts), so these are the first `maxNew`
+ * tokens of what the page shows. */
 function norm(s: string): string {
   let x = s.split("\n")[0]!.trim();
   x = x.replace(/[.,;:!?]+$/, "").trim();

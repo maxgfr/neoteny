@@ -67,6 +67,9 @@ export interface Answer {
   text: string;
   /** The readout at the first answer token is unknown: the page shows "does not know yet". */
   unknown: boolean;
+  /** Why the answer ends (src/session.ts, `decide`): a newline, the end of text, the copied span
+   * has ended (the readout left memory), a sentence end, or the token limit. */
+  stop: "newline" | "eos" | "left_memory" | "sentence" | "max";
   /** Generation speed of this answer, tokens per second (backbone and port together). */
   tokensPerSecond: number;
 }

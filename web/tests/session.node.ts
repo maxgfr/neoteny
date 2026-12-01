@@ -1,0 +1,198 @@
+// Replay of visitor sessions through the page's own code (src/session.ts, src/backbone.ts) in Node,
+// on the model the page loads (web/public/manifest.json: the demo build at its pinned revision, files
+// checked against the manifest's sha256), held to the answers of the Python reference day path
+// (fixtures/demo_sessions.json, written by jobs/demo_session.py). Issue #31. Run by CI (job
+// "demo session"); not a Playwright test.
+//
+// Checks, for each runtime of the page (`engine`: poucet-engine runs the backbone; `webslm`: the
+// Hugging Face export runs in webslm on the CPU and feeds the port, its weights loaded as the
+// manifest says; `webslm:f32`, `webslm:q8:f32`: f32 weights, or Q8_0 weights with f32 activations):
+// 1. the rule that ends an answer (`decide`) on the cases Python's test also reads
+//    (fixtures/answer_cut.json);
+// 2. the session of issue #31 and the "Try these" session (every suggested fact, then every
+//    suggested question, in one visit) give the reference's answers: same pebbles written, same
+//    "does not know yet" flags, same answer tokens, memory on and off;
+// 3. every suggested question passes in that session: its answer is shown and matches
+//    examples.json exactly (the question about a fact never stated: "does not know yet").
+//
+//   node --experimental-transform-types tests/session.node.ts --pkg ../target/wasm-pkg/node \
+//     --webslm ../target/webslm --models DIR [--runtimes engine,webslm,webslm:f32,webslm:q8:f32] [--out FILE]
+//
+// DIR holds the manifest's base file and backbone files (downloaded by CI from the Hub at the
+// manifest's revision).
+
+import { createHash } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import type { Poucet } from "@poucet/web";
+import { EngineBackbone, WebslmBackbone, type Backbone, type WebslmModule } from "../src/backbone.ts";
+import type { Answer, Readout } from "../src/protocol.ts";
+import { decide, MAX_ANSWER_TOKENS, newCut, Session, type Stop } from "../src/session.ts";
+
+type PoucetWeb = typeof import("@poucet/web");
+
+const here = fileURLToPath(new URL(".", import.meta.url));
+const args: Record<string, string> = {};
+for (let i = 2; i < process.argv.length; i += 2) args[process.argv[i]!.replace(/^--/, "")] = process.argv[i + 1]!;
+for (const k of ["pkg", "models"]) if (!args[k]) throw new Error(`--${k} is required`);
+const runtimes = (args.runtimes ?? "engine,webslm,webslm:f32,webslm:q8:f32").split(",");
+
+const json = (p: string) => JSON.parse(readFileSync(p, "utf8"));
+const manifest = json(resolve(here, "../public/manifest.json"));
+const examples = json(resolve(here, "../public/examples.json"));
+const reference = json(resolve(here, "fixtures/demo_sessions.json"));
+const cutCases = json(resolve(here, "fixtures/answer_cut.json"));
+
+const failures: string[] = [];
+const check = (ok: boolean, what: string) => {
+  if (!ok) failures.push(what);
+};
+
+// ------------------------------------------------------------------ 1. the cut
+
+check(cutCases.max === MAX_ANSWER_TOKENS, `answer_cut.json max ${cutCases.max} != ${MAX_ANSWER_TOKENS}`);
+for (const c of cutCases.cases as { name: string; pieces: string[]; readouts: Readout[]; end: Stop; n: number; stop: Stop }[]) {
+  const cut = newCut();
+  let n = 0;
+  let stop: Stop | undefined;
+  for (let i = 0; i < MAX_ANSWER_TOKENS && stop === undefined; i++) {
+    if (i >= c.pieces.length) {
+      stop = c.end;
+      break;
+    }
+    const d = decide(cut, { text: c.pieces[i]!, readout: c.readouts[i]!, eos: false, newline: false });
+    if (d.keep) n++;
+    stop = d.stop;
+  }
+  stop ??= "max";
+  check(n === c.n && stop === c.stop, `cut "${c.name}": ${n} ${stop}, expected ${c.n} ${c.stop}`);
+}
+
+// ------------------------------------------------------------------ 2. the sessions
+
+function file(name: string, sha256: string): Uint8Array {
+  const b = new Uint8Array(readFileSync(resolve(args.models!, name)));
+  const h = createHash("sha256").update(b).digest("hex");
+  if (h !== sha256) throw new Error(`${name}: sha256 ${h}, expected ${sha256}`);
+  return b;
+}
+
+const require = createRequire(import.meta.url);
+const web = require(resolve(args.pkg!, "poucet_web.js")) as PoucetWeb;
+const m = manifest.model;
+const base = file(m.base.file, m.base.sha256);
+const gates = { ...manifest.gates };
+delete gates.source;
+
+async function start(runtime: string): Promise<{ poucet: Poucet; bb: Backbone }> {
+  if (runtime === "engine") return { poucet: web.Poucet.load(base, undefined), bb: new EngineBackbone("poucet-engine") };
+  const webslm = (await import(pathToFileURL(resolve(args.webslm!, "dist/index.js")).href)) as WebslmModule;
+  const files: Record<string, Uint8Array> = {};
+  for (const [f, sha] of Object.entries(m.backbone.files as Record<string, string>)) files[f] = file(f, sha);
+  // "webslm:<quant>[:<activations>]"; plain "webslm" loads the backbone as the manifest says
+  const [, quant, activations] = runtime.split(":");
+  const weights = quant
+    ? { quant: quant as "f32" | "q8", activations: activations as "quantized" | "f32" | undefined }
+    : m.backbone;
+  const bb = await WebslmBackbone.load(m.repo, m.revision, m.backbone.readerLayers, "cpu", weights, () => {}, {
+    webslm,
+    files,
+  });
+  return { poucet: web.Poucet.loadPort(base), bb };
+}
+
+interface Ref {
+  line: string;
+  wrote?: number;
+  open?: { unknown: boolean; answer: string; ids: number[]; stop: string };
+  closed?: { unknown: boolean; answer: string; ids: number[]; stop: string };
+  expected?: string | null;
+}
+
+const norm = (s: string) =>
+  s.split("\n")[0]!.trim().replace(/[.,;:!?]+$/, "").trim().split(/\s+/).filter(Boolean).join(" ").toLowerCase();
+const show = (a: Answer) => (a.unknown ? "does not know yet" : a.text.trim());
+
+/** One fresh visit, as the page: the Worker's init (gates, clock, `<|bos|>`), then each line. */
+async function replay(runtime: string, lines: string[]): Promise<Record<string, unknown>[]> {
+  const { poucet, bb } = await start(runtime);
+  poucet.setGates(gates);
+  let clock = reference.clock as number;
+  const s = new Session(poucet, bb, () => poucet.setClock(clock));
+  s.tick();
+  await s.resetContext("main");
+  const out: Record<string, unknown>[] = [];
+  for (const line of lines) {
+    clock += reference.clock_step as number;
+    if (line.endsWith("?")) {
+      const { open, closed } = await s.ask(line);
+      out.push({ line, open, closed });
+    } else {
+      const reps = await s.feed(`${line}\n`, "user");
+      out.push({ line, wrote: reps.filter((r) => r.wrote !== undefined).length });
+    }
+  }
+  return out;
+}
+
+const report: Record<string, unknown> = {};
+const sessions: Record<string, string[]> = {
+  issue31: (reference.sessions.issue31 as Ref[]).map((x) => x.line),
+  examples_together: [...examples.facts, ...examples.questions],
+};
+check(
+  JSON.stringify((reference.sessions.examples_together as Ref[]).map((x) => x.line)) ===
+    JSON.stringify(sessions.examples_together),
+  "fixtures/demo_sessions.json was not written for the suggested lines of public/examples.json",
+);
+
+for (const runtime of runtimes) {
+  for (const [name, lines] of Object.entries(sessions)) {
+    const t0 = performance.now();
+    const got = await replay(runtime, lines);
+    const ref = reference.sessions[name] as Ref[];
+    const rows = [];
+    for (let i = 0; i < got.length; i++) {
+      const g = got[i]!;
+      const r = ref[i]!;
+      const where = `${runtime} ${name} "${r.line}"`;
+      if (r.wrote !== undefined) {
+        check(g.wrote === r.wrote, `${where}: wrote ${g.wrote} pebbles, reference ${r.wrote}`);
+        rows.push({ line: r.line, wrote: g.wrote, reference: r.wrote });
+        continue;
+      }
+      const row: Record<string, unknown> = { line: r.line };
+      for (const lane of ["open", "closed"] as const) {
+        const a = g[lane] as Answer;
+        const want = r[lane]!;
+        const ids = a.tokens.map((t) => t.id);
+        check(
+          a.unknown === want.unknown && JSON.stringify(ids) === JSON.stringify(want.ids),
+          `${where} ${lane}: ${JSON.stringify(show(a))} ${JSON.stringify(ids)} (${a.stop}), reference ` +
+            `${JSON.stringify(want.unknown ? "does not know yet" : want.answer.trim())} ${JSON.stringify(want.ids)} (${want.stop})`,
+        );
+        row[lane] = { page: show(a), stop: a.stop, reference: want.unknown ? "does not know yet" : want.answer.trim() };
+      }
+      if (name === "examples_together") {
+        const exp = examples.expected[r.line] as string | null;
+        const a = g.open as Answer;
+        const ok = exp === null ? a.unknown : !a.unknown && norm(a.text) === norm(exp);
+        check(ok, `${where}: suggested question fails (${JSON.stringify(show(a))}, expected ${JSON.stringify(exp)})`);
+        row.pass = ok;
+      }
+      rows.push(row);
+    }
+    report[`${runtime}/${name}`] = rows;
+    console.log(`${runtime} ${name} (${((performance.now() - t0) / 1000).toFixed(1)} s)`);
+    for (const row of rows) console.log("  " + JSON.stringify(row));
+  }
+}
+
+if (args.out) writeFileSync(args.out, JSON.stringify({ report, failures }, null, 1));
+if (failures.length) {
+  console.error(`${failures.length} failure(s):\n` + failures.map((f) => `- ${f}`).join("\n"));
+  process.exit(1);
+}
+console.log("all checks passed");

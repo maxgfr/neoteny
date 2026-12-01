@@ -1,0 +1,20 @@
+{
+  "about": "Cases of the rule that ends an answer (issue #31), read by tests/test_demo_answer.py (neoteny/demo/answer.py) and web/tests/session.node.ts (web/src/session.ts): both must give the same cut. `end` is why the greedy trace itself ended (newline, eos, max).",
+  "max": 16,
+  "cases": [
+    {"name": "issue #31: the span ends at the sentence end", "pieces": [" Lyon", ".", " I", "'m", " sorry", "."], "readouts": ["memory", "memory", "habit", "habit", "habit", "habit"], "end": "max", "n": 2, "stop": "sentence"},
+    {"name": "the readout leaves memory", "pieces": [" an", " old", " man"], "readouts": ["memory", "habit", "habit"], "end": "newline", "n": 1, "stop": "left_memory"},
+    {"name": "a habit token before the span is kept", "pieces": [" an", " auto", " shop", " and", " more"], "readouts": ["habit", "memory", "memory", "habit", "habit"], "end": "newline", "n": 3, "stop": "left_memory"},
+    {"name": "a word finished by the backbone is kept", "pieces": [" del", "ivery", " driver", " for", " years"], "readouts": ["memory", "habit", "memory", "unknown", "unknown"], "end": "newline", "n": 3, "stop": "left_memory"},
+    {"name": "punctuation after the span is kept, the next word is not", "pieces": [" Lyon", ",", " and", " Paris"], "readouts": ["memory", "habit", "habit", "memory"], "end": "newline", "n": 2, "stop": "left_memory"},
+    {"name": "unknown after memory ends the answer", "pieces": [" Mandarin", " Chinese", " with"], "readouts": ["memory", "memory", "unknown"], "end": "max", "n": 2, "stop": "left_memory"},
+    {"name": "the trace ends first (newline)", "pieces": [" harp"], "readouts": ["memory"], "end": "newline", "n": 1, "stop": "newline"},
+    {"name": "the trace ends first (eos)", "pieces": [" summer"], "readouts": ["memory"], "end": "eos", "n": 1, "stop": "eos"},
+    {"name": "nothing generated", "pieces": [], "readouts": [], "end": "newline", "n": 0, "stop": "newline"},
+    {"name": "habit only: first sentence", "pieces": [" I", "'m", " not", " sure", ".", " I"], "readouts": ["habit", "habit", "habit", "habit", "habit", "habit"], "end": "max", "n": 5, "stop": "sentence"},
+    {"name": "a question mark ends a sentence, trailing space ignored", "pieces": [" what", "? "], "readouts": ["unknown", "unknown"], "end": "max", "n": 2, "stop": "sentence"},
+    {"name": "a comma does not end the answer", "pieces": [" Lyon", ",", " France"], "readouts": ["memory", "memory", "memory"], "end": "newline", "n": 3, "stop": "newline"},
+    {"name": "the token limit", "pieces": [" a", " b", " c", " d", " e", " f", " g", " h", " i", " j", " k", " l", " m", " n", " o", " p", " q"], "readouts": ["habit", "habit", "habit", "habit", "habit", "habit", "habit", "habit", "habit", "habit", "habit", "habit", "habit", "habit", "habit", "habit", "habit"], "end": "max", "n": 16, "stop": "max"},
+    {"name": "exactly the token limit", "pieces": [" a", " b", " c", " d", " e", " f", " g", " h", " i", " j", " k", " l", " m", " n", " o", " p"], "readouts": ["habit", "habit", "habit", "habit", "habit", "habit", "habit", "habit", "habit", "habit", "habit", "habit", "habit", "habit", "habit", "habit"], "end": "newline", "n": 16, "stop": "max"}
+  ]
+}

@@ -5,7 +5,8 @@
 
 import initPoucet, { Poucet } from "@poucet/web";
 import poucetWasmUrl from "../../target/wasm-pkg/poucet_web_bg.wasm?url";
-import { type Backbone, EngineBackbone, type Lane, type PlannedSegment, WebslmBackbone } from "./backbone";
+import { type Backbone, EngineBackbone, type PlannedSegment, WebslmBackbone } from "./backbone";
+import { MAX_ANSWER_TOKENS, Session } from "./session";
 import type {
   Answer,
   BenchResult,
@@ -17,7 +18,6 @@ import type {
   ReadyInfo,
   Request,
   StoreSummary,
-  TokenTrace,
   VisitReport,
   WorkerMessage,
 } from "./protocol";
@@ -30,7 +30,12 @@ interface Manifest {
     repo: string;
     revision: string;
     base: { file: string; bytes: number; sha256: string };
-    backbone: { readerLayers: number; quant: "f32" | "q8"; files: Record<string, string> };
+    backbone: {
+      readerLayers: number;
+      quant: "f32" | "q8";
+      activations?: "quantized" | "f32";
+      files: Record<string, string>;
+    };
   };
   gates: Record<string, number | boolean | string>;
 }
@@ -41,7 +46,7 @@ let manifest: Manifest | undefined;
 let clockOffset = 0;
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 let busy: Promise<unknown> = Promise.resolve();
-let newlineId = -1;
+let sess: Session | undefined;
 let emptyStore: Uint8Array | undefined;
 
 const post = (m: WorkerMessage) => self.postMessage(m);
@@ -57,135 +62,22 @@ function tick(): void {
 
 const str = (x: unknown) => (typeof x === "bigint" ? x.toString() : String(x));
 
-// ------------------------------------------------------------------ backbone-aware operations
+// ------------------------------------------------------------------ talk (src/session.ts)
 
-async function run(plan: PlannedSegment[], lane: Lane): Promise<void> {
-  if (bb?.external) await bb.run(engine(), plan, lane);
-}
-
-async function resetContext(lane: Lane): Promise<void> {
-  const p = engine();
-  await run(p.planReset() as PlannedSegment[], lane);
-  p.resetContext();
-}
-
-async function append(ids: Uint32Array, lane: Lane): Promise<void> {
-  const p = engine();
-  await run(p.planAppend(ids) as PlannedSegment[], lane);
-  p.appendTokens(ids);
-}
-
-function toEvent(r: Record<string, unknown>): EventReport {
-  const credited = (r.credited as Record<string, unknown>[]).map((c) => ({
-    pebble: str(c.pebble),
-    relief: c.relief as number,
-    distinct: c.distinct as boolean,
-    shadow: c.shadow as boolean,
-  }));
-  return {
-    tokens: r.tokens as number,
-    surprise: r.surprise as number,
-    need: r.need as number,
-    threshold: r.threshold as number | undefined,
-    wrote: r.wrote === undefined ? undefined : str(r.wrote),
-    credited,
-    reinstated: r.reinstated === undefined ? undefined : str(r.reinstated),
-    erased: (r.erased as unknown[]).map(str),
-    toReserve: (r.toReserve as unknown[]).map(str),
-    superseded: (r.superseded as unknown[]).map(str),
-  };
+function session(): Session {
+  if (!sess) throw new Error("the engine is not started");
+  return sess;
 }
 
 /** Feed text as user events in the running context (SPEC §2.5). */
 async function feed(text: string, origin: "user" | "world"): Promise<EventReport[]> {
-  const p = engine();
-  tick();
-  const out: EventReport[] = [];
-  for (const chunk of p.planFeed(text) as Uint32Array[]) {
-    await run(p.planAppend(chunk) as PlannedSegment[], "main");
-    out.push(toEvent(p.feedEvent(chunk, { origin, learn: true }) as Record<string, unknown>));
-  }
+  const out = await session().feed(text, origin);
   scheduleSave();
   return out;
 }
 
-const pebbleText = new Map<string, string>();
-
-function sourceText(id: string): string {
-  let s = pebbleText.get(id);
-  if (s === undefined) {
-    const v = (engine().pebbles({}) as Record<string, unknown>[]).find((x) => str(x.id) === id);
-    s = v ? String(v.text) : "";
-    pebbleText.set(id, s);
-  }
-  return s;
-}
-
-function toTrace(t: Record<string, unknown>): TokenTrace {
-  return {
-    id: t.id as number,
-    text: t.text as string,
-    pOpen: t.pOpen as number,
-    pClosed: t.pClosed as number,
-    memoryMass: t.memoryMass as number,
-    readout: t.readout as TokenTrace["readout"],
-    sources: (t.sources as Record<string, unknown>[]).map((s) => ({
-      pebble: str(s.pebble),
-      mass: s.mass as number,
-      text: sourceText(str(s.pebble)),
-    })),
-  };
-}
-
-/** Greedy answer from the running context, until a newline, end of text or `max` tokens. */
-async function generate(lane: Lane, memory: boolean, max: number, reqId: number): Promise<Answer> {
-  const p = engine();
-  p.genBegin();
-  const tokens: TokenTrace[] = [];
-  const t0 = performance.now();
-  let n = 0;
-  for (let i = 0; i < max; i++) {
-    const raw = p.genNext({ memory, temperature: 0 }) as Record<string, unknown>;
-    n++;
-    if (raw.eos || raw.id === newlineId || String(raw.text).includes("\n")) break;
-    const tr = toTrace(raw);
-    tokens.push(tr);
-    post({ kind: "token", id: reqId, lane: memory ? "open" : "closed", token: tr });
-    await append(Uint32Array.of(tr.id), lane);
-  }
-  const secs = (performance.now() - t0) / 1000;
-  return {
-    tokens,
-    text: tokens.map((x) => x.text).join(""),
-    unknown: tokens.length === 0 || tokens[0]!.readout === "unknown",
-    tokensPerSecond: n / Math.max(secs, 1e-9),
-  };
-}
-
-/**
- * Answer a question in a fresh context (`<|bos|>` + question, as in every reading of the
- * project), with memory and, from the same prompt, with the port closed. The running context of
- * the fed lines is kept aside and put back afterwards. Generation never touches the ledger.
- */
 async function ask(question: string, max: number, reqId: number): Promise<{ open: Answer; closed: Answer }> {
-  const p = engine();
-  tick();
-  pebbleText.clear();
-  const main = p.contextSave();
-  try {
-    await resetContext("qa");
-    await append(p.tokenize(question), "qa");
-    const prompt = p.contextSave();
-    await bb!.fork("qa", "twin");
-    const open = await generate("qa", true, max, reqId);
-    p.contextRestore(prompt);
-    p.contextDrop(prompt);
-    const closed = await generate("twin", false, max, reqId);
-    return { open, closed };
-  } finally {
-    p.contextRestore(main);
-    p.contextDrop(main);
-  }
+  return session().ask(question, max, (lane, token) => post({ kind: "token", id: reqId, lane, token }));
 }
 
 // ------------------------------------------------------------------ store and persistence
@@ -275,7 +167,7 @@ async function readVisits(): Promise<VisitsFile | null> {
 
 async function restoreBytes(bytes: Uint8Array): Promise<void> {
   const p = engine();
-  await run(p.planRestore(bytes) as PlannedSegment[], "scratch");
+  await session().run(p.planRestore(bytes) as PlannedSegment[], "scratch");
   p.restore(bytes);
 }
 
@@ -386,7 +278,7 @@ async function exploratory(want: string | undefined, reqId: number): Promise<Exp
         "adapter_config.json": await get("adapter_config.json"),
         "adapter_model.safetensors": await get("adapter_model.safetensors"),
       });
-      await resetContext("main");
+      await session().resetContext("main");
       info.night = chosen.night;
     } else {
       const rep = engine().applyHabitWeights(await get(chosen.file)) as Record<string, unknown>;
@@ -418,17 +310,16 @@ async function init(o: InitOptions, reqId: number): Promise<ReadyInfo> {
     bb = new EngineBackbone("poucet-engine (WebAssembly SIMD128, 1 thread)");
   } else {
     poucet = Poucet.loadPort(base);
-    bb = await WebslmBackbone.load(m.repo, m.revision, m.backbone.readerLayers, o.device, m.backbone.quant, (l, t) =>
+    bb = await WebslmBackbone.load(m.repo, m.revision, m.backbone.readerLayers, o.device, m.backbone, (l, t) =>
       post({ kind: "progress", id: reqId, progress: { phase: "backbone", loaded: l, total: t } }),
     );
   }
   const gates = { ...manifest.gates, ...(o.gates ?? {}) };
   delete (gates as Record<string, unknown>).source;
   poucet.setGates(gates);
-  const nl = poucet.tokenize("\n");
-  newlineId = nl.length === 1 ? nl[0]! : -1;
+  sess = new Session(poucet, bb, tick);
   tick();
-  await resetContext("main");
+  await sess.resetContext("main");
   emptyStore = poucet.snapshot();
   post({ kind: "progress", id: reqId, progress: { phase: "store" } });
   const visit = await restoreStore();
@@ -462,8 +353,8 @@ async function bench(tokens: number, memory: boolean): Promise<BenchResult> {
   const p = engine();
   const main = p.contextSave();
   try {
-    await resetContext("qa");
-    await append(p.tokenize(" Once upon a time, a little boy found a pebble by the river."), "qa");
+    await session().resetContext("qa");
+    await session().append(p.tokenize(" Once upon a time, a little boy found a pebble by the river."), "qa");
     bb!.takeTime();
     p.genBegin();
     const t0 = performance.now();
@@ -473,7 +364,7 @@ async function bench(tokens: number, memory: boolean): Promise<BenchResult> {
       const t = p.genNext({ memory, temperature: 0 }) as Record<string, unknown>;
       portMs += performance.now() - tp;
       const ids = Uint32Array.of(t.id as number);
-      await run(p.planAppend(ids) as PlannedSegment[], "qa");
+      await session().run(p.planAppend(ids) as PlannedSegment[], "qa");
       const ta = performance.now();
       p.appendTokens(ids);
       portMs += performance.now() - ta;
@@ -502,7 +393,7 @@ async function handle(req: Request, id: number): Promise<unknown> {
     case "feed":
       return feed(req.text, req.origin ?? "user");
     case "ask":
-      return ask(req.question, req.maxTokens ?? 16, id);
+      return ask(req.question, req.maxTokens ?? MAX_ANSWER_TOKENS, id);
     case "pebbles":
       return pebbles(!!req.reserve);
     case "pin":
