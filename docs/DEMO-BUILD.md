@@ -460,7 +460,7 @@ B). The visitor test visits and the M6 probe are then read once, for the chosen 
 **Dev readings** (jobs `6b0eb42b54072e8b71748857` base, `6b0eb42c54072e8b71748859` ring,
 `6b0eb42c6c5d61fff19312e8` preA, `6b0eb42d54072e8b7174885b` preB, `6b0eb42e54072e8b7174885e`
 ring+preA, `6b0eb42e54072e8b71748860` ring+preB; cpu-upgrade; `runs/demo/issue33/dev/`). The ring
-prior's 64 values run from 16.6 to 41.4 nats (`docs/demo/cold_start.json`).
+prior's 64 values run from 16.6 to 42.4 nats (`docs/demo/cold_start.json`).
 
 | | base | ring | preA | preB | ring+preA | **ring+preB** |
 |---|---|---|---|---|---|---|
