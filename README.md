@@ -48,8 +48,12 @@ cd web && npm ci && npm run build && npm run preview
 npm test                                           # the browser gates W1, W3, W4, W5 (Playwright)
 ```
 
-The page is not deployed yet: `.github/workflows/pages.yml` (manual) and `scripts/deploy_space.sh`
-publish it after review. What the canonical base reads, and what it does not (questions typed the
+**Live:** https://maxgfr.github.io/neoteny/ (GitHub Pages) and
+https://huggingface.co/spaces/maxgfr/poucet (static Hugging Face Space, the same files). Both are
+built by `.github/workflows/pages.yml` (run by hand); the Space receives that workflow's
+`github-pages` artifact with `web/space/README.md` as its card (`scripts/deploy_space.sh` does the
+same from a local build). Neither host sets the cross-origin isolation headers, so webslm runs its
+single-thread WebAssembly build (relaxed SIMD where available), as measured in gate W4. What the canonical base reads, and what it does not (questions typed the
 way visitors type them), is in `docs/M6.md` §4. By default the page now loads the **demo build**
 [`maxgfr/poucet-demo`](https://huggingface.co/maxgfr/poucet-demo) (issue #24,
 [`docs/DEMO-BUILD.md`](docs/DEMO-BUILD.md)): the same model continued on lines typed the way visitors
