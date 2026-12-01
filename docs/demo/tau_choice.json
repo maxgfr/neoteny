@@ -66,5 +66,5 @@
  },
  "chosen": "tau_bal",
  "tau_open": 0.5942675769329071,
- "gates": "/private/tmp/claude-501/-Users-maxime-Documents-Code/37737575-1a44-410e-a8fb-deccb4088be4/scratchpad/demo-build/gates.demo.yaml"
+ "gates": "runs/demo/gates.demo.yaml"
 }
