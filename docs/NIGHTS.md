@@ -70,6 +70,11 @@ added, the line search a ∈ {1, ½, ¼} read at every a, the canonical base `ru
 2. **λ from the calibration, by rule.** λ is set so that M5a's committed night-1 habit would cost
    c nats: λ = c / P_1, rounded to two significant figures, for c ∈ {3, 30} (a weak and a strong
    anchor; the fold loss per view ends near 1–2 nats and the keep losses near 6 and 0.7 in M5a).
+   **Calibration (job `6b0ee2db54072e8b7174c2c9`, before any night):** P_1 = 1.82, P_2 = 2.27, P_3 = 2.87
+   nats (trace of F 969,686, of which canon 229,647 and human 740,039, over 12,845,056 numbers).
+   P_1 is close to what the keep losses predict: the night-1 candidate ended training near 6.5
+   nats of keep KL per sequence (human 5.5–6.5, canon 0.6–0.7) at a = 1, and a quadratic quarters
+   that at a = ½ (≈ 1.7). By the rule: **λ = 1.6 (c = 3), 5.5 (c = 10), 16 (c = 30).**
 3. **Dev grid** (`--mode grid`, 3 nights each, every variant with the guard and raw-window
    perplexity):
 
