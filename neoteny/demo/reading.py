@@ -2,12 +2,18 @@
 questions about facts never stated (issue #24, exploratory). CPU, fp32, as the probe.
 
 A visit's lines are fed as user events through the day (`line + "\\n"`, the page's path), then each
-question is answered greedily in a fresh context (`<|bos|>` + question), read four ways:
+question is answered greedily in a fresh context (`<|bos|>` + question), the answer cut where the
+page cuts it (neoteny.demo.answer: a newline, the end of the copied span, a sentence end or 16
+tokens), read four ways:
 
 - `open_day`: the live store with the given day constants (the demo);
 - `open_day_any`: the same store without τ_open (the top-4 pebbles by address are always read);
 - `open_teach` / `open_teach_any`: a store of exactly one taught pebble per line (no write gate);
 - `closed`: memory off.
+
+Exact match compares that answer with the gold value (`*` fields). The `*_k` fields keep the
+reading used before issue #31: the first `len(tokens(" " + gold)) + 1` greedy tokens (up to a
+newline), the same greedy trace cut otherwise.
 
 Per question: the answers, the memory mass and closed-book confidence at the first answer token,
 the three-way readout there (memory if mass ≥ θ_m, habit if the confidence at temperature T_c is
@@ -27,6 +33,7 @@ import torch
 from neoteny.config import BOS
 from neoteny.data.episodes import normalise_answer
 from neoteny.day import Day
+from neoteny.demo.answer import MAX_ANSWER_TOKENS, cut, greedy_traces
 from neoteny.reading import Reader, StoreTensors
 from neoteny.store import Store
 
@@ -64,7 +71,12 @@ def read_visits(model, tok, consts, visits: list[dict], readout_consts: tuple[fl
         if not qs:
             continue
         prompts = [[BOS] + tok.encode(q["question"]) for q in qs]
-        max_new = [len(tok.encode(" " + q["answer"])) + 1 if q["answer"] is not None else UNKNOWN_MAX_NEW for q in qs]
+        max_k = [len(tok.encode(" " + q["answer"])) + 1 if q["answer"] is not None else UNKNOWN_MAX_NEW for q in qs]
+        # one greedy trace per question, long enough for both readings
+        max_new = [max(k, MAX_ANSWER_TOKENS) for k in max_k]
+
+        def gen(reader, mode):
+            return greedy_traces(reader, prompts, max_new, mode, tok, readout_consts, nl)
 
         store = Store(consts.ring_size, model.cfg.addr_dim)
         day = Day(model, store, consts, tokenizer=tok, newline_id=nl)
@@ -74,16 +86,16 @@ def read_visits(model, tok, consts, visits: list[dict], readout_consts: tuple[fl
             reps = day.feed(ln["text"] + "\n", origin="user")
             line_peb[li] = [r.wrote for r in reps if r.wrote is not None]
         rd = Reader(model, store, consts)
-        g_open = rd.generate(prompts, max_new, nl, "open")
-        g_closed = rd.generate(prompts, max_new, nl, "closed")
-        g_any = Reader(model, store, any_consts).generate(prompts, max_new, nl, "open")
+        g_open = gen(rd, "open")
+        g_closed = gen(rd, "closed")
+        g_any = gen(Reader(model, store, any_consts), "open")
 
         store_t = Store(consts.ring_size, model.cfg.addr_dim)
         day_t = Day(model, store_t, consts, tokenizer=tok, newline_id=nl)
         day_t.set_clock(clock)
         taught = {li: day_t.teach("", ln["text"], "user") for li, ln in enumerate(v["lines"])}
-        g_teach = Reader(model, store_t, consts).generate(prompts, max_new, nl, "open")
-        g_teach_any = Reader(model, store_t, any_consts).generate(prompts, max_new, nl, "open")
+        g_teach = gen(Reader(model, store_t, consts), "open")
+        g_teach_any = gen(Reader(model, store_t, any_consts), "open")
 
         qa = _address(model, prompts)
         st = StoreTensors.live(store, model.cfg, "cpu")
@@ -98,7 +110,6 @@ def read_visits(model, tok, consts, visits: list[dict], readout_consts: tuple[fl
         for li, ln in enumerate(v["lines"]):
             last_line[ln.get("fact", li)] = li
         for j, q in enumerate(qs):
-            dec = lambda r: tok.decode(r["tokens"])  # noqa: E731
             li = last_line.get(q.get("fact")) if q["answer"] is not None else None
             gold_ids = [p for p in line_peb.get(li, []) if p in col] if li is not None else []
             gold_cols = [col[p] for p in gold_ids]
@@ -107,7 +118,7 @@ def read_visits(model, tok, consts, visits: list[dict], readout_consts: tuple[fl
             tcol = col_t.get(taught.get(li)) if li is not None else None
             row = {
                 "set": set_name, "visit": v.get("visit", vi), "kind": q["kind"], "relation": q.get("relation"),
-                "style": q.get("style"), "question": q["question"], "answer": q["answer"], "max_new": max_new[j],
+                "style": q.get("style"), "question": q["question"], "answer": q["answer"], "max_new": max_k[j], "gold_line": li,
                 "gold_written": bool(gold_ids) if q["answer"] is not None else None,
                 "gold_cos_day": float(cos[j, gold_cols].max()) if gold_cols else None,
                 "top1_other_cos_day": float(cos[j, others].max()) if others.any() else None,
@@ -119,8 +130,13 @@ def read_visits(model, tok, consts, visits: list[dict], readout_consts: tuple[fl
                             ("open_teach_any", g_teach_any), ("closed", g_closed)):
                 r = g[j]
                 ro = readout(r["mass0"], r["logits0"], T_c, th_m, th_h) if "logits0" in r else "unknown"
-                row[f"{name}_text"] = dec(r)
-                row[name] = em(dec(r), q["answer"])
+                ans = cut(r)
+                k_text = tok.decode(r["tokens"][: max_k[j]])
+                row[f"{name}_text"] = ans["text"]
+                row[name] = em(ans["text"], q["answer"])
+                row[f"{name}_stop"] = ans["stop"]
+                row[f"{name}_k_text"] = k_text
+                row[f"{name}_k"] = em(k_text, q["answer"])
                 row[f"{name}_mass0"] = r["mass0"]
                 row[f"{name}_readout"] = ro
                 row[f"{name}_flag_unknown"] = (len(r["tokens"]) == 0) or ro == "unknown"
@@ -150,6 +166,7 @@ def summarise(rows: list[dict]) -> dict:
         for k in ("open_day", "open_day_any", "open_teach", "open_teach_any", "closed"):
             if ans:
                 out[f"{k}_em"] = rate(ans, k)
+                out[f"{k}_em_k"] = rate(ans, f"{k}_k")
                 # answered = the page shows an answer (not "does not know yet"); right among answered
                 answered = [r for r in ans if not r[f"{k}_flag_unknown"]]
                 out[f"{k}_answered"] = len(answered) / len(ans)

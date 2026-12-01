@@ -33,9 +33,18 @@ Sessions:
   question, in one visit (the way a visitor uses "Try these"), and each pair alone; a question
   passes if its answer is shown and matches the expected value exactly (the question about a fact
   never stated passes if the page says "does not know yet");
-- `--session NAME=FILE` (a JSON list of lines).
+- `--session NAME=FILE` (a JSON list of lines);
+- `--select`: choose the suggested pairs again, by the rule of docs/DEMO-BUILD.md ("Try these"):
+  start from the pairs of `--examples`, drop the pairs that fail in the session holding all the
+  suggested facts until every pair left passes, then append candidate pairs from the dev eval
+  visits (dev frames only: one fact line of one fact never corrected and its question, answered
+  right on the dev day path in its own visit, `--dev-rows`), one at a time in visit and line
+  order, keeping a candidate only if every pair still passes in one session, until `--pairs`
+  pairs; relations and kin words are never repeated. Writes `<out>/examples.json`.
 
-Outputs: `<out>/sessions.json` and one line per session in the log (`SESSION {...}`).
+Outputs: `<out>/sessions.json`, `<out>/reference.json` (the answers of every session, compact:
+the reference the page's replay in CI is held to) and one line per session in the log
+(`SESSION {...}`).
 
     uv run scripts/launch.py jobs/demo_session.py --ref <commit> -- --out /mnt/runs/demo/issue31 --issue31 \\
         --examples https://raw.githubusercontent.com/maxgfr/neoteny/<commit>/web/public/examples.json
@@ -46,6 +55,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import json
+import re
 import time
 import urllib.request
 from pathlib import Path
@@ -62,6 +72,8 @@ from neoteny.ledger import addr_cos, resolve
 from neoteny.reading import Reader, StoreTensors
 from neoteny.store import Store
 
+VARIANTS = ("open", "open_no_conflict", "open_any", "closed")
+WORLD_REVISION = "8b3291b57b374e900be1231a4a78f4cc1d7a8154"
 ISSUE31 = [
     "btw my next trip is to mombasa",
     "My sister Ines lives in Lyon.",
@@ -89,7 +101,7 @@ class Replay:
         return self.tok.decode(list(ids))
 
     @torch.no_grad()
-    def run(self, lines: list[str], expected: dict | None = None) -> dict:
+    def run(self, lines: list[str], expected: dict | None = None, variants: tuple[str, ...] = VARIANTS) -> dict:
         m, tok, c = self.model, self.tok, self.c
         store = Store(c.ring_size, m.cfg.addr_dim)
         day = Day(m, store, c, tokenizer=tok, newline_id=self.nl)
@@ -106,7 +118,7 @@ class Replay:
                                         "read_sets": r.read_sets, "credited": [cr.pebble for cr in r.credited],
                                         "superseded": r.superseded, "erased": r.erased} for r in reps]})
                 continue
-            out.append(self.ask(store, line, expected))
+            out.append(self.ask(store, line, expected, variants))
         live = [store.live[i] for i in sorted(store.live)]
         return {
             "lines": out,
@@ -115,7 +127,7 @@ class Replay:
         }
 
     @torch.no_grad()
-    def ask(self, store: Store, q: str, expected: dict | None) -> dict:
+    def ask(self, store: Store, q: str, expected: dict | None, variants: tuple[str, ...] = VARIANTS) -> dict:
         m, c = self.model, self.c
         prompt = [BOS] + self.tok.encode(q)
         st = StoreTensors.live(store, m.cfg, "cpu")
@@ -130,13 +142,14 @@ class Replay:
             "candidates": [p.id for p in cand], "read_set": [p.id for p in R],
             "conflicts": [{"winner": w.id, "loser": l.id} for w, l in pairs],
         }
-        variants = {
-            "open": (Reader(m, store, c), "open"),
-            "open_no_conflict": (Reader(m, store, c, conflict=False), "open"),
-            "open_any": (Reader(m, store, dataclasses.replace(c, tau_open=-1.0)), "open"),
-            "closed": (Reader(m, store, c), "closed"),
+        readers = {
+            "open": lambda: (Reader(m, store, c), "open"),
+            "open_no_conflict": lambda: (Reader(m, store, c, conflict=False), "open"),
+            "open_any": lambda: (Reader(m, store, dataclasses.replace(c, tau_open=-1.0)), "open"),
+            "closed": lambda: (Reader(m, store, c), "closed"),
         }
-        for name, (rd, mode) in variants.items():
+        for name in variants:
+            rd, mode = readers[name]()
             tr = greedy_traces(rd, [prompt], [MAX_ANSWER_TOKENS], mode, self.tok, self.readout_c, self.nl)[0]
             ans = cut(tr)
             unknown = len(tr["tokens"]) == 0 or tr["readout"][0] == "unknown"
@@ -155,6 +168,91 @@ class Replay:
         return row
 
 
+def pair_fact(examples: dict, question: str) -> str | None:
+    """The fact line of a suggested question: examples.json lists the facts in the order of their
+    questions; the question about a fact never stated (expected null) comes last, without a fact."""
+    qs = [q for q in examples["questions"] if examples["expected"].get(q) is not None]
+    return examples["facts"][qs.index(question)] if question in qs else None
+
+
+def session_lines(pairs: list[dict], unknown: list[str]) -> list[str]:
+    """Every suggested fact in order, then every suggested question, as a visitor uses "Try these"."""
+    return [p["fact"] for p in pairs] + [p["question"] for p in pairs] + unknown
+
+
+def all_pass(rp: Replay, pairs: list[dict], unknown: list[str]) -> tuple[bool, dict]:
+    exp = {p["question"]: p["answer"] for p in pairs} | {q: None for q in unknown}
+    s = rp.run(session_lines(pairs, unknown), exp, variants=("open",))
+    passed = {x["line"]: x["pass"] for x in s["lines"] if x["kind"] == "asked"}
+    return all(passed.values()), passed
+
+
+def candidates(world_revision: str, dev_rows: str, dataset: str) -> list[dict]:
+    """Dev pairs: a fact line holding one fact never corrected and its question, answered right on
+    the dev day path in its own visit; in visit and line order."""
+    from huggingface_hub import hf_hub_download
+
+    path = hf_hub_download(dataset, "visitor_world/eval_dev.jsonl", repo_type="dataset", revision=world_revision)
+    visits = [json.loads(x) for x in Path(path).read_text().splitlines() if x.strip()]
+    right = {(r["visit"], r["question"]) for r in map(json.loads, Path(dev_rows).read_text().splitlines())
+             if r["answer"] is not None and r["open_day"]}
+    out = []
+    for v in visits:
+        assert v["split"] == "dev"
+        for li, ln in enumerate(v["lines"]):
+            same = [x for x in v["lines"] if x["fact"] == ln["fact"]]
+            if ln["kind"] != "fact" or len(same) != 1 or ln["frame"].count(":") != 3:
+                continue
+            for q in v["questions"]:
+                if q["kind"] == "fact" and q["fact"] == ln["fact"] and q["answer"] and (v["visit"], q["question"]) in right:
+                    out.append({"fact": ln["text"], "question": q["question"], "answer": q["answer"], "key": ln["fact"],
+                                "frames": [ln["frame"], q["question_frame"]], "visit": v["visit"], "line": li})
+    return out
+
+
+def select(rp: Replay, examples: dict, pool: list[dict], n_pairs: int) -> tuple[list[dict], list[str], list[dict]]:
+    """The selection rule of `--select` (module docstring). Returns the pairs, the questions about
+    facts never stated, and a log of the steps."""
+    exp = examples["expected"]
+    unknown = [q for q in examples["questions"] if exp.get(q) is None]
+    pairs = [{"fact": pair_fact(examples, q), "question": q, "answer": exp[q], "key": examples["frames"][q][0].split(":")[0],
+              "frames": examples["frames"][q]} for q in examples["questions"] if exp.get(q) is not None]
+    log = []
+    while pairs:
+        ok, passed = all_pass(rp, pairs, unknown)
+        log.append({"step": "check", "pairs": [p["question"] for p in pairs], "passed": passed})
+        if ok:
+            break
+        pairs = [p for p in pairs if passed[p["question"]]]
+    used_rel = {p["key"].split("|")[0] for p in pairs} | {examples["frames"][q][0].split(":")[0] for q in unknown}
+    for c in pool:
+        if len(pairs) >= n_pairs:
+            break
+        rel, kin = c["key"].split("|")
+        # a person or pet already named by a suggested fact is not bound a second time
+        kin_used = kin and any(re.search(rf"\b{re.escape(kin)}\b", p["fact"].lower()) for p in pairs)
+        if rel in used_rel or kin_used or any(c["question"] == p["question"] for p in pairs):
+            continue
+        ok, passed = all_pass(rp, pairs + [c], unknown)
+        log.append({"step": "try", "candidate": c["question"], "visit": c["visit"], "ok": ok, "passed": passed})
+        if ok:
+            pairs.append(c)
+            used_rel.add(rel)
+    return pairs, unknown, log
+
+
+def compact(session: dict) -> list[dict]:
+    """What the page shows for each line of a session: the reference of web/tests/session.node.ts."""
+    out = []
+    for x in session["lines"]:
+        if x["kind"] == "fed":
+            out.append({"line": x["line"], "wrote": len(x["wrote"])})
+        else:
+            out.append({"line": x["line"], **{lane: {k: x[lane][k] for k in ("unknown", "answer", "ids", "stop")}
+                                             for lane in ("open", "closed")}, "expected": x.get("expected", "-")})
+    return out
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--model-repo", default="maxgfr/poucet-demo")
@@ -169,6 +267,11 @@ def main() -> None:
     ap.add_argument("--issue31", action="store_true")
     ap.add_argument("--examples", default=None)
     ap.add_argument("--session", action="append", default=[], help="NAME=FILE (a JSON list of lines)")
+    ap.add_argument("--select", action="store_true")
+    ap.add_argument("--pairs", type=int, default=7)
+    ap.add_argument("--dataset", default="maxgfr/neoteny-world")
+    ap.add_argument("--world-revision", default=WORLD_REVISION)
+    ap.add_argument("--dev-rows", default="/mnt/runs/demo/eval_thr/s3000/day_0.5942675769329071_visitor_dev.rows.jsonl")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     t0 = time.time()
@@ -187,6 +290,7 @@ def main() -> None:
     readout_c = (float(g["need_temperature"]), float(g["theta_memory"]), float(g["theta_habit"]))
     b = load_gguf(base)
     rp = Replay(b.model.float().eval(), b.tokenizer, consts, readout_c, a.clock)
+    out = Path(a.out)
 
     sessions: dict[str, dict] = {}
     if a.issue31:
@@ -194,41 +298,49 @@ def main() -> None:
     for spec in a.session:
         name, path = spec.split("=", 1)
         sessions[name] = rp.run(json.loads(load_text(path)))
-    examples = None
-    if a.examples:
-        examples = json.loads(load_text(a.examples))
+    examples = json.loads(load_text(a.examples)) if a.examples else None
+    selection = None
+    if examples is not None and a.select:
+        pool = candidates(a.world_revision, a.dev_rows, a.dataset)
+        pairs, unknown, log = select(rp, examples, pool, a.pairs)
+        print("SELECTED", json.dumps([p["question"] for p in pairs]), f"(pool {len(pool)})", flush=True)
+        selection = {"pool": len(pool), "log": log}
+        examples = {
+            "source": examples["source"],
+            "facts": [p["fact"] for p in pairs],
+            "questions": [p["question"] for p in pairs] + unknown,
+            "expected": {p["question"]: p["answer"] for p in pairs} | {q: None for q in unknown},
+            "frames": {p["question"]: p["frames"] for p in pairs} | {q: examples["frames"][q] for q in unknown},
+        }
+        write_json(out / "examples.json", examples, indent=2)
+    if examples is not None:
         exp = examples["expected"]
         sessions["examples_together"] = rp.run(examples["facts"] + examples["questions"], exp)
-        # each pair alone: the fact (from the question's frames) and its question
         for i, q in enumerate(examples["questions"]):
-            facts = [f for f in examples["facts"] if exp.get(q) is not None and _same_pair(examples, f, q)]
-            sessions[f"examples_alone_{i}"] = rp.run(facts + [q], exp)
+            f = pair_fact(examples, q)
+            sessions[f"examples_alone_{i}"] = rp.run(([f] if f else []) + [q], exp)
     for name, s in sessions.items():
         print("SESSION", name, json.dumps([
             {"line": x["line"], "wrote": x["wrote"]} if x["kind"] == "fed" else
             {"line": x["line"], "candidates": x["candidates"], "read_set": x["read_set"], "conflicts": x["conflicts"],
              "address": [(y["id"], round(y["cos"], 3)) for y in x["address"]],
-             **{k: x[k]["shown"] for k in ("open", "open_no_conflict", "open_any", "closed")},
-             "open_raw": x["open"]["raw"], "pass": x.get("pass")}
+             **{k: x[k]["shown"] for k in VARIANTS}, "open_raw": x["open"]["raw"], "pass": x.get("pass")}
             for x in s["lines"]], ensure_ascii=False), flush=True)
     together = sessions.get("examples_together")
     summary = {
         "env": env_info(), "model_repo": a.model_repo, "model_revision": a.model_revision, "base_sha256": a.base_sha256,
         "gates_sha256": a.gates_sha256, "consts": dataclasses.asdict(consts),
         "readout": dict(zip(("T_c", "theta_m", "theta_h"), readout_c)), "max_answer_tokens": MAX_ANSWER_TOKENS,
-        "examples_together_pass": None if together is None else
+        "clock": a.clock, "examples_together_pass": None if together is None else
         {x["line"]: x["pass"] for x in together["lines"] if x["kind"] == "asked"},
-        "sessions": sessions, "seconds": time.time() - t0,
+        "selection": selection, "sessions": sessions, "seconds": time.time() - t0,
     }
-    write_json(Path(a.out) / "sessions.json", summary)
+    write_json(out / "sessions.json", summary)
+    ref = {"about": "Reference answers of jobs/demo_session.py (the Python day path) for web/tests/session.node.ts",
+           "model_repo": a.model_repo, "model_revision": a.model_revision, "clock": a.clock, "clock_step": 20,
+           "sessions": {k: compact(v) for k, v in sessions.items() if k == "issue31" or k == "examples_together"}}
+    write_json(out / "reference.json", ref, indent=1)
     print("PASS", json.dumps(summary["examples_together_pass"]), flush=True)
-
-
-def _same_pair(examples: dict, fact: str, question: str) -> bool:
-    """The fact line of a suggested question: examples.json lists facts and questions in the same
-    order, the last question (a fact never stated) having no fact."""
-    qs = [q for q in examples["questions"] if examples["expected"].get(q) is not None]
-    return question in qs and examples["facts"].index(fact) == qs.index(question)
 
 
 if __name__ == "__main__":
