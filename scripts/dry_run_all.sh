@@ -64,6 +64,13 @@ run $PY jobs/m5a.py $M5A --run m5a_confirm --mode confirm --configs V2_s400_full
 killed night:1 $PY jobs/m5a.py $M5A --run m5a_nights --mode nights
 run $PY jobs/m5a.py $M5A --run m5a_nights --mode nights
 
+step "m5a.py (exploratory, issue #36): the anchor's Fisher, then a grid of variants killed after night 1, resumed, and continued"
+N36="$M5A --ppl-raw --guard-em 1.5 --guard-blimp 2 --configs V2_s400_full_stored_b0.5_sh0.25 --fisher $OUT/nights36/fisher.pt"
+run $PY jobs/m5a.py $N36 --run nights36 --mode fisher --habits "$OUT/m5a_nights/habit_state-01.pt"
+killed night:1 $PY jobs/m5a.py $N36 --run nights36 --mode grid --nights 2 --variants E1:ewc=1 P1:pn,mn=0.05 PE:pn,mn=0.05,ewc=1
+run $PY jobs/m5a.py $N36 --run nights36 --mode grid --nights 2 --variants E1:ewc=1 P1:pn,mn=0.05 PE:pn,mn=0.05,ewc=1
+run $PY jobs/m5a.py $N36 --run nights36 --mode grid --nights 3 --variants E1:ewc=1
+
 # The pilot reads gates.final.yaml; on an untrained fixture no pebble earns at the derived ε, so the
 # dry run overrides a few constants to exercise every path (plumbing only).
 PIL="$C --ckpt $CK --gates $OUT/g1/gates.final.yaml --nights 3 --M 4 --eval-nights 1,3 --fixture \

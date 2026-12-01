@@ -41,6 +41,19 @@ Perplexity diagnostic: per-token NLL against the gestation model on the suite sl
 64k-token dev slice and a 64k-token slice of the keep anchor's training text, split into newline
 tokens, first tokens of a line and the rest (`neoteny.suite.nll_change_by_class`).
 
+Issue #36 (docs/NIGHTS.md, exploratory, outside prereg-v1): nights without erosion. Behind options
+whose defaults keep M5a's job:
+- ``--ppl-raw``: every human-text perplexity (the suite's and the readings') on raw windows;
+- ``--guard-em`` / ``--guard-blimp``: the absolute guard, a cumulative budget (points) of the
+  suite's canon and cloze EM and BLiMP against the suite read on the base;
+- ``--mode fisher``: the diagonal Fisher of the anchor (`neoteny.anchor`) on canon replay sequences
+  and raw human windows, saved to ``--fisher``, with the penalty ½ΣFΔW² of the habits of ``--habits``;
+- ``--mode grid``: the nights of ``--nights`` for each variant of ``--variants``, one after the
+  other, each in its own directory. A variant is ``name:key=value,...`` with keys ``ewc`` (λ of the
+  Fisher anchor), ``pn`` (per-night modules) and ``mn`` (the module's norm bound), e.g.
+  ``E30:ewc=30`` or ``P05:pn,mn=0.05``. A variant run again with more nights resumes after its last
+  night.
+
     uv run scripts/launch.py jobs/m5a.py --ref <commit> -- --run m5a/confirm --mode confirm \\
         --ckpt /mnt/runs/g0/seed0/base.q8_0.gguf --gates /mnt/runs/thr/gates.derived.yaml --gates-sha256 <sha> \\
         --configs V24_s400_full_generative_b0.5_sh0.25 V8_s400_full_stored_b0.5_sh0.25 --seeds 0 1
@@ -73,7 +86,8 @@ from neoteny.export.habit import file_sha256, load_habit_gguf, write_habit_gguf
 from neoteny.habit import Habit, bare_copy
 from neoteny.jobsutil import (Timer, device_auto, env_info, gates_for_job, load_base, load_data, load_pickle, load_torch,
                               maybe_kill, save_pickle, save_torch, write_json)
-from neoteny.night import Night, NightConfig, SuiteItems, text_view
+from neoteny.anchor import fisher_diag, state_penalty
+from neoteny.night import Night, NightConfig, SuiteItems, run_suite, suite_perplexity, text_view
 from neoteny.replay import assert_disjoint, build_keep_canon, entities_of, fact_entities, split_canon
 from neoteny.store import Store
 from neoteny.suite import canon_items as suite_canon_items
@@ -82,6 +96,9 @@ from neoteny.world.frames import render, split_question
 
 EXPLORATORY = ("exploratory: issue #26 (M5a), outside the pre-registration prereg-v1; the registered G1 verdict "
                "(docs/M3.md, failed) is unchanged")
+EXPLORATORY_36 = ("exploratory: issue #36 (nights without erosion, docs/NIGHTS.md), outside the pre-registration "
+                  "prereg-v1; the registered G1 verdict (docs/M3.md, failed) is unchanged")
+VARIANT_KEYS = {"ewc": float, "pn": bool, "mn": float}
 CONFIG_RE = re.compile(r"V(\d+)_s(\d+)_(full|rank\d+)_(none|stored|generative|sampled)(?:_b([0-9.]+)_sh([0-9.]+))?")
 N_VIEWS = 24  # pool views rendered per fact (V ≤ 24)
 
@@ -137,6 +154,22 @@ def fact_material(f, bank, draw: int) -> dict:
     return {"fact": f, "statement": render(st.text, f.entity_name, f.value), "views": views,
             "question": split_question(render(q.text, f.entity_name, f.value)), "question_frame": q.id,
             "suite_question": split_question(render(q2.text, f.entity_name, f.value)), "suite_frame": q2.id}
+
+
+def parse_variant(spec: str) -> dict:
+    """``name:key=value,...`` (keys of VARIANT_KEYS; a bare key is a flag) -> {name, ewc, pn, mn}."""
+    name, _, body = spec.partition(":")
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+", name):
+        raise SystemExit(f"variant name {name!r}: letters, digits, '_', '.', '-'")
+    v = {"name": name, "ewc": 0.0, "pn": False, "mn": None}
+    for part in filter(None, body.split(",")):
+        k, eq, val = part.partition("=")
+        if k not in VARIANT_KEYS:
+            raise SystemExit(f"variant {spec!r}: unknown key {k!r} ({', '.join(VARIANT_KEYS)})")
+        v[k] = True if VARIANT_KEYS[k] is bool and not eq else VARIANT_KEYS[k](val)
+    if v["mn"] is not None and not v["pn"]:
+        raise SystemExit(f"variant {spec!r}: mn bounds the per-night module, it needs pn")
+    return v
 
 
 def suite_item(tok, prompt: str, answer: str) -> dict:
@@ -198,7 +231,7 @@ class Setup:
         dev_toks = np.asarray(data.human_tokens("dev"), dtype=np.int64)
         self.suite = SuiteItems(suite_canon, sample_pairs(rest, a.suite_blimp, 1),
                                 cloze_items(tok, data.human_docs("dev", 4000), a.suite_cloze, seed=0),
-                                dev_toks[: a.suite_ppl], self.ctx, record_bits=True)
+                                dev_toks[: a.suite_ppl], self.ctx, record_bits=True, ppl_raw=a.ppl_raw)
         self.human = HumanText(data.human_tokens("train"), data.newline)
 
         # gestation readings of the perplexity slices
@@ -207,9 +240,14 @@ class Setup:
         self.slices = {"suite": dev_toks[: a.suite_ppl], "dev64k": dev_toks[a.suite_ppl : a.suite_ppl + a.ppl_diag],
                        "train64k": train_toks}
         self.slices = {k: v for k, v in self.slices.items() if len(v) > 1}
-        self.gest_nll = {k: token_nll(self.gm, v, self.ctx) for k, v in self.slices.items()}
-        self.classes = {k: token_classes(v[: len(self.gest_nll[k])], data.newline) for k, v in self.slices.items()}
-        self.ppl_gest = float(math.exp(self.gest_nll["suite"].mean())) if "suite" in self.gest_nll else float("nan")
+        self.gest_nll, self.classes = {}, {}
+        for k, v in self.slices.items():
+            self.gest_nll[k], tgt = self.nll(self.gm, v)
+            self.classes[k] = token_classes(tgt, data.newline)
+        if a.ppl_raw:
+            self.ppl_gest = suite_perplexity(self.gm, self.suite) if len(self.suite.ppl_tokens) > 1 else float("nan")
+        else:
+            self.ppl_gest = float(math.exp(self.gest_nll["suite"].mean())) if "suite" in self.gest_nll else float("nan")
         self.pools: dict = {}
         self.info = {
             "exploratory": EXPLORATORY, "draw": a.draw, "excluded_m3b_facts": len(self.excluded),
@@ -220,12 +258,52 @@ class Setup:
                             "blimp": len(self.suite.blimp), "cloze": len(self.suite.cloze),
                             "ppl_tokens": int(len(self.suite.ppl_tokens))},
             "blimp_read": len(self.blimp), "ppl_gest": self.ppl_gest,
+            "ppl_convention": "raw windows" if a.ppl_raw else "BOS + 255 tokens",
             "ppl_slices": {k: int(len(v)) for k, v in self.gest_nll.items()},
             "base": str(self.base_file), "base_sha256": self.base_sha, "gates_sha256": self.g.sha256,
             "gates_registered": self.g.registered, "env": env_info(), "seconds": t(),
         }
 
     # ------------------------------------------------------------- pieces
+    def nll(self, model, tokens: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Per-token NLL of a human slice and the tokens scored: BOS + 255 tokens (M5a), or raw
+        windows with `--ppl-raw` (issue #36)."""
+        if self.a.ppl_raw:
+            nll, _, tgt = window_nll(model, tokens, self.ctx, bos=False)
+            return nll, tgt
+        nll = token_nll(model, tokens, self.ctx)
+        return nll, np.asarray(tokens[: len(nll)])
+
+    def suite_base(self) -> dict:
+        """The suite read on the base (the absolute guard's reference, issue #36)."""
+        if not hasattr(self, "_suite_base"):
+            self._suite_base = run_suite(self.gm, self.data.tok, self.suite, [], self.data.newline)
+        return self._suite_base
+
+    def fisher(self, path: Path, kind: str, seed: int) -> tuple[dict, dict]:
+        """The diagonal Fisher of the anchor at the base (`neoteny.anchor`): `--fisher-canon` canon
+        replay sequences of `kind` and `--fisher-human` raw human windows; loaded from `path` when
+        it exists, computed and saved there otherwise."""
+        if not hasattr(self, "_fisher"):
+            if path.exists():
+                d = load_torch(path)
+                self._fisher = ({k: v.to(self.dev) for k, v in d["fisher"].items()}, d["info"])
+            else:
+                t = Timer()
+                m = bare_copy(self.base).to(self.dev).eval()
+                h = Habit(m, "full")
+                canon = self.keep_canon(kind, seed)[: self.a.fisher_canon]
+                hrng = np.random.default_rng(self.a.fisher_seed)
+                human = [self.human.window(hrng, self.ctx).tolist() for _ in range(self.a.fisher_human)]
+                F, info = fisher_diag(m, h, {"canon": canon, "human": human}, self.dev, seed=self.a.fisher_seed)
+                info = {"groups": info, "canon_kind": kind, "seed": self.a.fisher_seed, "seconds": t(),
+                        "trace": float(sum(float(v.sum()) for v in F.values())), "numbers": int(sum(v.numel() for v in F.values())),
+                        "base_sha256": self.base_sha, "exploratory": EXPLORATORY_36}
+                save_torch(path, {"fisher": {k: v.cpu() for k, v in F.items()}, "info": info})
+                self._fisher = (F, info)
+            print("FISHER", json.dumps(self._fisher[1]), flush=True)
+        return self._fisher
+
     def keep_canon(self, kind: str, seed: int):
         if kind == "none":
             return None
@@ -238,13 +316,16 @@ class Setup:
             print("POOL", json.dumps(info), flush=True)
         return self.pools[(kind, seed)][0]
 
-    def night_config(self, c: dict, seed: int) -> NightConfig:
+    def night_config(self, c: dict, seed: int, v: dict | None = None) -> NightConfig:
         g = self.g
+        v = v or {}
         return NightConfig(steps=c["steps"], capacity=c["capacity"], lr=g["fold_lr"], beta=g["beta_keep"],
                            kl_ce=g["kl_to_ce"], norm_anchor=g["norm_anchor"], batch=tuple(g["fold_batch"]),
                            scales=tuple(g["commit_scales"]), human_len=self.ctx, teacher_topk=self.a.teacher_topk,
                            seed=seed, commit=True, release_mode="none", canon_beta=c["beta_canon"],
-                           canon_share=c["canon_share"], probe_all_scales=True)
+                           canon_share=c["canon_share"], probe_all_scales=True,
+                           guard_em_points=self.a.guard_em / 100, guard_blimp_points=self.a.guard_blimp / 100,
+                           ewc_lambda=v.get("ewc", 0.0), per_night=v.get("pn", False), module_norm=v.get("mn"))
 
     def teach(self, day: Day, mats: list[dict], label: str) -> list[dict]:
         for m in mats:
@@ -270,7 +351,7 @@ class Setup:
         out["canon_em"] = float(np.mean(cn)) if cn else float("nan")
         out["blimp"] = blimp_accuracy(model, self.data.tok, self.blimp)["accuracy"] if self.blimp else float("nan")
         if ppl:
-            out["ppl"] = {k: nll_change_by_class(self.gest_nll[k], token_nll(model, v, self.ctx), self.classes[k])
+            out["ppl"] = {k: nll_change_by_class(self.gest_nll[k], self.nll(model, v)[0], self.classes[k])
                           for k, v in self.slices.items()}
         return out
 
@@ -381,10 +462,14 @@ def run_confirm(S: Setup, configs: list[dict], seeds: list[int]) -> None:
 # ----------------------------------------------------------------- nights
 
 
-def run_nights(S: Setup, c: dict, seed: int) -> None:
+def run_nights(S: Setup, c: dict, seed: int, v: dict | None = None, nd: Path | None = None) -> dict:
+    """The nights of `--nights` (M5a), or of one variant of issue #36 (`v`, in `nd`)."""
     a, out = S.a, S.out
-    nd = out
+    nd = nd or out
     tok, nl = S.data.tok, S.data.newline
+    tag = EXPLORATORY_36 if v is not None else EXPLORATORY
+    fisher = S.fisher(Path(a.fisher), c["replay"], seed)[0] if v is not None and (v["ewc"] > 0 or a.fisher) else None
+    suite_base = S.suite_base() if (a.guard_em > 0 or a.guard_blimp > 0) else None
     batches: dict[str, list[dict]] = {}
     for k in range(1, a.nights + 1):
         lo = a.n_facts + (k - 1) * a.batch
@@ -404,12 +489,22 @@ def run_nights(S: Setup, c: dict, seed: int) -> None:
     if setup_p.exists():
         setup = json.loads(setup_p.read_text())
         before = setup["before"]
+        missing = {lb: ms for lb, ms in batches.items() if lb not in before["closed_em"]}
+        if missing:  # the same run continued with more nights: read the new batches before any night
+            before["closed_em"].update(S.read(S.gm, missing)["closed_em"])
+            setup["trivial_em"].update({lb: S.trivial(ms) for lb, ms in missing.items()})
+            setup["batches"].update({lb: [m["fact"].id for m in ms] for lb, ms in missing.items()})
+            setup["nights"] = a.nights
+            write_json(setup_p, setup)
     else:
         before = S.read(S.gm, batches, ppl=True)
         setup = dict(S.info, mode="nights", config=c, seed=seed, nights=a.nights, batch=a.batch,
                      replay_views=a.replay_views, before=before,
                      trivial_em={lb: S.trivial(ms) for lb, ms in batches.items()},
                      batches={lb: [m["fact"].id for m in ms] for lb, ms in batches.items()})
+        if v is not None:
+            setup.update(exploratory=tag, variant=v, guard_points={"em": a.guard_em, "blimp": a.guard_blimp},
+                         suite_base=strip_bits(suite_base) if suite_base else None)
         write_json(setup_p, setup)
     print("M5A NIGHTS SETUP", json.dumps({k: v for k, v in setup.items() if k not in ("batches", "env", "before")}), flush=True)
     prev, folded_labels, rows = None, [], []
@@ -435,13 +530,14 @@ def run_nights(S: Setup, c: dict, seed: int) -> None:
         replay = [text_view(m["pid"], tok.encode(v), nl) for m in earlier for v in m["views"][: a.replay_views]]
         folded_items = [suite_item(tok, *m["suite_question"]) for m in earlier]
         seen = {lb: batches[lb] for lb in batches if int(lb[1:]) <= k}
-        night = Night(S.base, tok, S.night_config(c, seed), S.consts, S.dev, nl)
+        night = Night(S.base, tok, S.night_config(c, seed, v), S.consts, S.dev, nl)
 
         def on_scale(sc, model, habit, seen=seen):
             return S.read(model, seen)
 
         res, final = night.run(k, store, fold, replay, S.human, prev, S.suite, folded_items, S.ppl_gest, {},
-                               keep_canon=S.keep_canon(c["replay"], seed), on_scale=on_scale)
+                               keep_canon=S.keep_canon(c["replay"], seed), on_scale=on_scale,
+                               suite_base=suite_base, fisher=fisher)
         m, h = night.model_with(final)
         after = S.read(m, batches, ppl=True)
         nd.mkdir(parents=True, exist_ok=True)
@@ -455,7 +551,7 @@ def run_nights(S: Setup, c: dict, seed: int) -> None:
         readback = S.read(mb, batches)
         if res.committed:
             folded_labels.append(label)
-        r = dict(night=k, config=c["name"], seed=seed, exploratory=EXPLORATORY, committed=res.committed,
+        r = dict(night=k, config=c["name"], seed=seed, exploratory=tag, committed=res.committed,
                  a=res.scale if res.committed else 0.0, folded=len(res.folded), replay_pebbles=len(earlier),
                  replay_views=len(replay), suite_folded_items=len(folded_items), pids=[m["pid"] for m in batches[label]],
                  suite_before=strip_bits(res.suite_before), need_before=res.need_before, need_after=res.need_after,
@@ -463,6 +559,11 @@ def run_nights(S: Setup, c: dict, seed: int) -> None:
                  norm_anchor_hits=res.norm_anchor_hits, habit_file={"path": str(hp), "sha256": file_sha256(hp),
                                                                     "bytes": hp.stat().st_size},
                  losses=res.losses[-3:], night_seconds=res.seconds, seconds=t())
+        if v is not None:
+            r["variant"] = v
+            r["module_norms"] = habit_norms_of(night, final, prev) if v["pn"] else None
+            if fisher is not None:
+                r["ewc_penalty"] = state_penalty(fisher, final)
         save_torch(nd / f"habit_state-{k:02d}.pt", final)
         save_pickle(nd / f"store-{k:02d}.pkl", store)
         write_json(dst, r)
@@ -473,16 +574,56 @@ def run_nights(S: Setup, c: dict, seed: int) -> None:
                                        "norms": r["habit_norms"]}), flush=True)
         maybe_kill("night", k)
     labels = list(batches)
-    summary = {"exploratory": EXPLORATORY, "config": c, "seed": seed, "before": {kk: vv for kk, vv in before.items() if kk != "ppl"},
+    summary = {"exploratory": tag, "config": c, "seed": seed, "before": {kk: vv for kk, vv in before.items() if kk != "ppl"},
                "retention": [{"night": r["night"], "a": r["a"], "committed": r["committed"],
-                              **{lb: r["after"]["closed_em"][lb] for lb in labels},
+                              **{lb: r["after"]["closed_em"].get(lb) for lb in labels},
                               "canon_em": r["after"]["canon_em"], "blimp": r["after"]["blimp"],
                               "ppl_suite": r["after"]["ppl"].get("suite", {}).get("ppl_after"),
-                              "norm_all": r["habit_norms"]["ratio_all"], "norm_max": r["habit_norms"]["ratio_max"]}
+                              "norm_all": r["habit_norms"]["ratio_all"], "norm_max": r["habit_norms"]["ratio_max"],
+                              "ewc_penalty": r.get("ewc_penalty")}
                              for r in rows],
                "setup": {kk: vv for kk, vv in setup.items() if kk not in ("batches",)}}
-    write_json(nd / "m5a_nights.json", summary)
-    print("M5A NIGHTS SUMMARY", json.dumps(summary["retention"]), flush=True)
+    if v is not None:
+        summary["variant"] = v
+        summary["own_night"] = {f"N{r['night']}": r["after"]["closed_em"].get(f"N{r['night']}") for r in rows}
+    write_json(nd / ("nights.json" if v is not None else "m5a_nights.json"), summary)
+    print("M5A NIGHTS SUMMARY" if v is None else f"NIGHTS SUMMARY {v['name']}", json.dumps(summary["retention"]), flush=True)
+    return summary
+
+
+def habit_norms_of(night: Night, final: dict, prev: dict | None) -> dict:
+    """||ΔW||_F / ||W||_F of the night's own module (final - prev), for per-night modules."""
+    mod = {k: final[k] - (prev[k] if prev is not None else 0.0) for k in final}
+    _, h = night.model_with(mod)
+    return habit_norms(h)
+
+
+def run_fisher(S: Setup, c: dict, seed: int, habits: list[str]) -> None:
+    """The anchor's Fisher (saved to --fisher) and the penalty ½ΣFΔW² of earlier habits."""
+    F, info = S.fisher(Path(S.a.fisher), c["replay"], seed)
+    rows = {}
+    for p in habits:
+        st = load_torch(p)
+        rows[p] = {"penalty": state_penalty(F, st), "norm_sq": float(sum(float(v.float().pow(2).sum()) for v in st.values()))}
+    flat = torch.cat([v.flatten() for v in F.values()])
+    q = torch.quantile(flat[torch.randperm(len(flat), generator=torch.Generator().manual_seed(0))[:1_000_000].to(flat.device)].float(),
+                       torch.tensor([0.5, 0.9, 0.99, 0.999], device=flat.device))
+    res = {"exploratory": EXPLORATORY_36, "config": c, "info": info, "habits": rows, "mean": float(flat.mean()),
+           "quantiles": {"0.5": float(q[0]), "0.9": float(q[1]), "0.99": float(q[2]), "0.999": float(q[3])}}
+    write_json(S.out / "fisher.json", res)
+    print("FISHER DONE", json.dumps(res), flush=True)
+
+
+def run_grid(S: Setup, c: dict, seed: int, variants: list[dict]) -> None:
+    """Issue #36: the nights of each variant, one after the other, in their own directories."""
+    out = {}
+    for v in variants:
+        print(f"== variant {v['name']}", json.dumps(v), flush=True)
+        out[v["name"]] = run_nights(S, c, seed, v, S.out / v["name"])
+    write_json(S.out / "grid.json", {"exploratory": EXPLORATORY_36, "config": c, "seed": seed, "nights": S.a.nights,
+                                     "guard_points": {"em": S.a.guard_em, "blimp": S.a.guard_blimp},
+                                     "ppl_raw": S.a.ppl_raw, "variants": out})
+    print("GRID DONE", flush=True)
 
 
 def run_ppl(a, out: Path) -> None:
@@ -534,8 +675,16 @@ def main() -> None:
     ap.add_argument("--gates-sha256", default=None)
     ap.add_argument("--base-quant", default="q8_0", choices=["q8_0", "f16", "f32", "none"])
     ap.add_argument("--device", default=None)
-    ap.add_argument("--mode", required=True, choices=("confirm", "nights", "ppl"))
-    ap.add_argument("--habits", nargs="*", default=[], help="--mode ppl: habit_state.pt files to read")
+    ap.add_argument("--mode", required=True, choices=("confirm", "nights", "ppl", "fisher", "grid"))
+    ap.add_argument("--habits", nargs="*", default=[], help="--mode ppl and fisher: habit_state.pt files to read")
+    ap.add_argument("--variants", nargs="*", default=[], help="--mode grid: name:key=value,... (ewc, pn, mn)")
+    ap.add_argument("--ppl-raw", action="store_true", help="human perplexity on raw windows (issue #36)")
+    ap.add_argument("--guard-em", type=float, default=0.0, help="absolute guard: canon and cloze EM budget, points (0: off)")
+    ap.add_argument("--guard-blimp", type=float, default=0.0, help="absolute guard: BLiMP budget, points (0: off)")
+    ap.add_argument("--fisher", default="", help="the anchor's Fisher: loaded when it exists, else computed and saved")
+    ap.add_argument("--fisher-canon", type=int, default=256, help="canon replay sequences of the Fisher")
+    ap.add_argument("--fisher-human", type=int, default=256, help="raw human windows of the Fisher")
+    ap.add_argument("--fisher-seed", type=int, default=0)
     ap.add_argument("--configs", nargs="+", default=["V24_s400_full_generative_b0.5_sh0.25"])
     ap.add_argument("--seeds", type=int, nargs="+", default=[0])
     ap.add_argument("--draw", type=int, default=1, help="the dev-fact and canon draw (M3b's facts are excluded)")
@@ -561,6 +710,7 @@ def main() -> None:
     if a.fixture:
         a.exclude_n, a.n_facts, a.batch, a.nights, a.canon, a.blimp = 8, 8, 4, min(a.nights, 3), 8, 20
         a.suite_canon, a.suite_blimp, a.suite_cloze, a.canon_seqs, a.ppl_diag = 4, 10, 4, 8, 512
+        a.fisher_canon, a.fisher_human = min(a.fisher_canon, 4), min(a.fisher_human, 4)
         a.configs = [re.sub(r"_s\d+_", "_s2_", n) for n in a.configs]
     configs = [parse_config(n) for n in a.configs] if a.mode != "ppl" else []
     out = Path(a.out_root) / a.run
@@ -569,9 +719,23 @@ def main() -> None:
     if a.mode == "ppl":
         run_ppl(a, out)
         return
+    variants = [parse_variant(x) for x in a.variants]
+    if a.mode == "grid" and not variants:
+        raise SystemExit("--mode grid needs --variants")
+    if a.mode == "fisher" and not a.fisher:
+        raise SystemExit("--mode fisher needs --fisher (the file to write)")
+    if any(x["ewc"] > 0 for x in variants) and not a.fisher:
+        raise SystemExit("a variant with ewc needs --fisher")
     S = Setup(a, out)
     if a.mode == "confirm":
         run_confirm(S, configs, a.seeds)
+    elif a.mode in ("fisher", "grid"):
+        if len(configs) != 1 or len(a.seeds) != 1:
+            raise SystemExit(f"--mode {a.mode} runs one configuration and one seed")
+        if a.mode == "fisher":
+            run_fisher(S, configs[0], a.seeds[0], a.habits)
+        else:
+            run_grid(S, configs[0], a.seeds[0], variants)
     else:
         if len(configs) != 1 or len(a.seeds) != 1:
             raise SystemExit("--mode nights runs one configuration and one seed")
