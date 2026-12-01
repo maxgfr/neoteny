@@ -4,13 +4,13 @@ import { defineConfig } from "vite";
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
 // The page is static: `base: "./"` lets it run from any path (GitHub Pages project site, a static
-// Hugging Face Space). webslm and the poucet-web module are built from source into target/ by
-// scripts/build_webslm.sh and scripts/build_wasm.sh; nothing of them is committed here.
+// Hugging Face Space). webslm is the npm package (exact version in package.json and the lockfile);
+// the poucet-web module is built from source into target/ by scripts/build_wasm.sh and is not
+// committed here.
 export default defineConfig({
   base: "./",
   resolve: {
     alias: {
-      webslm: here("../target/webslm/packages/webslm/dist/index.js"),
       "@poucet/web": here("../target/wasm-pkg/poucet_web.js"),
     },
   },

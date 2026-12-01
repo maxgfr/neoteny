@@ -5,7 +5,8 @@
 // "demo session"); not a Playwright test.
 //
 // Checks, for each runtime of the page (`engine`: poucet-engine runs the backbone; `webslm`: the
-// Hugging Face export runs in webslm on the CPU and feeds the port):
+// Hugging Face export runs in webslm on the CPU and feeds the port, its weights loaded as the
+// manifest says; `webslm:f32`, `webslm:q8:f32`: f32 weights, or Q8_0 weights with f32 activations):
 // 1. the rule that ends an answer (`decide`) on the cases Python's test also reads
 //    (fixtures/answer_cut.json);
 // 2. the session of issue #31 and the "Try these" session (every suggested fact, then every
@@ -15,7 +16,7 @@
 //    examples.json exactly (the question about a fact never stated: "does not know yet").
 //
 //   node --experimental-transform-types tests/session.node.ts --pkg ../target/wasm-pkg/node \
-//     --webslm ../target/webslm/packages/webslm --models DIR [--runtimes engine,webslm] [--out FILE]
+//     --webslm ../target/webslm --models DIR [--runtimes engine,webslm,webslm:f32,webslm:q8:f32] [--out FILE]
 //
 // DIR holds the manifest's base file and backbone files (downloaded by CI from the Hub at the
 // manifest's revision).
@@ -36,7 +37,7 @@ const here = fileURLToPath(new URL(".", import.meta.url));
 const args: Record<string, string> = {};
 for (let i = 2; i < process.argv.length; i += 2) args[process.argv[i]!.replace(/^--/, "")] = process.argv[i + 1]!;
 for (const k of ["pkg", "models"]) if (!args[k]) throw new Error(`--${k} is required`);
-const runtimes = (args.runtimes ?? "engine,webslm").split(",");
+const runtimes = (args.runtimes ?? "engine,webslm,webslm:f32,webslm:q8:f32").split(",");
 
 const json = (p: string) => JSON.parse(readFileSync(p, "utf8"));
 const manifest = json(resolve(here, "../public/manifest.json"));
@@ -90,7 +91,12 @@ async function start(runtime: string): Promise<{ poucet: Poucet; bb: Backbone }>
   const webslm = (await import(pathToFileURL(resolve(args.webslm!, "dist/index.js")).href)) as WebslmModule;
   const files: Record<string, Uint8Array> = {};
   for (const [f, sha] of Object.entries(m.backbone.files as Record<string, string>)) files[f] = file(f, sha);
-  const bb = await WebslmBackbone.load(m.repo, m.revision, m.backbone.readerLayers, "cpu", m.backbone.quant, () => {}, {
+  // "webslm:<quant>[:<activations>]"; plain "webslm" loads the backbone as the manifest says
+  const [, quant, activations] = runtime.split(":");
+  const weights = quant
+    ? { quant: quant as "f32" | "q8", activations: activations as "quantized" | "f32" | undefined }
+    : m.backbone;
+  const bb = await WebslmBackbone.load(m.repo, m.revision, m.backbone.readerLayers, "cpu", weights, () => {}, {
     webslm,
     files,
   });

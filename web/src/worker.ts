@@ -30,7 +30,12 @@ interface Manifest {
     repo: string;
     revision: string;
     base: { file: string; bytes: number; sha256: string };
-    backbone: { readerLayers: number; quant: "f32" | "q8"; files: Record<string, string> };
+    backbone: {
+      readerLayers: number;
+      quant: "f32" | "q8";
+      activations?: "quantized" | "f32";
+      files: Record<string, string>;
+    };
   };
   gates: Record<string, number | boolean | string>;
 }
@@ -305,7 +310,7 @@ async function init(o: InitOptions, reqId: number): Promise<ReadyInfo> {
     bb = new EngineBackbone("poucet-engine (WebAssembly SIMD128, 1 thread)");
   } else {
     poucet = Poucet.loadPort(base);
-    bb = await WebslmBackbone.load(m.repo, m.revision, m.backbone.readerLayers, o.device, m.backbone.quant, (l, t) =>
+    bb = await WebslmBackbone.load(m.repo, m.revision, m.backbone.readerLayers, o.device, m.backbone, (l, t) =>
       post({ kind: "progress", id: reqId, progress: { phase: "backbone", loaded: l, total: t } }),
     );
   }

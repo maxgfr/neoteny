@@ -88,7 +88,7 @@ jobs:
       - run: uv run --frozen pytest
 
   web:
-    name: web (webslm at its pinned commit, the page, its types)
+    name: web (the page with webslm from npm, its types)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -106,25 +106,19 @@ jobs:
         run: |
           curl -sSL "https://github.com/WebAssembly/binaryen/releases/download/version_${BINARYEN_VERSION}/binaryen-version_${BINARYEN_VERSION}-x86_64-linux.tar.gz" | tar xz
           echo "$PWD/binaryen-version_${BINARYEN_VERSION}/bin" >> "$GITHUB_PATH"
-      # webslm is built from source at the commit pinned in web/WEBSLM_COMMIT (it is not on npm yet)
-      - uses: actions/cache@v4
-        with:
-          path: target/webslm
-          key: webslm-${{ hashFiles('web/WEBSLM_COMMIT', 'scripts/build_webslm.sh') }}
-      - run: corepack enable
-      - run: scripts/build_webslm.sh --jobs 4
       - run: scripts/build_wasm.sh
       - run: npm ci
         working-directory: web
       - run: npm run build
         working-directory: web
+      # the installed webslm package (exact version of web/package-lock.json) for the Node jobs
       - uses: actions/upload-artifact@v4
         with:
           name: webslm
           path: |
-            target/webslm/packages/webslm/package.json
-            target/webslm/packages/webslm/dist
-            target/webslm/packages/webslm/wasm
+            web/node_modules/webslm/package.json
+            web/node_modules/webslm/dist
+            web/node_modules/webslm/wasm
       - uses: actions/upload-artifact@v4
         with:
           name: web-dist
@@ -152,17 +146,24 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: webslm
-          path: target/webslm/packages/webslm
+          path: target/webslm
       # every gate binds as SPEC §10 with Amendment 6: P4 on decisions (E on pebbles whose keys
       # agree), P5's rate reported at fixture scale, P7 on the SIMD128 build; PW holds the browser
       # path (webslm's hidden states and logits feeding the port, Amendment 1) to the same rules
-      - run: scripts/parity.sh --type f32 --wasm-pkg target/wasm-pkg --webslm target/webslm/packages/webslm
-      - run: scripts/parity.sh --type q8_0 --wasm-pkg target/wasm-pkg --webslm target/webslm/packages/webslm
+      - run: scripts/parity.sh --type f32 --wasm-pkg target/wasm-pkg --webslm target/webslm
+      - run: scripts/parity.sh --type q8_0 --wasm-pkg target/wasm-pkg --webslm target/webslm
+      # the Q8_0 base with webslm holding Q8_0 weights and f32 activations (webslm #40): the page
+      # loads the backbone this way only if this run passes the same gates
+      - run: >-
+          scripts/parity.sh --type q8_0 --out target/parity-q8w --wasm-pkg target/wasm-pkg --webslm target/webslm
+          --webslm-quant q8 --webslm-activations f32
       - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: parity-reports
-          path: target/parity/*/report.json
+          path: |
+            target/parity/*/report.json
+            target/parity-q8w/*/report.json
 
   demo-session:
     name: demo session (the page's code in Node on the demo build, against the Python day path)
@@ -180,7 +181,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: webslm
-          path: target/webslm/packages/webslm
+          path: target/webslm
       # the files the page loads (web/public/manifest.json), from the Hub at the pinned revision;
       # web/tests/session.node.ts checks each against the manifest's sha256
       - id: model
@@ -205,7 +206,7 @@ jobs:
         working-directory: web
         run: >-
           node --experimental-transform-types tests/session.node.ts --pkg ../target/wasm-pkg/node
-          --webslm ../target/webslm/packages/webslm --models ../target/models --out ../target/demo-session.json
+          --webslm ../target/webslm --models ../target/models --out ../target/demo-session.json
       - if: always()
         uses: actions/upload-artifact@v4
         with:

@@ -72,7 +72,9 @@ export class WebslmBackbone implements Backbone {
     revision: string,
     readerLayers: number,
     device: Device,
-    quant: "f32" | "q8",
+    /** Weights as loaded (`q8`: quantised to Q8_0 at load) and the precision of the activations
+     * multiplied against quantised weights (webslm's default: `quantized`). */
+    weights: { quant: "f32" | "q8"; activations?: "quantized" | "f32" },
     onProgress: (loaded: number, total: number) => void,
     local?: { webslm: WebslmModule; files: Record<string, Uint8Array> },
   ): Promise<WebslmBackbone> {
@@ -83,7 +85,8 @@ export class WebslmBackbone implements Backbone {
       {
         worker: false,
         device,
-        quant,
+        quant: weights.quant,
+        ...(weights.activations ? { activations: weights.activations } : {}),
         contextLength: 256,
         wasmFlavour: relaxed ? "relaxed" : "simd",
         onProgress: (p: { overallLoadedBytes?: number; overallTotalBytes?: number }) => {

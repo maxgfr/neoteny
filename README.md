@@ -43,7 +43,7 @@ nothing leaves it. It is not an assistant, and this version keeps pebbles only (
 owner's Mac it generates at 330–530 tokens/s on the CPU and 400–490 tokens/s on WebGPU.
 
 ```sh
-scripts/build_webslm.sh && scripts/build_wasm.sh   # webslm at its pinned commit, then poucet-web
+scripts/build_wasm.sh                              # poucet-web (webslm comes from npm)
 cd web && npm ci && npm run build && npm run preview
 npm test                                           # the browser gates W1, W3, W4, W5 (Playwright)
 ```

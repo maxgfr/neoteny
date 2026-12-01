@@ -4,9 +4,10 @@
 // webslm's `hidden_states[n_reader]` and logits. Same files as `poucet parity dump`, so that
 // neoteny/parity/compare.py can hold this path to the rules of SPEC §10 with Amendment 6.
 //
-//   node scripts/parity_webslm.mjs --pkg target/wasm-pkg/node --webslm target/webslm/packages/webslm
+//   node scripts/parity_webslm.mjs --pkg target/wasm-pkg/node --webslm web/node_modules/webslm
 //        --model M.gguf --hf HF_DIR --out DIR [--state S.pbs] [--strings STR.jsonl]
-//        [--tokens SEQS.txt] [--stream STREAM.jsonl] [--quant f32] [--deterministic 1]
+//        [--tokens SEQS.txt] [--stream STREAM.jsonl] [--quant f32|q8] [--activations quantized|f32]
+//        [--deterministic 1]
 //        [--adapter PEFT_DIR --habit H.gguf]
 //
 // HF_DIR holds the export of M.gguf (`python -m neoteny.parity.dump hf`). webslm runs on the CPU in
@@ -45,6 +46,7 @@ for (const f of ["config.json", "generation_config.json", "tokenizer.json", "mod
 }
 const config = JSON.parse(new TextDecoder().decode(hfFiles["config.json"]));
 const quant = args.quant ?? "f32";
+const activations = args.activations ?? "quantized";
 const deterministic = (args.deterministic ?? "1") === "1";
 const model = await webslm.loadModel(
   { files: hfFiles },
@@ -52,6 +54,7 @@ const model = await webslm.loadModel(
     worker: false,
     device: "cpu",
     quant,
+    activations,
     deterministic,
     wasmFlavour: args.flavour ?? "simd",
     contextLength: config.max_position_embeddings,
@@ -103,9 +106,10 @@ mkdirSync(args.out, { recursive: true });
 const manifest = JSON.parse(new TextDecoder().decode(files["manifest.json"]));
 manifest.backbone = {
   runtime: "webslm",
-  commit: (args.webslmCommit ?? "").trim() || undefined,
+  version: JSON.parse(readFileSync(resolve(args.webslm, "package.json"), "utf8")).version,
   backend: info.backend,
   quant: info.quant,
+  activations: info.activations,
   deterministic,
   cpu: info.cpu,
   lora: info.lora,
@@ -115,4 +119,4 @@ for (const [name, data] of Object.entries(files)) {
   writeFileSync(resolve(args.out, name), name === "manifest.json" ? JSON.stringify(manifest) : data);
 }
 await model.unload();
-console.error(`wrote ${args.out} (webslm ${info.backend}, ${quant}, deterministic ${deterministic})`);
+console.error(`wrote ${args.out} (webslm ${info.backend}, ${quant}, activations ${info.activations}, deterministic ${deterministic})`);

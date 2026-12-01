@@ -2,6 +2,7 @@
 # Parity gate of SPEC §10 at fixture scale: PyTorch against the native engine against WebAssembly.
 #
 #   scripts/parity.sh [--type f32|q8_0] [--out DIR] [--wasm-pkg DIR] [--webslm DIR]
+#                     [--webslm-quant f32|q8] [--webslm-activations quantized|f32]
 #
 # Builds the fixture base (`poucet fixture --type T`), a scripted stream and a fixed store of 2,048
 # pebbles with the engine, generates the inputs (neoteny/parity/dump.py inputs), then dumps:
@@ -17,7 +18,10 @@
 # stream A), runs gate X0 (neoteny/parity/dump.py x0, then `poucet rewrite`), and checks every
 # gate with neoteny/parity/compare.py (exit status 1 on a failure). Formats: docs/PARITY.md.
 # Without --wasm-pkg the WebAssembly packages are built with scripts/build_wasm.sh --with-relaxed.
-# --webslm names a built webslm package (target/webslm/packages/webslm, scripts/build_webslm.sh).
+# --webslm names an installed webslm package (the npm package of web/package.json, e.g.
+# web/node_modules/webslm). webslm loads the export's f32 weights as they are (--webslm-quant f32,
+# the default) or quantised to Q8_0 at load (q8), multiplied by f32 activations or by activations
+# quantised once per matmul (--webslm-activations; webslm's default is quantized).
 # What each gate binds follows SPEC §10 with Amendment 6 (docs/AMENDMENTS.md); at fixture scale
 # P5's near-threshold rate is reported only.
 set -euo pipefail
@@ -27,12 +31,16 @@ type=f32
 out=target/parity
 pkg=""
 webslm=""
+wquant=f32
+wact=quantized
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --type) type=$2; shift 2 ;;
     --out) out=$2; shift 2 ;;
     --wasm-pkg) pkg=$2; shift 2 ;;
     --webslm) webslm=$2; shift 2 ;;
+    --webslm-quant) wquant=$2; shift 2 ;;
+    --webslm-activations) wact=$2; shift 2 ;;
     *) echo "unknown argument $1" >&2; exit 2 ;;
   esac
 done
@@ -63,7 +71,8 @@ dump() { # <impl> <dir> <args...>
     native) $cli parity dump "$@" --out "$dir" >&2 ;;
     wasm) node scripts/parity_wasm.mjs --pkg "$pkg/node" "$@" --out "$dir" ;;
     wasm-relaxed) node scripts/parity_wasm.mjs --pkg "$pkg/node-relaxed" "$@" --out "$dir" ;;
-    webslm) node scripts/parity_webslm.mjs --pkg "$pkg/node" --webslm "$webslm" --hf "$d/hf" "$@" --out "$dir" ;;
+    webslm) node scripts/parity_webslm.mjs --pkg "$pkg/node" --webslm "$webslm" --hf "$d/hf" --quant "$wquant" \
+      --activations "$wact" "$@" --out "$dir" ;;
   esac
 }
 
