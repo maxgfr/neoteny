@@ -6,7 +6,7 @@
 import initPoucet, { Poucet } from "@poucet/web";
 import poucetWasmUrl from "../../target/wasm-pkg/poucet_web_bg.wasm?url";
 import { type Backbone, EngineBackbone, type PlannedSegment, WebslmBackbone } from "./backbone";
-import { MAX_ANSWER_TOKENS, Session } from "./session";
+import { type ColdStart, MAX_ANSWER_TOKENS, Session } from "./session";
 import type {
   Answer,
   BenchResult,
@@ -38,6 +38,8 @@ interface Manifest {
     };
   };
   gates: Record<string, number | boolean | string>;
+  /** The start of a visit (issue #33): ring prior and Poucet's preamble. */
+  coldStart?: ColdStart & { source?: string };
 }
 
 let poucet: Poucet | undefined;
@@ -169,6 +171,8 @@ async function restoreBytes(bytes: Uint8Array): Promise<void> {
   const p = engine();
   await session().run(p.planRestore(bytes) as PlannedSegment[], "scratch");
   p.restore(bytes);
+  // a fresh store (reset, or a file saved before it held anything) gets the ring prior
+  session().seedRing(manifest?.coldStart);
 }
 
 async function restoreStore(): Promise<VisitReport> {
@@ -326,6 +330,8 @@ async function init(o: InitOptions, reqId: number): Promise<ReadyInfo> {
   const expl: ExploratoryInfo = o.lookForHabit === false
     ? { available: false, applied: false, files: [], habits: [] }
     : await exploratory(o.exploratory, reqId);
+  // the visit starts: ring prior on a fresh store, then Poucet's preamble (issue #33)
+  await sess.startVisit(manifest.coldStart);
   tick();
   const files = bb.files.map((f) => {
     const expected = m.backbone.files[f.file];
@@ -345,6 +351,7 @@ async function init(o: InitOptions, reqId: number): Promise<ReadyInfo> {
     store: summary(),
     gates: gates as Record<string, number | boolean>,
     exploratory: expl,
+    preamble: manifest.coldStart?.preamble,
   };
 }
 

@@ -146,6 +146,8 @@ export interface ReadyInfo {
   store: StoreSummary;
   gates: Record<string, number | boolean>;
   exploratory: ExploratoryInfo;
+  /** Poucet's own preamble, fed at the start of the visit (issue #33), if the model has one. */
+  preamble?: string;
 }
 
 export type Request =

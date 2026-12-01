@@ -185,6 +185,18 @@ impl Store {
         }
     }
 
+    /// Fill an empty ring with prior surprise values, in order (the start of a visit on a fresh
+    /// store, issue #33). Returns `false`, and changes nothing, when the ring already holds values.
+    pub fn seed_ring(&mut self, prior: &[f32]) -> bool {
+        if self.ring_count > 0 || prior.is_empty() {
+            return false;
+        }
+        for &g in prior {
+            self.ring_push(g);
+        }
+        true
+    }
+
     /// The write threshold `Q`: sort the valid ring entries ascending and take index
     /// `floor(p·(n−1))`. `None` while the ring is empty.
     pub fn ring_percentile(&self, p: f32) -> Option<f32> {
@@ -270,5 +282,18 @@ mod tests {
         }
         assert_eq!(s.ring_count as usize, RING);
         assert_eq!(s.ring_percentile(0.0), Some(88.0));
+    }
+
+    #[test]
+    fn seed_ring_only_when_empty() {
+        let mut s = Store::new([0; 32], 4);
+        assert!(!s.seed_ring(&[]));
+        assert!(s.seed_ring(&[3.0, 1.0, 2.0]));
+        assert_eq!(s.ring_count, 3);
+        assert_eq!(s.ring_percentile(0.5), Some(2.0));
+        assert!(!s.seed_ring(&[9.0]));
+        assert_eq!(s.ring_count, 3);
+        s.ring_push(4.0);
+        assert_eq!(&s.ring[..4], &[3.0, 1.0, 2.0, 4.0]);
     }
 }

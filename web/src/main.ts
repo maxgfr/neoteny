@@ -238,6 +238,20 @@ async function askLine(q: string): Promise<{ open: Answer; closed: Answer }> {
   return res;
 }
 
+/** Poucet's own preamble (issue #33): read at the start of every visit, never stored. */
+function renderPreamble(text: string | undefined): void {
+  if (!text) return;
+  const li = el("li", "entry");
+  li.dataset.kind = "preamble";
+  for (const line of text.split("\n").filter(Boolean)) {
+    const p = el("p", "said");
+    p.append(el("span", "who", t("talk.poucet")), document.createTextNode(line));
+    li.append(p);
+  }
+  li.append(el("p", "receipt", t("talk.preamble")));
+  addEntry(li);
+}
+
 function addEntry(li: HTMLLIElement): void {
   const list = $("transcript");
   list.append(li);
@@ -459,6 +473,7 @@ async function start(): Promise<void> {
   renderVisit(ready);
   renderFooter(ready);
   renderExploratory(ready);
+  renderPreamble(ready.preamble);
   void renderExamples();
   await refresh();
   document.body.dataset.ready = "true";
