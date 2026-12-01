@@ -152,9 +152,11 @@ jobs:
       # path (webslm's hidden states and logits feeding the port, Amendment 1) to the same rules
       - run: scripts/parity.sh --type f32 --wasm-pkg target/wasm-pkg --webslm target/webslm
       - run: scripts/parity.sh --type q8_0 --wasm-pkg target/wasm-pkg --webslm target/webslm
-      # the Q8_0 base with webslm holding Q8_0 weights and f32 activations (webslm #40): the page
-      # loads the backbone this way only if this run passes the same gates
-      - run: >-
+      # the Q8_0 base with webslm holding Q8_0 weights and f32 activations (webslm #40), reported and
+      # not gating: it fails PW only with a habit adapter (maxgfr/webslm#44), so the page keeps
+      # loading f32 weights (docs/M6.md section 2); its report is uploaded with the others
+      - continue-on-error: true
+        run: >-
           scripts/parity.sh --type q8_0 --out target/parity-q8w --wasm-pkg target/wasm-pkg --webslm target/webslm
           --webslm-quant q8 --webslm-activations f32
       - if: always()
