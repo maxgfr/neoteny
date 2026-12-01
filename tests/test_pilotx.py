@@ -65,3 +65,9 @@ def test_report_on_two_seeds(tmp_path):
     assert rep["secondary"]["seed0"]["lie"] is True and rep["secondary"]["seed0"]["budget"] is True
     assert rep["keep"]["C/seed0"]["canon"] is False and rep["keep"]["A/seed0"]["pass"] is True
     assert [c["night"] for c in rep["readings"]["seed1"]["A"]["curves"]] == [1, 2]
+
+
+def test_available_cpus_is_positive():
+    from neoteny.jobsutil import available_cpus
+
+    assert available_cpus() >= 1

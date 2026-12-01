@@ -148,6 +148,22 @@ class Timer:
         return round(time.monotonic() - self.t0, 2)
 
 
+def available_cpus() -> int:
+    """CPUs this process may use: the cgroup quota when there is one (an HF Jobs container reports
+    the host's 64 CPUs in os.cpu_count() and its affinity, while cpu-upgrade is limited to 8 by
+    /sys/fs/cgroup/cpu.max), else the affinity, else os.cpu_count()."""
+    try:
+        quota, period = Path("/sys/fs/cgroup/cpu.max").read_text().split()[:2]
+        if quota != "max":
+            return max(1, int(int(quota) // int(period)))
+    except (OSError, ValueError):
+        pass
+    try:
+        return max(1, len(os.sched_getaffinity(0)))
+    except (AttributeError, OSError):
+        return os.cpu_count() or 1
+
+
 def device_auto(arg: str | None = None) -> str:
     if arg:
         return arg

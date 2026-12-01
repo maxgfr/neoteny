@@ -53,7 +53,7 @@ from neoteny.eval.metrics import cloze_items, perplexity
 from neoteny.eval.probes import evaluate_lineage, item_probes, never_stated_probes, old_abilities
 from neoteny.export.habit import write_habit_gguf
 from neoteny.habit import Habit, bare_copy
-from neoteny.jobsutil import (Timer, day_constants, gates_for_job, kill_requested, load_base, load_data, load_pickle, maybe_kill,
+from neoteny.jobsutil import (Timer, available_cpus, day_constants, gates_for_job, kill_requested, load_base, load_data, load_pickle, maybe_kill,
                               save_pickle, write_json)
 from neoteny.night import Night, NightConfig, SuiteItems, View
 from neoteny.store import Flag, Store
@@ -133,7 +133,7 @@ def context(a: PilotArgs) -> dict:
     key = json.dumps(asdict(a), sort_keys=True, default=str)
     if key in _CTX:
         return _CTX[key]
-    torch.set_num_threads(max(1, (os.cpu_count() or 2) // max(1, a.procs)))
+    torch.set_num_threads(max(1, available_cpus() // max(1, a.procs)))  # os.cpu_count() is the host's in a container
     data = load_data(a.data, a.tokenizer_name)
     g = gates_for_job(a.gates, a.gates_sha256)
     base_path = Path(a.out) / f"base.{a.base_quant}.gguf"
