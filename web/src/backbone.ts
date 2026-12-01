@@ -46,7 +46,7 @@ export class EngineBackbone implements Backbone {
   }
 }
 
-type WebslmModule = typeof import("webslm");
+export type WebslmModule = typeof import("webslm");
 type Model = Awaited<ReturnType<WebslmModule["loadModel"]>>;
 type Session = Awaited<ReturnType<Model["session"]>>;
 
@@ -62,6 +62,11 @@ export class WebslmBackbone implements Backbone {
     readonly files: { file: string; sha256?: string }[],
   ) {}
 
+  /**
+   * The page reads the export from the Hub (`repo` at `revision`). The Node replay of CI
+   * (tests/session.node.ts) passes the same files it downloaded and the webslm module it loaded
+   * (`local`), and otherwise runs this same code.
+   */
   static async load(
     repo: string,
     revision: string,
@@ -69,11 +74,12 @@ export class WebslmBackbone implements Backbone {
     device: Device,
     quant: "f32" | "q8",
     onProgress: (loaded: number, total: number) => void,
+    local?: { webslm: WebslmModule; files: Record<string, Uint8Array> },
   ): Promise<WebslmBackbone> {
-    const webslm: WebslmModule = await import("webslm");
+    const webslm: WebslmModule = local?.webslm ?? (await import("webslm"));
     const relaxed = await supportsRelaxed();
     const model = await webslm.loadModel(
-      { hub: repo, revision },
+      local ? { files: local.files } : { hub: repo, revision },
       {
         worker: false,
         device,

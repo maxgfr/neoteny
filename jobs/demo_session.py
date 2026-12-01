@@ -34,13 +34,14 @@ Sessions:
   passes if its answer is shown and matches the expected value exactly (the question about a fact
   never stated passes if the page says "does not know yet");
 - `--session NAME=FILE` (a JSON list of lines);
-- `--select`: choose the suggested pairs again, by the rule of docs/DEMO-BUILD.md ("Try these"):
-  start from the pairs of `--examples`, drop the pairs that fail in the session holding all the
-  suggested facts until every pair left passes, then append candidate pairs from the dev eval
-  visits (dev frames only: one fact line of one fact never corrected and its question, answered
-  right on the dev day path in its own visit, `--dev-rows`), one at a time in visit and line
-  order, keeping a candidate only if every pair still passes in one session, until `--pairs`
-  pairs; relations and kin words are never repeated. Writes `<out>/examples.json`.
+- `--select`: choose the suggested pairs again, by the rule of docs/DEMO-BUILD.md ("Try these").
+  Candidates, in this order: the pairs of `--examples`, then pairs of the dev eval visits (dev
+  frames only: a fact line holding one fact never corrected and its question, answered right on
+  the dev day path in its own visit, `--dev-rows`; in visit and line order). The list is built
+  from empty: the first candidate such that every pair of the list and it pass in one session
+  (all the facts in order, then all the questions and the questions about facts never stated) is
+  appended, and the scan starts again from the top, until `--pairs` pairs or no candidate fits.
+  Relations and named persons or pets are never repeated. Writes `<out>/examples.json`.
 
 Outputs: `<out>/sessions.json`, `<out>/reference.json` (the answers of every session, compact:
 the reference the page's replay in CI is held to) and one line per session in the log
@@ -215,29 +216,33 @@ def select(rp: Replay, examples: dict, pool: list[dict], n_pairs: int) -> tuple[
     facts never stated, and a log of the steps."""
     exp = examples["expected"]
     unknown = [q for q in examples["questions"] if exp.get(q) is None]
-    pairs = [{"fact": pair_fact(examples, q), "question": q, "answer": exp[q], "key": examples["frames"][q][0].split(":")[0],
-              "frames": examples["frames"][q]} for q in examples["questions"] if exp.get(q) is not None]
+    current = [{"fact": pair_fact(examples, q), "question": q, "answer": exp[q], "key": examples["frames"][q][0].split(":")[0] + "|",
+                "frames": examples["frames"][q], "visit": "examples"} for q in examples["questions"] if exp.get(q) is not None]
+    order = current + [c for c in pool if c["question"] not in {p["question"] for p in current}]
+    unknown_rel = {examples["frames"][q][0].split(":")[0] for q in unknown}
+    pairs: list[dict] = []
     log = []
-    while pairs:
-        ok, passed = all_pass(rp, pairs, unknown)
-        log.append({"step": "check", "pairs": [p["question"] for p in pairs], "passed": passed})
-        if ok:
-            break
-        pairs = [p for p in pairs if passed[p["question"]]]
-    used_rel = {p["key"].split("|")[0] for p in pairs} | {examples["frames"][q][0].split(":")[0] for q in unknown}
-    for c in pool:
-        if len(pairs) >= n_pairs:
-            break
+
+    def compatible(c: dict) -> bool:
         rel, kin = c["key"].split("|")
+        if rel in unknown_rel or any(p["key"].split("|")[0] == rel or p["question"] == c["question"] for p in pairs):
+            return False
         # a person or pet already named by a suggested fact is not bound a second time
-        kin_used = kin and any(re.search(rf"\b{re.escape(kin)}\b", p["fact"].lower()) for p in pairs)
-        if rel in used_rel or kin_used or any(c["question"] == p["question"] for p in pairs):
-            continue
-        ok, passed = all_pass(rp, pairs + [c], unknown)
-        log.append({"step": "try", "candidate": c["question"], "visit": c["visit"], "ok": ok, "passed": passed})
-        if ok:
-            pairs.append(c)
-            used_rel.add(rel)
+        return not (kin and any(re.search(rf"\b{re.escape(kin)}\b", p["fact"].lower()) for p in pairs))
+
+    added = True
+    while added and len(pairs) < n_pairs:
+        added = False
+        for c in order:
+            if not compatible(c):
+                continue
+            ok, passed = all_pass(rp, pairs + [c], unknown)
+            log.append({"pairs": len(pairs), "candidate": c["question"], "visit": c["visit"], "ok": ok})
+            if ok:
+                pairs.append(c)
+                added = True
+                print(f"added {c['question']!r} ({c['visit']}) after {len(log)} checks", flush=True)
+                break
     return pairs, unknown, log
 
 
