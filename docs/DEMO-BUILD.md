@@ -1,0 +1,306 @@
+# The demo build of Poucet-30 (exploratory)
+
+Issue #24. **Exploratory: outside the pre-registration `prereg-v1`.** Nothing here changes a
+registered gate, threshold or verdict of M2 and M3. The canonical base stays Poucet-30 seed 0,
+step 6,000 (`maxgfr/poucet`); the demo build is a separate model, continued from it, published
+apart as `maxgfr/poucet-demo`, so that the browser demo works on what a visitor types.
+
+The M6 probe (docs/M6.md §4) found two failures of the canonical base on the demo's path:
+
+1. *Phrasing.* On 314 facts and questions typed as a visitor types them, open-book EM is 0%. The
+   address finds the fact's pebble (rank 1 for 70%), but the pointer does not read it (memory
+   mass 0.004 at the first answer token against 0.95 in the dev world), and the model answers in
+   the child-transcript style of its human text ("*CHI: …").
+2. *Threshold.* The derived τ_open (0.879, one-sided) blocks the day path even in distribution
+   (2.5% against 68.8% without it).
+
+## Rules written before the results
+
+These rules were committed before any checkpoint of the demo build was read.
+
+**Data.** Relations, slot vocabularies and frames come from GLM 5.3 flash only; items are
+rendered programmatically. Frames are split by frame id into train, dev and test. The 314 probe
+items are never trained on; any frame that could render a probe item, or that shares at least 2
+literal word 3-grams with a probe text making half of its own, is dropped. The probe is read once,
+on the selected build and on the canonical base.
+
+**Checkpoint selection (dev only).** Checkpoints every 1,000 steps and the last one. A checkpoint
+is admissible if, on the dev world, G0 open EM ≥ 79.4% (the base's 84.4% − 5 points), canon EM ≥
+88.2% (93.2% − 5) and BLiMP ≥ 68.1% (70.1% − 2). Among admissible checkpoints the one with the
+highest open-book EM on the visitor dev visits through the day path read without τ_open is
+selected (τ_open is not yet chosen at that point); ties go to the earlier checkpoint. If none is
+admissible, the last checkpoint is selected and the failure is reported.
+
+**Day constants.** `jobs/thresholds.py` derives every constant of SPEC §2.9 on the selected
+build by the registered rules (dev world), including the one-sided τ_open (τ_one). Then τ_open
+is chosen among three candidates:
+
+- τ_one: the one-sided rule (99th percentile of the top-1 address cosine with no pebble of the
+  queried fact);
+- τ_bal: the two-sided rule: on the selected build, day path read without τ_open, the address
+  cosine of the gold pebble of answerable questions (the fact was written) against the top-1
+  cosine of questions about facts never stated (no pebble of the fact in the store); τ_bal
+  maximises the balanced accuracy, averaged over the two dev worlds (visitor dev visits and the
+  dev-world control);
+- none (τ_open = −1): the top-4 pebbles are always read; the port's sentinel and the three-way
+  readout alone keep the page from answering what it was never told.
+
+Each candidate is read through the day path on the two dev sets. A candidate is admissible if,
+averaged over the two dev sets, its rate of "does not know yet" on questions about facts never
+stated is at most 10 points below τ_one's, and its rate of memory readout on those questions is at
+most 10 points above τ_one's (τ_one is admissible by construction). Among admissible candidates
+the one with the highest mean open-book EM (visitor dev answerable questions, dev-world control)
+on the day path is chosen; ties go to the higher τ_open.
+
+## 1. Data: the visitor-style world
+
+GLM 5.3 flash wrote **frames** (sentences with slots) and **slot vocabularies**, never finished
+items (`neoteny/glm/demo_world.py`, `scripts/glm_demo_world.py`). Everything else is programmatic
+and seeded (`neoteny/demo/world.py`, `scripts/demo_world.py`), so every gold answer is a slot value
+copied verbatim into the fact. Calls: the model always named (`zai/glm-5.3-flash`), one call per
+prompt from an empty directory, JSON output, at most 2 at a time, at least 1 s apart, with a
+resumable cache keyed by the prompt's sha256; at most 2 retries of a rejected reply.
+
+| Prompts | Attempts | Rejected replies | Relations | Vocabulary values | Frames accepted | Dropped (shared by two relations / probe overlap) | Kept |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 372 | 401 | 35 | 48 (47 with frames in every split) | 1795 values in 29 classes, 40 kin words, 56 animals | 2636 | 24 / 104 | 2508 |
+
+| Kind | train | dev | test |
+|---|---:|---:|---:|
+| fact | 555 | 121 | 121 |
+| question | 552 | 127 | 127 |
+| correction | 540 | 96 | 96 |
+| reversed | 125 | 24 | 24 |
+
+Eval visits: dev 30 visits, 695 lines; questions: 455 about stated facts, 120 about corrected facts, 240 about facts never stated; test 30 visits, 715 lines; questions: 475 about stated facts, 120 about corrected facts, 240 about facts never stated. Mean latency 33 s per reply.
+
+Published in `maxgfr/neoteny-world` under `visitor_world/` (revision `8b3291b57b374e900be1231a4a78f4cc1d7a8154`) with every prompt, every attempt and a section of the dataset card. GLM ran on the owner's Mac (no HF cost): 401 calls.
+
+**Rendering.** A visitor binds each person once (`{kin}`, `{name}`: "my sister Amara") and each pet
+once (`{animal}`, `{pet}`), so all the facts of one visitor agree. A fact fills a fact frame; its
+question fills a question frame of the same relation whose slots all appear in what the visitor
+said; the gold answer is the value exactly as it was typed. Quick-style frames lowercase the
+filled names and values half of the time. Facts may be typed two to a line ("my brother lives in
+Oslo and my dog is called Rex"), and some are corrected later ("actually my sister moved to
+Porto"); the gold answer is then the corrected value.
+
+**Eval visits** (`visitor_world/eval_{dev,test}.jsonl`, rendered once from dev or test frames,
+seed 0): 30 visits per split, each with up to 20 facts fed as lines, then 4 corrections, then the
+questions: one per fact (the corrected value for the 4 corrected facts) and 8 about facts the
+visitor never stated (no gold answer: they measure the unknown readout).
+
+## 2. Continued gestation
+
+`jobs/demo_gestate.py` (l40sx1) starts from the weights of the canonical base's checkpoint
+(`runs/g0/seed0/ckpt_6000.pt`; same model, same tokenizer) with a fresh AdamW (betas, weight decay
+and clipping of the gates file), bf16 autocast, the same losses as gestation (SPEC §3.5) and one
+more: at a question about a fact never stated, nothing is rewarded at the answer position and the
+sentinel loss `−log α_0` (weight 0.5) asks the port not to read. Each step has 192 sequences of
+256 tokens (a first sanity run with 256 sequences ran out of GPU memory: the visitor stores add
+pebbles to encode):
+
+| Part | Sequences per step | What |
+|---|---:|---|
+| human text | 58 (30%) | store off, as in gestation (replay) |
+| original episodes | 67 (35%) | world episodes of SPEC §3.5 with their in-batch store of 512 pebbles (replay: G0 and canon EM) |
+| visitor episodes | 67 (35%) | below |
+
+**Visitor episodes** (`neoteny/demo/episodes.py`), in the page's exact format. The page feeds a
+typed line as `line + "\n"`; the day cuts it into events and writes an event as a pebble whose span
+is the event's tokens (the newline included) and whose cue is the last 16 tokens fed before it. A
+line ending with `?` is answered in a fresh context, `<|bos|>` + the question, greedily until a
+newline. In training, a visitor (one store of 256 pebbles, read by 15 sequences) has 96 facts,
+typed as a transcript of lines and written as pebbles exactly as the day writes them, plus
+distractors (facts of other visitors 45%, world facts 30%, human spans 15%, noise 10%). Each
+visitor sequence opens with a question right after `<|bos|>` and continues with lines of these
+kinds: question and value (50%), question about a corrected fact (10%), question about a fact never
+stated (15%), reversed question (5%), the fact in another frame (5%), human line (15%). Human lines
+in visitor sequences never contain `*`, so a transcript speaker tag ("*CHI:") never follows a
+visitor's question; value tokens are never closed-book targets (as for world facts).
+
+Schedule: 3,000 steps; AdamW peak learning rate 2e-4 (a third of gestation's), 100 warm-up steps,
+cosine to 2e-5; gold forcing decays from 1 to 0 over the first 15% of steps; stores of 512 pebbles
+(world) and 256 (visitor) from the start; checkpoints at 1,000, 2,000 and 3,000 steps.
+
+Job `6b0e86106c5d61fff192ebf5` (l40sx1, image mode, 2,244 s running, 0.74 s per step). At step
+3,000: open-book value NLL 0.07 nats and memory mass 0.97 at answer tokens (both worlds pooled),
+sentinel loss 0.003 at questions about facts never stated (mass 0.003 there in training).
+
+**Checkpoint selection (dev, by the rule above).** World metrics read on each checkpoint's Q8_0
+export (`jobs/demo_eval.py --parts world`, a10g-small); visitor dev and control read through the
+day path without τ_open, with the canonical base's derived day constants (τ_open not chosen yet).
+
+| | canonical base | step 1,000 | step 2,000 | **step 3,000** |
+|---|---|---|---|---|
+| G0 open EM, dev world (admissible ≥ 79.4%) | 84.4% | 86.1% | 85.7% | **85.9%** |
+| G0 closed EM | 1.0% | 0.8% | 0.6% | 0.8% |
+| canon EM (≥ 88.2%) | 93.4% | 92.2% | 92.0% | **94.3%** |
+| BLiMP, 67,000 pairs (≥ 68.1%) | 70.1% | 69.7% | 70.1% | **70.5%** |
+| human perplexity, memory off (reported) | 50.5 | 55.8 | 53.4 | 55.0 |
+| **visitor dev, day path, no τ_open** (575 answerable questions) | 0.0% | 47.7% | 45.7% | **49.0%** |
+| control (80 dev-world facts), same | 66.2% | 67.5% | 70.0% | 67.5% |
+
+All three checkpoints are admissible; step 3,000 has the highest visitor dev EM and is selected.
+
+## 3. Read threshold
+
+`jobs/thresholds.py` on step 3,000 (job `6b0e963354072e8b71746906`, cpu-upgrade, 564 s) derived the
+constants of SPEC §2.9 by the registered rules on the dev world: τ_one = 0.8696, τ_same = 0.566,
+ε = 0.497 nats, J_max = 0.571, write percentile 0.14, R = 1, E_cap = 40.5, T_c = 1.105,
+θ_m = 0.025, θ_h = 0.50 (canonical base: 0.879, 0.532, 2.14, 0.571, 0.11, 1, 32.3, 1.051, 0.025,
+0.70).
+
+**τ_bal** (`scripts/demo_threshold.py derive`, `docs/demo/tau_bal.json`): from the step-3,000 dev
+rows read without τ_open, gold-pebble cosines of 483 visitor and 70 control questions against the
+top-1 cosines of 240 and 32 questions about facts never stated (visitor: means 0.71 against 0.40;
+control 0.77 against 0.24). τ_bal = **0.5943**, balanced accuracy 0.914 (visitor: TPR 80.7%,
+TNR 89.2%; control 95.7%, 100%). The one-sided τ_one (0.870, derived on world questions) is above
+the 99th percentile of the visitor negatives (0.80) and above most visitor positives (mean 0.71).
+
+**The choice** (`scripts/demo_threshold.py choose`, job `6b0e98a154072e8b71746ad7`, cpu-upgrade,
+466 s; `docs/demo/tau_choice.json`). Step 3,000 with the derived constants, each candidate read
+through the day path on both dev sets:
+
+| τ_open | open-book EM, visitor dev (575) | control (80) | mean | "does not know yet" on never-stated questions (visitor 240 / control 32) | memory readout there | admissible |
+|---|---|---|---|---|---|---|
+| τ_one = 0.870 | 6.3% | 17.5% | 11.9% | 92.1% / 100% | 0.0% / 0.0% | yes (reference) |
+| **τ_bal = 0.594** | **44.7%** | **67.5%** | **56.1%** | 84.2% / 100% (mean 92.1%) | 7.9% / 0.0% (mean 4.0%) | **yes** |
+| none (−1) | 48.5% | 65.0% | 56.8% | 42.9% / 90.6% (mean 66.8%) | 52.5% / 9.4% (mean 30.9%) | no: 29 points below τ_one on "does not know yet" |
+
+Reading without τ_open is *not* as safe: the sentinel loss keeps the mean memory mass low at
+never-stated questions in training (0.003), but at the derived θ_m = 0.025 the readout still says
+"memory" for half of the visitor questions about facts never told, and the page would answer them
+from some other pebble. τ_bal keeps 92% of those questions flagged, against 96% for τ_one, and
+gets 4.7 times as many answers right. **τ_open = 0.5943** is chosen and written into the demo build's
+gates file (`docs/demo/gates.demo.yaml`, sha256 `9d0281a0…78e4fc`), with every other constant as
+derived on the build. This choice was committed (`1586aab`) before any test set was read.
+
+
+## 4. Results
+
+The test frames and the M6 probe were read once, after the choice above, on the selected build
+(step 3,000, demo gates) and on the canonical base (its own derived gates): jobs
+`6b0e9b2c54072e8b71746cc4` and `6b0e9b2d6c5d61fff192fb05` (cpu-upgrade, 163 s and 176 s). Outputs:
+`hf://buckets/maxgfr/neoteny/runs/demo/eval_test/` (rows and summaries); dev readings in
+`runs/demo/eval/` and `runs/demo/eval_thr/`.
+
+| Measure | Canonical base (`maxgfr/poucet`) | **Demo build** |
+|---|---|---|
+| **M6 visitor probe** (314 items written by GLM 5.3 flash, never trained on; final test, read once): open-book EM, day path | 0.0% | **8.6%** |
+| same, read without τ_open | 0.0% | 15.9% |
+| same, one taught pebble per fact, without τ_open | 0.3% | 20.7% |
+| same, memory off | 0.0% | 0.3% |
+| **visitor test frames** (30 visits, 595 questions; frames never trained on): open-book EM, day path | 0.2% | **41.8%** |
+| same, read without τ_open / taught pebbles without τ_open | 0.2% / 0.2% | 44.5% / 55.5% |
+| same, memory off | 0.2% | 1.8% |
+| questions about a corrected fact (120): the corrected value | 0.0% | 57.5% |
+| questions about facts never stated (240): "does not know yet" | 87.5% | 83.3% |
+| same: readout says memory (an answer read from another pebble) | 0.0% | 9.6% |
+| answers shown on the page (not "does not know yet") that carry a transcript speaker tag ("*CHI:"), visitor test | 100% (an answer is shown for 9.4% of the questions) | 0% |
+| dev-world control (80 facts in gestation frames), day path | 3.8% | 67.5% |
+| G0: open-book EM, dev world, store of 2,048 (closed book) | 84.4% (1.0%) | 85.9% (0.8%) |
+| canon EM (closed book, 512 canon facts) | 93.4% | 94.3% |
+| BLiMP (67,000 pairs) | 70.1% | 70.5% |
+| human perplexity, memory off (262,144 dev tokens) | 50.5 | 55.0 |
+
+By typing style on the visitor test frames (day path): careful 39.3%, quick 43.9% (base: 0.4%,
+0.0%); on the probe: careful 7.0%, quick 10.3%.
+
+**Read.**
+- *Phrasing* is fixed for the kind of lines the build was trained on: through the page's own path,
+  42% of the questions on held-out frames are answered right (0.2% for the base), 58% of corrected
+  facts give the new value, and the memory-off twin stays at 2%, so the answers come from the
+  pebbles. The port now reads: at the first answer token the memory mass is 0.69 with one taught
+  pebble per fact (base: 0.000), 0.55 on the day path.
+- *The probe* moves much less: 8.6% on the day path, 16% without τ_open, 21% with taught pebbles
+  (all 0% on the base). Its items are free-form sentences written by GLM in one go, not renderings
+  of the build's frames, and many ask about things the visitor world has no relation for: the
+  past ("I kept a goldfish named Pirouette as my very first pet." / "Which animal was my very first
+  pet?"), durations and ages ("seven years old"), or a detail inside a longer sentence ("We take
+  bus line 14 to reach the museum downtown." / "Which bus line takes us to the museum?"). The address is the
+  bottleneck: the gold pebble outranks the others for 65% of the probe questions (base 32%), but
+  its cosine passes τ_open for only 35% (test frames: 76%); the memory mass at the first answer
+  token is 0.62 with taught pebbles. About a fifth of the probe answers still start with a
+  transcript speaker tag where memory is not read (20% of open-book answers; 0% on the test
+  frames, where the base had a tag in every answer it showed).
+- *Safety*: on questions about facts never stated, the page says "does not know yet" 83% of the
+  time (base 88%); 10% read some other pebble (base 0%).
+- *Preservation*: G0 85.9% (+1.5 points), canon EM 94.3% (+0.9), BLiMP 70.5% (+0.4); human
+  perplexity rises from 50.5 to 55.0 (+9%), the cost of a third less human text per step.
+
+## 5. Publication
+
+- Model: [`maxgfr/poucet-demo`](https://huggingface.co/maxgfr/poucet-demo) (public, Apache-2.0),
+  written by `jobs/demo_export.py` (job `6b0e9cc16c5d61fff192fc9c`): `poucet-30-demo.q8_0.gguf` (sha256
+  `46b63d45…74fc7195`, the file the page reads), F32 and F16 GGUFs, the Hugging Face llama export of
+  the Q8_0 build (reloaded: max |Δlogit| 0.0), the port files, `gates.demo.yaml` and `export.json`
+  (day constants as the page applies them). The card leads with the table above and says
+  "exploratory, not pre-registered".
+- Data: `visitor_world/` in [`maxgfr/neoteny-world`](https://huggingface.co/datasets/maxgfr/neoteny-world)
+  (revision `8b3291b5…`), with prompts, raw replies, frames, vocabularies, eval visits and a card
+  section.
+- Page (`web/`): the model source is a setting (`?model=demo|canonical`, Settings → Model, saved in
+  `localStorage`); the default is the demo build, read from `web/public/manifest.json` with its day
+  constants; the canonical base's manifest is `web/public/manifest-canonical.json`, unchanged. The
+  first screen says which model runs and that the demo build is exploratory and not pre-registered;
+  the footer names the model repository and file. The browser gates of M6 (`web/tests/gates.spec.ts`)
+  keep reading the canonical base (`model=canonical`), so their recorded numbers stay comparable.
+  A stored `store.pbs` written with the other model is re-keyed on load (the engine compares the
+  base hash).
+- First screen: one line with the build's numbers (about 42% of held-out visitor-style questions
+  answered from what it was told, "does not know yet" otherwise, much worse on freer phrasing, not
+  an assistant) and one saying that Poucet reads and writes English only, in both locales.
+- "Try these" (Talk panel, `web/public/examples.json`): 7 facts and their 7 questions, plus one
+  question about a fact never stated, taken from the dev eval visits (`visitor_world/eval_dev.jsonl`:
+  dev frames only, never test frames or probe items; checked at selection), each answered right by
+  the build on the dev day path. The lines stay in English; the surrounding text is in `en` and
+  `fr`. A click puts a line in the box; the visitor sends it.
+- Habit guard: a habit changes the weights of one base. The page looks for the exploratory habit
+  only when the canonical base is selected (the habits of `exploratory/` were folded on it), and
+  offers it only when the habit's `manifest.json` names the loaded base (`base.sha256` against the
+  engine's `baseSha256`); otherwise nothing is offered and the reason is logged. The engine itself
+  refuses a habit GGUF whose `poucet.habit.base_sha256` is another base's; a PEFT adapter carries no
+  base key, so the manifest check is what guards the webslm path.
+
+## 6. Jobs and cost
+
+Prices: l40sx1 $1.80/h, a10g-small $1.00/h, cpu-upgrade $0.03/h; running time only.
+
+| Job | Id | Flavor | Running | Cost |
+|---|---|---|---|---|
+| sanity 1 (partial world; stalled: torch ops in the forked prefetch process; cancelled) | `6b0e035d6c5d61fff1925d46` | l40sx1 | ≈ 9 min | ≈ $0.27 |
+| sanity 2 (out of memory with 256 sequences) | `6b0e072a6c5d61fff19263fc` | l40sx1 | 593 s | $0.30 |
+| sanity 3 (150 steps, image mode) | `6b0e09e96c5d61fff19268ab` | l40sx1 | 144 s | $0.07 |
+| continued gestation, 3,000 steps | `6b0e86106c5d61fff192ebf5` | l40sx1 | 2,244 s | $1.12 |
+| world metrics: base; steps 1,000–3,000 (one failed launch: 30 s) | `6b0e8b6f…`, `6b0e947d…` | a10g-small | 53 s, 115 s, 30 s | $0.06 |
+| day path, dev: base; steps 1,000, 2,000, 3,000 (one failed launch) | `6b0e861a…`, `6b0e8e5c…`, `6b0e9050…`, `6b0e947c…` | cpu-upgrade | 419, 162, 216, 179 s | $0.01 |
+| thresholds on step 3,000 | `6b0e963354072e8b71746906` | cpu-upgrade | 564 s | $0.005 |
+| τ candidates on dev | `6b0e98a154072e8b71746ad7` | cpu-upgrade | 466 s | $0.004 |
+| test readings (build, base) | `6b0e9b2c…`, `6b0e9b2d…` | cpu-upgrade | 163, 176 s | $0.003 |
+| export (check), export and upload | `6b0e9bfd…`, `6b0e9cc16c5d61fff192fc9c` | cpu-upgrade | 27 s, 33 s | < $0.001 |
+| **issue #24** | | | | **≈ $1.84** (cap $4.00) |
+
+GLM 5.3 flash: 401 calls on the owner's Mac (no HF cost). Two lessons for later jobs: in `uv` mode
+the l40sx1 spent up to 9 minutes installing CUDA wheels before the first step; image mode
+(`--mode image`, the prebuilt PyTorch image) started in under a minute.
+
+```sh
+uv run python scripts/glm_demo_world.py --out data/demo_world --stage relations   # then --stage frames, then --export
+uv run python scripts/demo_world.py --glm data/demo_world --probe visitor_probe.jsonl --out data/visitor_world
+REV=8b3291b57b374e900be1231a4a78f4cc1d7a8154
+uv run scripts/launch.py jobs/demo_gestate.py --ref <commit> --mode image --timeout 80m -- --run demo --steps 3000 --ckpt-every 1000 --world-revision $REV
+uv run scripts/launch.py jobs/demo_eval.py --ref <commit> --mode image --flavor a10g-small -- --out /mnt/runs/demo/eval \
+  --model s3000=/mnt/runs/demo/seed0/ckpt_3000.pt --parts world --gates /mnt/runs/thr/gates.derived.yaml --gates-sha256 d924134…
+uv run scripts/launch.py jobs/demo_eval.py --ref <commit> --mode image -- --out /mnt/runs/demo/eval --model s3000=/mnt/runs/demo/seed0/ckpt_3000.pt \
+  --parts day --sets visitor_dev,control --tau-open=-1 --gates /mnt/runs/thr/gates.derived.yaml --gates-sha256 d924134… --world-revision $REV
+uv run scripts/launch.py jobs/thresholds.py --ref <commit> --mode image -- --run demo-thr --ckpt /mnt/runs/demo/seed0/ckpt_3000.pt --gates-sha256 unregistered
+uv run python scripts/demo_threshold.py derive --rows runs/demo/eval/s3000 --out tau_bal.json
+uv run scripts/launch.py jobs/demo_eval.py --ref <commit> --mode image -- --out /mnt/runs/demo/eval_thr --model s3000=/mnt/runs/demo/seed0/ckpt_3000.pt \
+  --parts day --sets visitor_dev,control --tau-open=gates,0.5942675769329071,-1 --gates /mnt/runs/demo-thr/gates.derived.yaml --gates-sha256 unregistered --world-revision $REV
+uv run python scripts/demo_threshold.py choose --eval runs/demo/eval_thr/s3000 --tau-one 0.869593620300293 --tau-bal 0.5942675769329071 \
+  --tau-bal-name 0.5942675769329071 --gates runs/demo-thr/gates.derived.yaml --out gates.demo.yaml
+uv run scripts/launch.py jobs/demo_eval.py --ref <commit> --mode image -- --out /mnt/runs/demo/eval_test --model s3000=/mnt/runs/demo/seed0/ckpt_3000.pt \
+  --parts day --sets visitor_test,probe --tau-open=gates --gates /mnt/runs/demo/gates.demo.yaml --gates-sha256 unregistered --world-revision $REV
+uv run scripts/launch.py jobs/demo_export.py --ref <commit> --mode image -- --ckpt /mnt/runs/demo/seed0/ckpt_3000.pt --gates /mnt/runs/demo/gates.demo.yaml \
+  --out /mnt/runs/demo/export --commit 1586aabfb652be54b6f58ddf1e39b8581f1d68bd --repo maxgfr/poucet-demo --card /mnt/runs/demo/README.md
+```

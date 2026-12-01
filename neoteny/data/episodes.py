@@ -459,6 +459,7 @@ class LossWeights:
     addr: float = 0.5
     read: float = 0.5
     infonce_t: float = 0.07
+    unk: float = 0.5  # sentinel loss at unknown questions (demo build only: batches with "unk")
 
 
 def gestation_losses(model, batch: dict, w: LossWeights = LossWeights()) -> dict:
@@ -502,7 +503,16 @@ def gestation_losses(model, batch: dict, w: LossWeights = LossWeights()) -> dict
             model.port, a, q, A, store["K"], store["mask"], store["tok"], allowed, lp_gold[ep].reshape(-1)[pos], gold_tok,
             force=b["force"].reshape(-1)[pos], fact_key=b["peb_fact"], date=b["peb_date"], top_k=cfg.top_k,
         )
-    l_open = -rd["logpo"].mean()
+    # demo build (issue #24): positions marked `unk` answer a question about a fact never stated;
+    # nothing is rewarded there, and the sentinel loss asks the port not to read
+    unk = b.get("unk")
+    um = unk.reshape(-1)[pos] if unk is not None else None
+    if um is not None and um.any():
+        l_open = -rd["logpo"][~um].mean()
+        l_unk = -rd["log_alpha0"][um].mean()
+    else:
+        l_open = -rd["logpo"].mean()
+        l_unk = None
 
     # read-back loss on value tokens whose gold pebble is in the store and holds the gold token
     # (pointer: the pointer's weights; cross-attention: the weights of head 1)
@@ -530,6 +540,8 @@ def gestation_losses(model, batch: dict, w: LossWeights = LossWeights()) -> dict
         addr_acc = torch.zeros((), device=dev)
 
     loss = l_closed + l_open + w.addr * l_addr + w.read * l_read
+    if l_unk is not None:
+        loss = loss + w.unk * l_unk
     with torch.no_grad():
         vm = b["value"].reshape(-1)[pos] & (gold_p >= 0)
         gold_in = (rd["idx"] == gold_p.clamp(min=0)[:, None]).any(1) & (gold_p >= 0)
@@ -545,6 +557,9 @@ def gestation_losses(model, batch: dict, w: LossWeights = LossWeights()) -> dict
             "open_value_nll": (-rd["logpo"][vm]).mean() if vm.any() else torch.zeros(()),
             "closed_value_nll": (-lp_gold[ep].reshape(-1)[pos][vm]).mean() if vm.any() else torch.zeros(()),
         }
+        if l_unk is not None:
+            stats["l_unk"] = l_unk.detach()
+            stats["mass_unknown"] = (1 - torch.exp(rd["log_alpha0"][um])).mean()
     stats["loss"] = loss
     return stats
 

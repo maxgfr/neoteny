@@ -14,6 +14,8 @@ export interface InitOptions {
   clockOffset?: number;
   /** Apply the exploratory habit of the model repository, when there is one. */
   exploratory?: boolean;
+  /** Look for an exploratory habit at all (only with the canonical base: the habits were folded on it). */
+  lookForHabit?: boolean;
 }
 
 export interface ExploratoryInfo {
@@ -24,6 +26,8 @@ export interface ExploratoryInfo {
   files: string[];
   night?: number;
   error?: string;
+  /** Why a habit found in the model repository is not offered: it was folded on another base. */
+  refused?: string;
 }
 
 export interface Source {
@@ -111,6 +115,9 @@ export interface VisitReport {
 }
 
 export interface ReadyInfo {
+  /** The model repository and base file the manifest names (the demo build or the canonical base). */
+  modelRepo: string;
+  modelFile: string;
   runtime: Runtime;
   backend: string;
   device: string;

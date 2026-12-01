@@ -64,13 +64,24 @@ const RUNTIME_KEY = "poucet.runtime";
 const DEVICE_KEY = "poucet.device";
 const STARTED_KEY = "poucet.started";
 const EXPLORATORY_KEY = "poucet.exploratory";
+const MODEL_KEY = "poucet.model";
 
-function settings(): { runtime: Runtime; device: Device } {
+/**
+ * Model source: `demo` (default) is the demo build of issue #24 (maxgfr/poucet-demo, exploratory,
+ * not pre-registered, trained on visitor-style lines); `canonical` is the canonical base of M2
+ * (maxgfr/poucet). Each has its own manifest with its day constants.
+ */
+type ModelSource = "demo" | "canonical";
+const MANIFESTS: Record<ModelSource, string> = { demo: "manifest.json", canonical: "manifest-canonical.json" };
+
+function settings(): { runtime: Runtime; device: Device; model: ModelSource } {
   const runtime = (params.get("runtime") ?? localStorage.getItem(RUNTIME_KEY) ?? "webslm") as Runtime;
   const device = (params.get("device") ?? localStorage.getItem(DEVICE_KEY) ?? "auto") as Device;
+  const model = params.get("model") ?? localStorage.getItem(MODEL_KEY) ?? "demo";
   return {
     runtime: runtime === "engine" ? "engine" : "webslm",
     device: device === "cpu" || device === "webgpu" ? device : "auto",
+    model: model === "canonical" ? "canonical" : "demo",
   };
 }
 
@@ -312,9 +323,45 @@ function renderVisit(info: ReadyInfo): void {
   b.hidden = false;
 }
 
+/**
+ * "Try these": example facts and questions in English (the model is English-only), rendered from
+ * dev frames of the visitor world (web/public/examples.json; never test frames or probe items).
+ * A click puts the line in the box; the visitor sends it.
+ */
+async function renderExamples(): Promise<void> {
+  try {
+    const r = await fetch(new URL("examples.json", document.baseURI).href);
+    if (!r.ok) return;
+    const ex = (await r.json()) as { facts: string[]; questions: string[] };
+    const fill = (id: string, lines: string[]) => {
+      const ul = $(id);
+      ul.replaceChildren();
+      for (const s of lines) {
+        const b = el("button", undefined, s);
+        b.type = "button";
+        b.lang = "en";
+        b.addEventListener("click", () => {
+          const line = $<HTMLTextAreaElement>("line");
+          line.value = s;
+          line.focus();
+        });
+        const li = el("li");
+        li.append(b);
+        ul.append(li);
+      }
+    };
+    fill("examples-facts", ex.facts);
+    fill("examples-questions", ex.questions);
+    $("examples").hidden = false;
+  } catch {
+    // no examples: the page works without them
+  }
+}
+
 function renderExploratory(info: ReadyInfo): void {
   const x = info.exploratory;
-  $("exploratory").hidden = !x.available;
+  // the exploratory habits were folded on the canonical base: never offered with another model
+  $("exploratory").hidden = !x.available || settings().model !== "canonical";
   $<HTMLInputElement>("exploratory-toggle").checked = x.applied;
   const msg = $("exploratory-msg");
   msg.textContent = x.error
@@ -322,13 +369,14 @@ function renderExploratory(info: ReadyInfo): void {
     : x.applied
       ? t("life.nights.exploratory.applied", { night: x.night ?? "?" })
       : "";
-  document.body.dataset.exploratory = x.applied ? "applied" : x.available ? "available" : "none";
+  if (x.refused) console.warn(`exploratory habit not offered: ${x.refused}`);
+  document.body.dataset.exploratory = x.applied ? "applied" : x.available ? "available" : x.refused ? "refused" : "none";
 }
 
 function renderFooter(info: ReadyInfo): void {
   const m = $("foot-model");
   const sha = info.baseSha256.slice(0, 12);
-  m.textContent = `${t("footer.model")}: maxgfr/poucet · poucet-30.q8_0.gguf ${sha}… · ${
+  m.textContent = `${t("footer.model")}: ${info.modelRepo} · ${info.modelFile} ${sha}… · ${
     info.filesVerified ? t("footer.verified") : ""
   }`;
   $("foot-runtime").textContent = `${t("footer.runtime")}: ${info.backend}`;
@@ -354,12 +402,13 @@ async function start(): Promise<void> {
   startWorker();
   const s = settings();
   const options: InitOptions = {
-    manifestUrl: new URL("manifest.json", document.baseURI).href,
+    manifestUrl: new URL(MANIFESTS[s.model], document.baseURI).href,
     runtime: s.runtime,
     device: s.device,
     gates: testGates(),
     clockOffset: Number(params.get("clockOffset") ?? 0),
-    exploratory: localStorage.getItem(EXPLORATORY_KEY) === "1",
+    exploratory: s.model === "canonical" && localStorage.getItem(EXPLORATORY_KEY) === "1",
+    lookForHabit: s.model === "canonical",
   };
   try {
     ready = await request<ReadyInfo>(
@@ -397,6 +446,7 @@ async function start(): Promise<void> {
   renderVisit(ready);
   renderFooter(ready);
   renderExploratory(ready);
+  void renderExamples();
   await refresh();
   document.body.dataset.ready = "true";
   $<HTMLTextAreaElement>("line").focus();
@@ -408,10 +458,14 @@ function wire(): void {
   const lang = initialLanguage();
   sel.value = lang;
   setLanguage(lang);
-  $("intro-size").textContent = t("intro.size", { mb: 153 });
+  const introBuild = () => {
+    $("intro-size").textContent = t("intro.size", { mb: 153 });
+    $("intro-build").textContent = t(settings().model === "demo" ? "intro.build.demo" : "intro.build.canonical");
+  };
+  introBuild();
   sel.addEventListener("change", () => {
     setLanguage(sel.value);
-    $("intro-size").textContent = t("intro.size", { mb: 153 });
+    introBuild();
     if (ready) {
       renderVisit(ready);
       renderFooter(ready);
@@ -482,6 +536,7 @@ function wire(): void {
     const s = settings();
     for (const r of dlg.querySelectorAll<HTMLInputElement>("input[name=runtime]")) r.checked = r.value === s.runtime;
     for (const r of dlg.querySelectorAll<HTMLInputElement>("input[name=device]")) r.checked = r.value === s.device;
+    for (const r of dlg.querySelectorAll<HTMLInputElement>("input[name=model]")) r.checked = r.value === s.model;
     dlg.showModal();
   });
   dlg.addEventListener("close", () => {
@@ -490,6 +545,8 @@ function wire(): void {
     const dv = dlg.querySelector<HTMLInputElement>("input[name=device]:checked")?.value;
     if (rt) localStorage.setItem(RUNTIME_KEY, rt);
     if (dv) localStorage.setItem(DEVICE_KEY, dv);
+    const md = dlg.querySelector<HTMLInputElement>("input[name=model]:checked")?.value;
+    if (md) localStorage.setItem(MODEL_KEY, md);
     location.reload();
   });
   const flush = () => {
