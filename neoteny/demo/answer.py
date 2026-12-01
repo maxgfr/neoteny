@@ -7,8 +7,10 @@ closed-book confidence at temperature T_c is ≥ θ_h; unknown otherwise). The a
 generated tokens up to the first of:
 
 1. a newline or the end of text: the token is not part of the answer;
-2. *the copied span has ended*: a token whose readout is not memory after at least one memory
-   token; the token is not part of the answer;
+2. *the copied span has ended*: after at least one memory token, a token that starts a new word
+   (its text begins with a space) and whose readout is not memory; the token is not part of the
+   answer. A token that continues a word is kept whatever its readout: the pointer often reads the
+   first piece of a word and leaves the rest to the backbone ("del" + "ivery");
 3. *a sentence end*: a token after which the answer, trailing spaces dropped, ends with `.`, `!`
    or `?`; the token is part of the answer;
 4. `MAX_ANSWER_TOKENS` tokens.
@@ -49,7 +51,7 @@ def answer_length(pieces: list[str], readouts: list[str], end: str = "max",
     text = ""
     n = min(len(pieces), max_tokens)
     for i in range(n):
-        if seen_memory and readouts[i] != "memory":
+        if seen_memory and readouts[i] != "memory" and pieces[i][:1].isspace():
             return i, "left_memory"
         text += pieces[i]
         seen_memory = seen_memory or readouts[i] == "memory"

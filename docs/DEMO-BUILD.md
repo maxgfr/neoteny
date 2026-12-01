@@ -178,6 +178,10 @@ derived on the build. This choice was committed (`1586aab`) before any test set 
 
 ## 4. Results
 
+Answers in this section and the ones above are cut as the readings cut them before issue #31 (the
+first `len(tokens(" " + gold)) + 1` tokens); section 7 reads them again where the page ends an
+answer.
+
 The test frames and the M6 probe were read once, after the choice above, on the selected build
 (step 3,000, demo gates) and on the canonical base (its own derived gates): jobs
 `6b0e9b2c54072e8b71746cc4` and `6b0e9b2d6c5d61fff192fb05` (cpu-upgrade, 163 s and 176 s). Outputs:
@@ -253,7 +257,8 @@ By typing style on the visitor test frames (day path): careful 39.3%, quick 43.9
 - "Try these" (Talk panel, `web/public/examples.json`): 7 facts and their 7 questions, plus one
   question about a fact never stated, taken from the dev eval visits (`visitor_world/eval_dev.jsonl`:
   dev frames only, never test frames or probe items; checked at selection), each answered right by
-  the build on the dev day path. The lines stay in English; the surrounding text is in `en` and
+  the build on the dev day path. Since issue #31 they are chosen and checked together, in one
+  visit holding all of them (section 7). The lines stay in English; the surrounding text is in `en` and
   `fr`. A click puts a line in the box; the visitor sends it.
 - Habit guard: a habit changes the weights of one base. The page looks for the exploratory habit
   only when the canonical base is selected (the habits of `exploratory/` were folded on it), and

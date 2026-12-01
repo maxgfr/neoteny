@@ -28,8 +28,9 @@ export const newCut = (): Cut => ({ text: "", n: 0, seenMemory: false });
  * the demo build applies before exact match (docs/DEMO-BUILD.md, "Where an answer ends"). The
  * answer ends at the first of:
  * 1. a newline or the end of text (the token is dropped);
- * 2. the copied span has ended: a token whose readout is not memory after a memory token
- *    (dropped);
+ * 2. the copied span has ended: after a memory token, a token that starts a new word (its text
+ *    begins with a space) and whose readout is not memory (dropped); a token that continues a
+ *    word is kept whatever its readout;
  * 3. a sentence end: the answer, trailing spaces dropped, ends with `.`, `!` or `?` (kept);
  * 4. `max` tokens (kept).
  */
@@ -40,7 +41,7 @@ export function decide(
 ): { keep: boolean; stop?: Stop } {
   if (tok.eos) return { keep: false, stop: "eos" };
   if (tok.newline || tok.text.includes("\n")) return { keep: false, stop: "newline" };
-  if (cut.seenMemory && tok.readout !== "memory") return { keep: false, stop: "left_memory" };
+  if (cut.seenMemory && tok.readout !== "memory" && /^\s/.test(tok.text)) return { keep: false, stop: "left_memory" };
   cut.text += tok.text;
   cut.n += 1;
   cut.seenMemory ||= tok.readout === "memory";
