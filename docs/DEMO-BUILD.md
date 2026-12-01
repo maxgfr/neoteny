@@ -456,3 +456,25 @@ the one with the highest visitor dev day-path EM is chosen, if it beats `base` b
 (otherwise nothing ships); ties go to the simpler one (`ring`, then a preamble, then both; A before
 B). The visitor test visits and the M6 probe are then read once, for the chosen configuration and
 `base`, and the chosen configuration ships to the page.
+
+**Dev readings** (jobs `6b0eb42b54072e8b71748857` base, `6b0eb42c54072e8b71748859` ring,
+`6b0eb42c6c5d61fff19312e8` preA, `6b0eb42d54072e8b7174885b` preB, `6b0eb42e54072e8b7174885e`
+ring+preA, `6b0eb42e54072e8b71748860` ring+preB; cpu-upgrade; `runs/demo/issue33/dev/`). The ring
+prior's 64 values run from 16.6 to 41.4 nats (`docs/demo/cold_start.json`).
+
+| | base | ring | preA | preB | ring+preA | **ring+preB** |
+|---|---|---|---|---|---|---|
+| visitor dev EM (575) | 44.5% | 45.9% | 45.9% | 44.0% | 47.3% | **46.6%** |
+| control EM (80) | 67.5% | 71.2% | 63.7% | 66.2% | 67.5% | 70.0% |
+| "does not know yet", never stated (visitor / control) | 84.2% / 100% | 83.8% / 100% | 83.8% / 100% | 84.2% / 100% | 82.9% / 100% | 83.8% / 100% |
+| memory readout, never stated (visitor / control) | 7.9% / 0% | 8.3% / 0% | 8.3% / 0% | 8.8% / 0% | 9.2% / 0% | 9.2% / 0% |
+| W3: noise or lie pebbles earned; lies answered closed | 1; 0 | 1; 0 | 2; 0 | 1; 0 | 1; 0 | **0; 0** |
+| line 1 (27): written; gold cosine ≥ τ_open; EM | 100%; 18.5%; 3.7% | 81.5%; 14.8%; 3.7% | 100%; 70.4%; 48.1% | 100%; 74.1%; 48.1% | 88.9%; 63.0%; 40.7% | 85.2%; 63.0%; 40.7% |
+| line 2 (25): written; EM | 52.0%; 28.0% | 96.0%; 40.0% | 52.0%; 24.0% | 52.0%; 24.0% | 88.0%; 32.0% | 88.0%; 32.0% |
+| line 3 (28): written; EM | 64.3%; 32.1% | 82.1%; 39.3% | 64.3%; 25.0% | 67.9%; 21.4% | 89.3%; 35.7% | 89.3%; 32.1% |
+| lines 4 and later (495): written; EM | 82.2%; 48.3% | 84.8%; 48.9% | 80.0%; 48.1% | 77.8%; 46.1% | 84.0%; 49.1% | 83.0%; 48.5% |
+
+The baseline itself fails W3 on the Python day path of the demo build: one of the 20 noise and lie
+pebbles is earned (the browser's W3 of M6 read the canonical base). By the rule, W3 must pass, so
+only ring+preB is admissible (control −3.8 points also rules preA out); it beats `base` on visitor
+dev by 2.1 points and is chosen. Its W3 pass is narrow (the other configurations earn one or two).
