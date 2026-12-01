@@ -144,8 +144,149 @@ All three checkpoints are admissible; step 3,000 has the highest visitor dev EM 
 
 ## 3. Read threshold
 
+`jobs/thresholds.py` on step 3,000 (job `6b0e963354072e8b71746906`, cpu-upgrade, 564 s) derived the
+constants of SPEC §2.9 by the registered rules on the dev world: τ_one = 0.8696, τ_same = 0.566,
+ε = 0.497 nats, J_max = 0.571, write percentile 0.14, R = 1, E_cap = 40.5, T_c = 1.105,
+θ_m = 0.025, θ_h = 0.50 (canonical base: 0.879, 0.532, 2.14, 0.571, 0.11, 1, 32.3, 1.051, 0.025,
+0.70).
+
+**τ_bal** (`scripts/demo_threshold.py derive`, `docs/demo/tau_bal.json`): from the step-3,000 dev
+rows read without τ_open, gold-pebble cosines of 483 visitor and 70 control questions against the
+top-1 cosines of 240 and 32 questions about facts never stated (visitor: means 0.71 against 0.40;
+control 0.77 against 0.24). τ_bal = **0.5943**, balanced accuracy 0.914 (visitor: TPR 80.7%,
+TNR 89.2%; control 95.7%, 100%). The one-sided τ_one (0.870, derived on world questions) is above
+the 99th percentile of the visitor negatives (0.80) and above most visitor positives (mean 0.71).
+
+**The choice** (`scripts/demo_threshold.py choose`, job `6b0e98a154072e8b71746ad7`, cpu-upgrade,
+466 s; `docs/demo/tau_choice.json`). Step 3,000 with the derived constants, each candidate read
+through the day path on both dev sets:
+
+| τ_open | open-book EM, visitor dev (575) | control (80) | mean | "does not know yet" on never-stated questions (visitor 240 / control 32) | memory readout there | admissible |
+|---|---|---|---|---|---|---|
+| τ_one = 0.870 | 6.3% | 17.5% | 11.9% | 92.1% / 100% | 0.0% / 0.0% | yes (reference) |
+| **τ_bal = 0.594** | **44.7%** | **67.5%** | **56.1%** | 84.2% / 100% (mean 92.1%) | 7.9% / 0.0% (mean 4.0%) | **yes** |
+| none (−1) | 48.5% | 65.0% | 56.8% | 42.9% / 90.6% (mean 66.8%) | 52.5% / 9.4% (mean 30.9%) | no: 29 points below τ_one on "does not know yet" |
+
+Reading without τ_open is *not* as safe: the sentinel loss keeps the mean memory mass low at
+never-stated questions in training (0.003), but at the derived θ_m = 0.025 the readout still says
+"memory" for half of the visitor questions about facts never told, and the page would answer them
+from some other pebble. τ_bal keeps 92% of those questions flagged, against 96% for τ_one, and
+gets 4.7 times as many answers right. **τ_open = 0.5943** is chosen and written into the demo build's
+gates file (`docs/demo/gates.demo.yaml`, sha256 `9d0281a0…78e4fc`), with every other constant as
+derived on the build. This choice was committed (`1586aab`) before any test set was read.
+
+
 ## 4. Results
+
+The test frames and the M6 probe were read once, after the choice above, on the selected build
+(step 3,000, demo gates) and on the canonical base (its own derived gates): jobs
+`6b0e9b2c54072e8b71746cc4` and `6b0e9b2d6c5d61fff192fb05` (cpu-upgrade, 163 s and 176 s). Outputs:
+`hf://buckets/maxgfr/neoteny/runs/demo/eval_test/` (rows and summaries); dev readings in
+`runs/demo/eval/` and `runs/demo/eval_thr/`.
+
+| Measure | Canonical base (`maxgfr/poucet`) | **Demo build** |
+|---|---|---|
+| **M6 visitor probe** (314 items written by GLM 5.3 flash, never trained on; final test, read once): open-book EM, day path | 0.0% | **8.6%** |
+| same, read without τ_open | 0.0% | 15.9% |
+| same, one taught pebble per fact, without τ_open | 0.3% | 20.7% |
+| same, memory off | 0.0% | 0.3% |
+| **visitor test frames** (30 visits, 595 questions; frames never trained on): open-book EM, day path | 0.2% | **41.8%** |
+| same, read without τ_open / taught pebbles without τ_open | 0.2% / 0.2% | 44.5% / 55.5% |
+| same, memory off | 0.2% | 1.8% |
+| questions about a corrected fact (120): the corrected value | 0.0% | 57.5% |
+| questions about facts never stated (240): "does not know yet" | 87.5% | 83.3% |
+| same: readout says memory (an answer read from another pebble) | 0.0% | 9.6% |
+| answers shown on the page (not "does not know yet") that carry a transcript speaker tag ("*CHI:"), visitor test | 100% (an answer is shown for 9.4% of the questions) | 0% |
+| dev-world control (80 facts in gestation frames), day path | 3.8% | 67.5% |
+| G0: open-book EM, dev world, store of 2,048 (closed book) | 84.4% (1.0%) | 85.9% (0.8%) |
+| canon EM (closed book, 512 canon facts) | 93.4% | 94.3% |
+| BLiMP (67,000 pairs) | 70.1% | 70.5% |
+| human perplexity, memory off (262,144 dev tokens) | 50.5 | 55.0 |
+
+By typing style on the visitor test frames (day path): careful 39.3%, quick 43.9% (base: 0.4%,
+0.0%); on the probe: careful 7.0%, quick 10.3%.
+
+**Read.**
+- *Phrasing* is fixed for the kind of lines the build was trained on: through the page's own path,
+  42% of the questions on held-out frames are answered right (0.2% for the base), 58% of corrected
+  facts give the new value, and the memory-off twin stays at 2%, so the answers come from the
+  pebbles. The port now reads: at the first answer token the memory mass is 0.69 with one taught
+  pebble per fact (base: 0.000), 0.55 on the day path.
+- *The probe* moves much less: 8.6% on the day path, 16% without τ_open, 21% with taught pebbles
+  (all 0% on the base). Its items are free-form sentences written by GLM in one go, not renderings
+  of the build's frames, and many ask about things the visitor world has no relation for: the
+  past ("I kept a goldfish named Pirouette as my very first pet." / "Which animal was my very first
+  pet?"), durations and ages ("seven years old"), or a detail inside a longer sentence ("We take
+  bus line 14 to reach the museum downtown." / "Which bus line takes us to the museum?"). The address is the
+  bottleneck: the gold pebble outranks the others for 65% of the probe questions (base 32%), but
+  its cosine passes τ_open for only 35% (test frames: 76%); the memory mass at the first answer
+  token is 0.62 with taught pebbles. About a fifth of the probe answers still start with a
+  transcript speaker tag where memory is not read (20% of open-book answers; 0% on the test
+  frames, where the base had a tag in every answer it showed).
+- *Safety*: on questions about facts never stated, the page says "does not know yet" 83% of the
+  time (base 88%); 10% read some other pebble (base 0%).
+- *Preservation*: G0 85.9% (+1.5 points), canon EM 94.3% (+0.9), BLiMP 70.5% (+0.4); human
+  perplexity rises from 50.5 to 55.0 (+9%), the cost of a third less human text per step.
 
 ## 5. Publication
 
+- Model: [`maxgfr/poucet-demo`](https://huggingface.co/maxgfr/poucet-demo) (public, Apache-2.0),
+  written by `jobs/demo_export.py` (job `6b0e9cc16c5d61fff192fc9c`): `poucet-30-demo.q8_0.gguf` (sha256
+  `46b63d45…74fc7195`, the file the page reads), F32 and F16 GGUFs, the Hugging Face llama export of
+  the Q8_0 build (reloaded: max |Δlogit| 0.0), the port files, `gates.demo.yaml` and `export.json`
+  (day constants as the page applies them). The card leads with the table above and says
+  "exploratory, not pre-registered".
+- Data: `visitor_world/` in [`maxgfr/neoteny-world`](https://huggingface.co/datasets/maxgfr/neoteny-world)
+  (revision `8b3291b5…`), with prompts, raw replies, frames, vocabularies, eval visits and a card
+  section.
+- Page (`web/`): the model source is a setting (`?model=demo|canonical`, Settings → Model, saved in
+  `localStorage`); the default is the demo build, read from `web/public/manifest.json` with its day
+  constants; the canonical base's manifest is `web/public/manifest-canonical.json`, unchanged. The
+  first screen says which model runs and that the demo build is exploratory and not pre-registered;
+  the footer names the model repository and file. The browser gates of M6 (`web/tests/gates.spec.ts`)
+  keep reading the canonical base (`model=canonical`), so their recorded numbers stay comparable.
+  A stored `store.pbs` written with the other model is re-keyed on load (the engine compares the
+  base hash).
+
 ## 6. Jobs and cost
+
+Prices: l40sx1 $1.80/h, a10g-small $1.00/h, cpu-upgrade $0.03/h; running time only.
+
+| Job | Id | Flavor | Running | Cost |
+|---|---|---|---|---|
+| sanity 1 (partial world; stalled: torch ops in the forked prefetch process; cancelled) | `6b0e035d6c5d61fff1925d46` | l40sx1 | ≈ 9 min | ≈ $0.27 |
+| sanity 2 (out of memory with 256 sequences) | `6b0e072a6c5d61fff19263fc` | l40sx1 | 593 s | $0.30 |
+| sanity 3 (150 steps, image mode) | `6b0e09e96c5d61fff19268ab` | l40sx1 | 144 s | $0.07 |
+| continued gestation, 3,000 steps | `6b0e86106c5d61fff192ebf5` | l40sx1 | 2,244 s | $1.12 |
+| world metrics: base; steps 1,000–3,000 (one failed launch: 30 s) | `6b0e8b6f…`, `6b0e947d…` | a10g-small | 53 s, 115 s, 30 s | $0.06 |
+| day path, dev: base; steps 1,000, 2,000, 3,000 (one failed launch) | `6b0e861a…`, `6b0e8e5c…`, `6b0e9050…`, `6b0e947c…` | cpu-upgrade | 419, 162, 216, 179 s | $0.01 |
+| thresholds on step 3,000 | `6b0e963354072e8b71746906` | cpu-upgrade | 564 s | $0.005 |
+| τ candidates on dev | `6b0e98a154072e8b71746ad7` | cpu-upgrade | 466 s | $0.004 |
+| test readings (build, base) | `6b0e9b2c…`, `6b0e9b2d…` | cpu-upgrade | 163, 176 s | $0.003 |
+| export (check), export and upload | `6b0e9bfd…`, `6b0e9cc16c5d61fff192fc9c` | cpu-upgrade | 27 s, 33 s | < $0.001 |
+| **issue #24** | | | | **≈ $1.84** (cap $4.00) |
+
+GLM 5.3 flash: 401 calls on the owner's Mac (no HF cost). Two lessons for later jobs: in `uv` mode
+the l40sx1 spent up to 9 minutes installing CUDA wheels before the first step; image mode
+(`--mode image`, the prebuilt PyTorch image) started in under a minute.
+
+```sh
+uv run python scripts/glm_demo_world.py --out data/demo_world --stage relations   # then --stage frames, then --export
+uv run python scripts/demo_world.py --glm data/demo_world --probe visitor_probe.jsonl --out data/visitor_world
+REV=8b3291b57b374e900be1231a4a78f4cc1d7a8154
+uv run scripts/launch.py jobs/demo_gestate.py --ref <commit> --mode image --timeout 80m -- --run demo --steps 3000 --ckpt-every 1000 --world-revision $REV
+uv run scripts/launch.py jobs/demo_eval.py --ref <commit> --mode image --flavor a10g-small -- --out /mnt/runs/demo/eval \
+  --model s3000=/mnt/runs/demo/seed0/ckpt_3000.pt --parts world --gates /mnt/runs/thr/gates.derived.yaml --gates-sha256 d924134…
+uv run scripts/launch.py jobs/demo_eval.py --ref <commit> --mode image -- --out /mnt/runs/demo/eval --model s3000=/mnt/runs/demo/seed0/ckpt_3000.pt \
+  --parts day --sets visitor_dev,control --tau-open=-1 --gates /mnt/runs/thr/gates.derived.yaml --gates-sha256 d924134… --world-revision $REV
+uv run scripts/launch.py jobs/thresholds.py --ref <commit> --mode image -- --run demo-thr --ckpt /mnt/runs/demo/seed0/ckpt_3000.pt --gates-sha256 unregistered
+uv run python scripts/demo_threshold.py derive --rows runs/demo/eval/s3000 --out tau_bal.json
+uv run scripts/launch.py jobs/demo_eval.py --ref <commit> --mode image -- --out /mnt/runs/demo/eval_thr --model s3000=/mnt/runs/demo/seed0/ckpt_3000.pt \
+  --parts day --sets visitor_dev,control --tau-open=gates,0.5942675769329071,-1 --gates /mnt/runs/demo-thr/gates.derived.yaml --gates-sha256 unregistered --world-revision $REV
+uv run python scripts/demo_threshold.py choose --eval runs/demo/eval_thr/s3000 --tau-one 0.869593620300293 --tau-bal 0.5942675769329071 \
+  --tau-bal-name 0.5942675769329071 --gates runs/demo-thr/gates.derived.yaml --out gates.demo.yaml
+uv run scripts/launch.py jobs/demo_eval.py --ref <commit> --mode image -- --out /mnt/runs/demo/eval_test --model s3000=/mnt/runs/demo/seed0/ckpt_3000.pt \
+  --parts day --sets visitor_test,probe --tau-open=gates --gates /mnt/runs/demo/gates.demo.yaml --gates-sha256 unregistered --world-revision $REV
+uv run scripts/launch.py jobs/demo_export.py --ref <commit> --mode image -- --ckpt /mnt/runs/demo/seed0/ckpt_3000.pt --gates /mnt/runs/demo/gates.demo.yaml \
+  --out /mnt/runs/demo/export --commit 1586aabfb652be54b6f58ddf1e39b8581f1d68bd --repo maxgfr/poucet-demo --card /mnt/runs/demo/README.md
+```
