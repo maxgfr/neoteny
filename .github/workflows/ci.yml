@@ -1,7 +1,8 @@
 # Continuous integration: one job per toolchain (Rust, WebAssembly, Python, the web page), then the
 # fixture-scale parity gate of SPEC §10 across PyTorch, the native engine, WebAssembly and the
-# browser path through webslm (docs/PARITY.md). The browser gates of M6 (web/tests) need the real
-# model and a browser; they run on the owner's machine (docs/M6.md).
+# browser path through webslm (docs/PARITY.md); and the page's own session code replayed in Node on
+# the demo build against the Python day path (issue #31). The browser gates of M6 (web/tests) need
+# the real model and a browser; they run on the owner's machine (docs/M6.md).
 name: ci
 
 on:
@@ -162,3 +163,51 @@ jobs:
         with:
           name: parity-reports
           path: target/parity/*/report.json
+
+  demo-session:
+    name: demo session (the page's code in Node on the demo build, against the Python day path)
+    needs: [wasm, web]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: poucet-wasm-node
+          path: target/wasm-pkg
+      - uses: actions/download-artifact@v4
+        with:
+          name: webslm
+          path: target/webslm/packages/webslm
+      # the files the page loads (web/public/manifest.json), from the Hub at the pinned revision;
+      # web/tests/session.node.ts checks each against the manifest's sha256
+      - id: model
+        run: |
+          echo "repo=$(jq -r .model.repo web/public/manifest.json)" >> "$GITHUB_OUTPUT"
+          echo "revision=$(jq -r .model.revision web/public/manifest.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: target/models
+          key: demo-model-${{ steps.model.outputs.repo }}-${{ steps.model.outputs.revision }}
+      - name: download the model files
+        env:
+          REPO: ${{ steps.model.outputs.repo }}
+          REVISION: ${{ steps.model.outputs.revision }}
+        run: |
+          mkdir -p target/models
+          for f in $(jq -r '.model.base.file, (.model.backbone.files | keys[])' web/public/manifest.json); do
+            test -f "target/models/$f" || curl -sSfL --retry 3 -o "target/models/$f" "https://huggingface.co/$REPO/resolve/$REVISION/$f"
+          done
+          ls -l target/models
+      - name: replay (reference engine and webslm on the CPU)
+        working-directory: web
+        run: >-
+          node --experimental-transform-types tests/session.node.ts --pkg ../target/wasm-pkg/node
+          --webslm ../target/webslm/packages/webslm --models ../target/models --out ../target/demo-session.json
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: demo-session
+          path: target/demo-session.json

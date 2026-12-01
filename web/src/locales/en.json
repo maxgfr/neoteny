@@ -34,7 +34,7 @@
   "talk.send": "Send",
   "talk.hint": "A line ending with ? is answered. Any other line is read and may be remembered. Enter sends, Shift+Enter adds a line.",
   "talk.examples.heading": "Try these",
-  "talk.examples.note": "Lines typed the way the demo build reads them best (English only). Click one to put it in the box, then send it: first the facts, then the questions. The last question is about something you never said.",
+  "talk.examples.note": "Lines typed the way the demo build reads them best (English only). Click one to put it in the box, then send it: every fact first, in this order, then the questions: they were checked together that way, in one fresh visit. The last question is about something you never said.",
   "talk.examples.tell": "Tell it",
   "talk.examples.ask": "Then ask",
   "talk.you": "You",
