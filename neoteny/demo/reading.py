@@ -34,6 +34,7 @@ from neoteny.config import BOS
 from neoteny.data.episodes import normalise_answer
 from neoteny.day import Day
 from neoteny.demo.answer import MAX_ANSWER_TOKENS, cut, greedy_traces
+from neoteny.demo.cold_start import start_visit
 from neoteny.reading import Reader, StoreTensors
 from neoteny.store import Store
 
@@ -58,8 +59,9 @@ def _address(model, prompts: list[list[int]]) -> torch.Tensor:
 
 @torch.no_grad()
 def read_visits(model, tok, consts, visits: list[dict], readout_consts: tuple[float, float, float], clock: int = 1_767_225_600,
-                set_name: str = "visitor", log=print) -> list[dict]:
-    """Rows, one per question of every visit. `readout_consts` = (T_c, θ_m, θ_h)."""
+                set_name: str = "visitor", log=print, cold: dict | None = None) -> list[dict]:
+    """Rows, one per question of every visit. `readout_consts` = (T_c, θ_m, θ_h). `cold`: the
+    start of each visit of the day path (neoteny.demo.cold_start: ring prior, preamble)."""
     T_c, th_m, th_h = readout_consts
     nl = tok.encode("\n")
     assert len(nl) == 1
@@ -81,6 +83,7 @@ def read_visits(model, tok, consts, visits: list[dict], readout_consts: tuple[fl
         store = Store(consts.ring_size, model.cfg.addr_dim)
         day = Day(model, store, consts, tokenizer=tok, newline_id=nl)
         day.set_clock(clock)
+        start_visit(day, cold)
         line_peb: dict[int, list[int]] = {}
         for li, ln in enumerate(v["lines"]):
             reps = day.feed(ln["text"] + "\n", origin="user")

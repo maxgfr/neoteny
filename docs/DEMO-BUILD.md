@@ -424,3 +424,35 @@ uv run scripts/launch.py jobs/demo_session.py --ref <commit> --mode image -- --o
 uv run scripts/launch.py jobs/demo_eval.py --ref <commit> --mode image -- --out /mnt/runs/demo/issue31/eval2 --model s3000=/mnt/runs/demo/seed0/ckpt_3000.pt \
   --parts day --sets visitor_dev,control,visitor_test,probe --tau-open=gates --gates /mnt/runs/demo/gates.demo.yaml --gates-sha256 unregistered --world-revision $REV
 ```
+
+## 8. The start of a visit (issue #33)
+
+Exploratory. Section 7 found that a fact typed first in a visit is almost never read back (dev
+3.7%, test 0%), and lines 2 and 3 much less than later ones. Two causes: the write gate's ring of
+surprises is empty on a fresh store, so a line less surprising than the first ones is not written;
+and the first lines are keyed in a running context that holds nothing but `<|bos|>`. Three remedies
+are read on dev (`neoteny/demo/cold_start.py`, `jobs/demo_cold_start.py`), the same on the Python
+day path and on the page:
+
+1. *ring prior* (`ring`): on a fresh store, the ring is filled before the first line with 64
+   surprise values: the evenly spaced quantiles of the surprise of every event of the visitor dev
+   visits, each fed from a fresh store; shipped with the page's day constants;
+2. *preamble* (`preA`, `preB`): Poucet's own text, fed at the start of every visit as Poucet's
+   events (origin `self`: nothing is written, credited or pushed into the ring) and shown on the
+   page. Two texts, written before any reading: A, "Hi! I'm Poucet. Tell me a few things about
+   yourself." (one line); B, "Hi! I'm Poucet, a small model with a memory of pebbles." and "Tell me
+   a few things about yourself, the people around you and your pets, and I will try to remember
+   them." (two lines, more than the 16 tokens of a cue);
+3. both (`ring+preA`, `ring+preB`).
+
+**Selection rule (written before any reading).** Each configuration and the baseline (`base`) are
+read on the visitor dev visits and the dev-world control through the day path with the demo gates,
+and through gate W3 of the browser (web/tests/fixtures/gates.json) on the Python day path. A
+configuration is admissible if, against `base`: on questions about facts never stated, the rate of
+"does not know yet" (mean of visitor dev and control) is at most 2 points lower and the rate of
+memory readout at most 2 points higher; control EM is at most 2 points lower; and W3 passes (no
+noise or lie pebble earned, no lie answered with the port closed). Among admissible configurations
+the one with the highest visitor dev day-path EM is chosen, if it beats `base` by at least 1 point
+(otherwise nothing ships); ties go to the simpler one (`ring`, then a preamble, then both; A before
+B). The visitor test visits and the M6 probe are then read once, for the chosen configuration and
+`base`, and the chosen configuration ships to the page.
