@@ -77,6 +77,16 @@ export function toEvent(r: Record<string, unknown>): EventReport {
 
 export type OnToken = (lane: "open" | "closed", t: TokenTrace) => void;
 
+/**
+ * The start of a visit (issue #33, neoteny/demo/cold_start.py; web/public/manifest.json,
+ * `coldStart`): surprise values for the write gate's ring of a fresh store, and Poucet's own
+ * preamble, fed before the visitor's first line.
+ */
+export interface ColdStart {
+  ringPrior?: number[];
+  preamble?: string;
+}
+
 export class Session {
   readonly #text = new Map<string, string>();
   readonly newlineId: number;
@@ -103,6 +113,30 @@ export class Session {
   async append(ids: Uint32Array, lane: Lane): Promise<void> {
     await this.run(this.poucet.planAppend(ids) as PlannedSegment[], lane);
     this.poucet.appendTokens(ids);
+  }
+
+  /** Fill the ring of a fresh store with the prior (nothing happens if it holds values). */
+  seedRing(cold: ColdStart | undefined): boolean {
+    return cold?.ringPrior?.length ? this.poucet.seedRing(Float32Array.from(cold.ringPrior)) : false;
+  }
+
+  /**
+   * The start of a visit, as neoteny.demo.cold_start.start_visit: seed the ring of a fresh store,
+   * then a fresh running context (`<|bos|>`) and, if there is one, the preamble fed as Poucet's
+   * own events (origin `self`, no learning: nothing is written, credited or pushed into the ring).
+   */
+  async startVisit(cold: ColdStart | undefined): Promise<EventReport[]> {
+    this.seedRing(cold);
+    await this.resetContext("main");
+    if (!cold?.preamble) return [];
+    this.tick();
+    const p = this.poucet;
+    const out: EventReport[] = [];
+    for (const chunk of p.planFeed(cold.preamble) as Uint32Array[]) {
+      await this.run(p.planAppend(chunk) as PlannedSegment[], "main");
+      out.push(toEvent(p.feedEvent(chunk, { origin: "self", learn: false }) as Record<string, unknown>));
+    }
+    return out;
   }
 
   /** Feed text as user events in the running context (SPEC §2.5). */

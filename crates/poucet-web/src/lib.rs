@@ -501,6 +501,14 @@ impl Poucet {
         self.e.snapshot()
     }
 
+    /// Fill the write-gate ring of a fresh store with prior surprise values (issue #33): the
+    /// threshold of the first events then comes from them instead of from nothing. Returns
+    /// `false`, and changes nothing, when the ring already holds values.
+    #[wasm_bindgen(js_name = seedRing)]
+    pub fn seed_ring(&mut self, prior: &[f32]) -> bool {
+        self.e.store.seed_ring(prior)
+    }
+
     /// SHA-256 of the snapshot, hexadecimal.
     #[wasm_bindgen(js_name = stateHash)]
     pub fn state_hash(&self) -> String {

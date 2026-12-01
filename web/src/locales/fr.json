@@ -37,6 +37,8 @@
   "talk.examples.note": "Des lignes tapées comme la version de démonstration les lit le mieux (en anglais seulement). Cliquez sur une ligne pour la mettre dans la zone de saisie, puis envoyez-la : d'abord tous les faits, dans cet ordre, puis les questions : c'est ainsi qu'elles ont été vérifiées ensemble, en une seule visite neuve. La dernière question porte sur quelque chose que vous n'avez jamais dit.",
   "talk.examples.tell": "Dites-lui",
   "talk.examples.ask": "Puis demandez",
+  "talk.poucet": "Poucet",
+  "talk.preamble": "Les mots de Poucet lui-même, lus au début de chaque visite pour que vos premières lignes soient retenues aussi bien que les suivantes. Ils ne sont jamais retenus eux-mêmes.",
   "talk.you": "Vous",
   "talk.withMemory": "Avec mémoire",
   "talk.memoryOff": "Mémoire coupée",

@@ -37,6 +37,8 @@
   "talk.examples.note": "Lines typed the way the demo build reads them best (English only). Click one to put it in the box, then send it: every fact first, in this order, then the questions: they were checked together that way, in one fresh visit. The last question is about something you never said.",
   "talk.examples.tell": "Tell it",
   "talk.examples.ask": "Then ask",
+  "talk.poucet": "Poucet",
+  "talk.preamble": "Poucet's own words, read at the start of every visit so that your first lines are remembered as well as the later ones. They are never stored.",
   "talk.you": "You",
   "talk.withMemory": "With memory",
   "talk.memoryOff": "Memory off",

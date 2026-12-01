@@ -68,6 +68,7 @@ from neoteny.config import BOS
 from neoteny.data.episodes import normalise_answer
 from neoteny.day import Day
 from neoteny.demo.answer import MAX_ANSWER_TOKENS, cut, greedy_traces
+from neoteny.demo.cold_start import start_visit
 from neoteny.jobsutil import day_constants, env_info, gates_for_job, sha256_file, write_json
 from neoteny.ledger import addr_cos, resolve
 from neoteny.reading import Reader, StoreTensors
@@ -92,8 +93,9 @@ def load_text(src: str) -> str:
 
 
 class Replay:
-    def __init__(self, model, tok, consts, readout_c, clock: int) -> None:
+    def __init__(self, model, tok, consts, readout_c, clock: int, cold: dict | None = None) -> None:
         self.model, self.tok, self.c, self.readout_c, self.clock = model, tok, consts, readout_c, clock
+        self.cold = cold
         nl = tok.encode("\n")
         assert len(nl) == 1
         self.nl = nl[0]
@@ -108,6 +110,7 @@ class Replay:
         day = Day(m, store, c, tokenizer=tok, newline_id=self.nl)
         clock = self.clock
         day.set_clock(clock)
+        start_visit(day, self.cold)
         out = []
         for line in lines:
             clock += 20
@@ -277,6 +280,8 @@ def main() -> None:
     ap.add_argument("--dataset", default="maxgfr/neoteny-world")
     ap.add_argument("--world-revision", default=WORLD_REVISION)
     ap.add_argument("--dev-rows", default="/mnt/runs/demo/eval_thr/s3000/day_0.5942675769329071_visitor_dev.rows.jsonl")
+    ap.add_argument("--manifest", default=None,
+                    help="web/public/manifest.json (path or pinned raw URL): the start of a visit (`coldStart`)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     t0 = time.time()
@@ -294,7 +299,8 @@ def main() -> None:
     consts = day_constants(g, live_cap=a.live_cap, reserve_cap=a.reserve_cap)
     readout_c = (float(g["need_temperature"]), float(g["theta_memory"]), float(g["theta_habit"]))
     b = load_gguf(base)
-    rp = Replay(b.model.float().eval(), b.tokenizer, consts, readout_c, a.clock)
+    cold = json.loads(load_text(a.manifest)).get("coldStart") if a.manifest else None
+    rp = Replay(b.model.float().eval(), b.tokenizer, consts, readout_c, a.clock, cold)
     out = Path(a.out)
 
     sessions: dict[str, dict] = {}
@@ -343,6 +349,7 @@ def main() -> None:
     write_json(out / "sessions.json", summary)
     ref = {"about": "Reference answers of jobs/demo_session.py (the Python day path) for web/tests/session.node.ts",
            "model_repo": a.model_repo, "model_revision": a.model_revision, "clock": a.clock, "clock_step": 20,
+           "cold_start": cold,
            "sessions": {k: compact(v) for k, v in sessions.items() if k == "issue31" or k == "examples_together"}}
     write_json(out / "reference.json", ref, indent=1)
     print("PASS", json.dumps(summary["examples_together_pass"]), flush=True)

@@ -122,7 +122,7 @@ async function replay(runtime: string, lines: string[]): Promise<Record<string, 
   let clock = reference.clock as number;
   const s = new Session(poucet, bb, () => poucet.setClock(clock));
   s.tick();
-  await s.resetContext("main");
+  await s.startVisit(manifest.coldStart);
   const out: Record<string, unknown>[] = [];
   for (const line of lines) {
     clock += reference.clock_step as number;
@@ -146,6 +146,10 @@ check(
   JSON.stringify((reference.sessions.examples_together as Ref[]).map((x) => x.line)) ===
     JSON.stringify(sessions.examples_together),
   "fixtures/demo_sessions.json was not written for the suggested lines of public/examples.json",
+);
+check(
+  JSON.stringify(reference.cold_start ?? null) === JSON.stringify(manifest.coldStart ?? null),
+  "fixtures/demo_sessions.json was not written with the start of a visit of public/manifest.json (coldStart)",
 );
 
 for (const runtime of runtimes) {
