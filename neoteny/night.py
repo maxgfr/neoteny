@@ -29,6 +29,23 @@ Exploratory options (issue #22, outside prereg-v1; every default keeps the regis
 - `SuiteItems.record_bits` (issue #26): the suite keeps the per-pair BLiMP results, and each try of
   the line search records the paired change against the suite before the night (`neoteny.suite`).
 
+Exploratory options of issue #36 (nights without erosion, outside prereg-v1; every default keeps
+the night above):
+- the absolute guard: `guard_em_points` and `guard_blimp_points` > 0 also hold the suite's canon EM,
+  cloze EM and BLiMP within a cumulative budget of the suite read on the base (`suite_base`, the
+  first night's suite before the fold), on top of the night-to-night check;
+- `SuiteItems.ppl_raw`: the suite's perplexity is read on raw windows (the format of gestation's
+  human batches, `neoteny.suite.window_nll`) instead of BOS + 255 tokens; `ppl_gest` must then be
+  read the same way;
+- `ewc_lambda` > 0 with a Fisher (`neoteny.anchor.fisher_diag`): the loss gains
+  λ/2 · Σ F ΔW² over the whole habit, pulling it toward the base (`neoteny.anchor`);
+- `per_night`: the night trains a fresh module on top of the frozen sum of the earlier nights
+  (`Habit.set_frozen`), the line search scales that module only, and the norm anchor bounds it at
+  `module_norm` (default `norm_anchor`). The night still takes and returns the whole habit. For a
+  dense delta with the anchor not firing this is the same function and the same gradients as
+  training the previous habit further; it differs where something acts on the delta itself (the
+  module's norm bound).
+
 Loss variants for the arms of §5.2: ``fold`` (above), ``span_ce`` (arm D: cross-entropy on the
 verbatim span, no teacher) and ``stream_ce`` (arm E: cross-entropy on the raw day stream).
 """
@@ -44,6 +61,7 @@ from dataclasses import asdict, dataclass, field
 import numpy as np
 import torch
 
+from neoteny.anchor import ewc_penalty
 from neoteny.config import BOS, PAD, DayConstants
 from neoteny.eval.baselines import gestation_reading
 from neoteny.eval.blimp import blimp_accuracy
@@ -77,6 +95,12 @@ class NightConfig:
     canon_beta: float = 0.0  # β_canon, weight of the keep KL on canon replay sequences (0: off)
     canon_share: float = 0.0  # canon replay sequences per step, as a share of the batch of 64
     probe_all_scales: bool = False  # the line search reads every a, then commits the largest that passes
+    # exploratory (issue #36, outside prereg-v1); the defaults are the night above
+    guard_em_points: float = 0.0  # cumulative budget of canon and cloze EM against the base's suite (0: off)
+    guard_blimp_points: float = 0.0  # cumulative budget of BLiMP against the base's suite (0: off)
+    ewc_lambda: float = 0.0  # λ of the Fisher anchor toward the base (0: off; needs a Fisher)
+    per_night: bool = False  # a fresh module per night over the frozen sum of earlier nights
+    module_norm: float | None = None  # norm bound of the night's module (per_night; None: norm_anchor)
 
 
 @dataclass
@@ -272,6 +296,7 @@ class SuiteItems:
     ppl_tokens: np.ndarray
     ppl_seq_len: int
     record_bits: bool = False  # exploratory (issue #26): keep per-pair BLiMP results for the paired change
+    ppl_raw: bool = False  # exploratory (issue #36): perplexity on raw windows, not BOS + seq_len - 1 tokens
 
 
 @torch.no_grad()
@@ -292,13 +317,39 @@ def run_suite(model, tok, suite: SuiteItems, folded_items: list[dict], newline: 
         "canon_em": closed_em(model, tok, suite.canon, newline),
         "blimp": bl["accuracy"],
         "cloze_em": closed_em(model, tok, suite.cloze, newline),
-        "ppl": perplexity(model, suite.ppl_tokens, suite.ppl_seq_len) if len(suite.ppl_tokens) > 1 else float("nan"),
+        "ppl": suite_perplexity(model, suite) if len(suite.ppl_tokens) > 1 else float("nan"),
         "n_folded": len(folded_items),
     }
     if suite.record_bits and suite.blimp:
         out["blimp_bits"] = blimp_bits(bl["right"])
     out["seconds"] = round(time.monotonic() - t0, 2)
     return out
+
+
+def suite_perplexity(model, suite: SuiteItems) -> float:
+    """The suite's perplexity: BOS + seq_len - 1 tokens (registered), or raw windows (`ppl_raw`)."""
+    if not suite.ppl_raw:
+        return perplexity(model, suite.ppl_tokens, suite.ppl_seq_len)
+    from neoteny.suite import window_nll
+
+    nll = window_nll(model, suite.ppl_tokens, suite.ppl_seq_len, bos=False)[0]
+    return float(math.exp(nll.mean())) if len(nll) else float("nan")
+
+
+def guard_passes(base: dict, after: dict, em_points: float, blimp_points: float) -> tuple[bool, list[str]]:
+    """The absolute guard (issue #36): canon and cloze EM within `em_points` of the base's suite,
+    BLiMP within `blimp_points`, whatever the nights before did. A budget of 0 is off."""
+    fails = []
+    if em_points > 0:
+        for k in ("canon_em", "cloze_em"):
+            b, x = base.get(k, float("nan")), after.get(k, float("nan"))
+            if not math.isnan(b) and not math.isnan(x) and x < b - em_points - 1e-9:
+                fails.append(f"guard_{k}")
+    if blimp_points > 0:
+        b, x = base.get("blimp", float("nan")), after.get("blimp", float("nan"))
+        if not math.isnan(b) and not math.isnan(x) and x < b - blimp_points - 1e-9:
+            fails.append("guard_blimp")
+    return not fails, fails
 
 
 def suite_passes(before: dict, after: dict, ppl_gest: float, em_points: float = 0.03, blimp_points: float = 0.02,
@@ -367,13 +418,22 @@ class Night:
     def run(self, night: int, store: Store, fold: list[View], replay: list[View], human, prev_state: dict | None,
             suite: SuiteItems, folded_items: list[dict], ppl_gest: float, release_state: dict[int, int],
             suite_before: dict | None = None, keep_canon: list[list[int]] | None = None,
-            on_scale: Callable | None = None) -> tuple[NightResult, dict]:
+            on_scale: Callable | None = None, suite_base: dict | None = None,
+            fisher: dict | None = None) -> tuple[NightResult, dict]:
         """`keep_canon`: canon replay sequences for the keep anchor (used when `canon_beta` and
         `canon_share` are set); `on_scale(a, model, habit)`: a reading of the model at every scale
-        the line search tries, stored in `tries` as "probe" (exploratory, issue #22)."""
+        the line search tries, stored in `tries` as "probe" (exploratory, issue #22).
+        `suite_base`: the suite read on the base, for the absolute guard (default: this night's
+        suite before the fold, right on a first night); `fisher`: the diagonal Fisher of the anchor
+        (`ewc_lambda`), keyed like `Habit.D` (exploratory, issue #36)."""
         t_start = time.monotonic()
         cfg = self.cfg
-        model, habit = self.model_with(prev_state)
+        if cfg.ewc_lambda > 0 and not fisher:
+            raise ValueError("ewc_lambda > 0 needs a Fisher (neoteny.anchor.fisher_diag)")
+        model, habit = self.model_with(None if cfg.per_night else prev_state)
+        if cfg.per_night:
+            habit.set_frozen(prev_state)  # the earlier nights' sum; the night's module starts at zero
+        whole = habit.merged_state if cfg.per_night else habit.state
         prev = habit.state()
         rng = random.Random(cfg.seed * 1000 + night)
         torch.manual_seed(cfg.seed * 1000 + night)
@@ -382,7 +442,7 @@ class Night:
             res = NightResult(night, False, 0.0, [], [], [], suite_before or {}, suite_before or {}, 0.0, 0.0,
                               [{"skipped": "nothing to fold"}], [], {"total": round(time.monotonic() - t_start, 2)}, 0)
             res.released = self.release(model, store, [], release_state, rng)
-            return res, prev
+            return res, whole()
 
         # ---- teacher outputs and reader activations, once per night
         t0 = time.monotonic()
@@ -444,10 +504,15 @@ class Night:
                 lc = keep_loss(model, habit, ids, mask)
                 loss = loss + cfg.canon_beta * lc
                 rec["keep_canon"] = lc.item()
+            if cfg.ewc_lambda > 0:
+                le = ewc_penalty(habit, fisher)
+                loss = loss + cfg.ewc_lambda * le
+                rec["ewc"] = le.item()
             opt.zero_grad(set_to_none=True)
             loss.backward()
             opt.step()
-            anchors += habit.norm_anchor(cfg.norm_anchor)
+            bound = cfg.module_norm if (cfg.per_night and cfg.module_norm is not None) else cfg.norm_anchor
+            anchors += habit.norm_anchor(bound)
             rec["loss"] = loss.item()
             losses.append(rec)
         for p in params:
@@ -472,6 +537,10 @@ class Night:
             na = heldout_need(model, hv, store, self.c, self.dev)
             mean_na = float(np.mean(list(na.values()))) if na else 0.0
             ok_suite, fails = suite_passes(suite_before, sa, ppl_gest)
+            if cfg.guard_em_points > 0 or cfg.guard_blimp_points > 0:
+                ok_guard, gfails = guard_passes(suite_base if suite_base is not None else suite_before, sa,
+                                                cfg.guard_em_points, cfg.guard_blimp_points)
+                ok_suite, fails = ok_suite and ok_guard, fails + gfails
             ok_need = (not na) or mean_na < need_before
             tries.append({"a": a, "suite": sa, "need": mean_na, "suite_ok": ok_suite, "fails": fails, "need_ok": ok_need})
             if "blimp_bits" in sa and "blimp_bits" in (suite_before or {}):
@@ -486,7 +555,7 @@ class Night:
             habit.load_interp(prev, cand, scale)  # the search went on past the committed scale
         if not committed:
             habit.load_state(prev)
-        final = habit.state()
+        final = whole()
         sec["commit"] = round(time.monotonic() - t0, 2)
 
         # ---- mark folded

@@ -11,6 +11,12 @@ Capacities (gate G1, SPEC §4 M3):
 The adapter is attached with forward hooks, so the base model, its state dict and its exports
 are untouched; removing the hooks gives the gestation model back. A model copy needs its own
 `Habit` (the hooks belong to one module tree); `state()` / `load_state()` move the numbers.
+
+Per-night modules (issue #36, exploratory, outside prereg-v1): with `set_frozen`, a full-block habit
+adds a frozen dense delta (the sum of the earlier nights) to its trainable one, so that
+``W' = W + ΔW_frozen + ΔW``; `delta()` and the habit files carry the sum, `state()` the trainable
+module only, `merged_state()` the sum in the layout of `state()`. Without `set_frozen` nothing
+changes.
 """
 
 from __future__ import annotations
@@ -76,6 +82,7 @@ class Habit(nn.Module):
                     self.D[k] = nn.Parameter(torch.zeros(out_f, in_f, device=dev))
         self._handles: list = []
         self._model = [model]  # not a submodule: the base is not part of the adapter's state
+        self.frozen: dict[str, torch.Tensor] = {}  # per-night modules (issue #36): the earlier nights' sum
         self.attach()
 
     # ------------------------------------------------------------- naming
@@ -111,6 +118,8 @@ class Habit(nn.Module):
             x = inp[0]
             if self.kind == "lora":
                 return out + (x @ self.A[k].t().to(x.dtype)) @ self.B[k].t().to(x.dtype) * self.scaling
+            if k in self.frozen:
+                return out + x @ (self.frozen[k] + self.D[k]).t().to(x.dtype)
             return out + x @ self.D[k].t().to(x.dtype)
 
         return fn
@@ -121,12 +130,33 @@ class Habit(nn.Module):
         k = self.key(i, t)
         if self.kind == "lora":
             return self.scaling * (self.B[k] @ self.A[k])
+        if k in self.frozen:
+            return self.frozen[k] + self.D[k]
         return self.D[k]
+
+    @torch.no_grad()
+    def set_frozen(self, st: dict[str, torch.Tensor] | None) -> None:
+        """Per-night modules (issue #36): freeze `st` (a full-block state, as `state()` gives it) as
+        the earlier nights' sum; the trainable module is left as it is (zero for a fresh night)."""
+        if self.kind != "full":
+            raise ValueError("per-night modules need the full-block capacity")
+        self.frozen = {}
+        for k, v in (st or {}).items():
+            name = k.split(".", 1)[1]
+            self.frozen[name] = v.detach().to(self.D[name].device, self.D[name].dtype).clone()
+
+    def merged_state(self) -> dict[str, torch.Tensor]:
+        """The state of one dense delta equal to the frozen sum plus the trainable module."""
+        st = self.state()
+        for k, v in self.frozen.items():
+            st[f"D.{k}"] = st[f"D.{k}"] + v.detach().cpu()
+        return st
 
     @torch.no_grad()
     def norm_anchor(self, ratio: float) -> int:
         """SPEC §2.6: if ||ΔW||_F > ratio ||W||_F for an adapted matrix, rescale B (or ΔW) onto the
-        bound. Returns the number of matrices rescaled."""
+        bound. Returns the number of matrices rescaled. With per-night modules (`set_frozen`) the
+        bound applies to the trainable module, the night's own delta."""
         n = 0
         for i in self.blocks:
             for t in self.targets:
