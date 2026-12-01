@@ -91,13 +91,19 @@ def twin_loss(model, human: torch.Tensor) -> dict:
 
 
 def gestate(model: Poucet, data: Data, a: GestationArgs, out: str | Path, device: str, resume: bool = True,
-            human_split: str = "train") -> dict:
+            human_split: str = "train", builder: EpisodeBuilder | None = None, init_state: dict | None = None,
+            loss_weights: LossWeights | None = None) -> dict:
+    """`builder` replaces the episode builder of SPEC §3.5 (the demo build's adds visitor episodes);
+    `init_state` (a model state dict) starts a fresh run from those weights instead of the
+    data-dependent initialisation (continued gestation)."""
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     torch.manual_seed(a.seed)
     np.random.seed(a.seed)
-    human = HumanText(data.human_tokens(human_split), data.newline)
-    builder = make_builder(data, a, human)
+    if builder is None:
+        human = HumanText(data.human_tokens(human_split), data.newline)
+        builder = make_builder(data, a, human)
+    human = builder.human
     decay = [p for p in model.parameters() if p.dim() >= 2]
     no_decay = [p for p in model.parameters() if p.dim() < 2]
     opt = torch.optim.AdamW([{"params": decay, "weight_decay": a.weight_decay}, {"params": no_decay, "weight_decay": 0.0}],
@@ -112,6 +118,10 @@ def gestate(model: Poucet, data: Data, a: GestationArgs, out: str | Path, device
         _set_rng_state(builder, ck["rng"])
         start, resumed_from = ck["step"], ck["step"]
         print(f"resumed from step {start} ({last[1]})", flush=True)
+    elif init_state is not None:
+        model.load_state_dict(init_state)
+        model.to(device)
+        print("started from the given weights", flush=True)
     else:
         if not a.twin:  # data-dependent init of the address on the first batch, on CPU (§3.5)
             size0, force0, sib0 = curriculum(0, a.steps, a.store_start, a.store_end, a.curriculum_frac)
@@ -123,7 +133,7 @@ def gestate(model: Poucet, data: Data, a: GestationArgs, out: str | Path, device
                 model.port.data_init(pooled(rho, model.cfg.pool_window).reshape(-1, model.cfg.d), seed=a.seed)
             builder.rng = np.random.default_rng(a.seed)  # the batch stream starts at step 0 either way
         model.to(device)
-    w = LossWeights()
+    w = loss_weights or LossWeights()
     t0 = time.monotonic()
     log = open(out / "metrics.jsonl", "a")
     kept = keep_steps(a)

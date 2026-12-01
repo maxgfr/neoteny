@@ -25,7 +25,7 @@ async function open(query = ""): Promise<{ ctx: BrowserContext; page: Page }> {
   const ctx = await chromium.launchPersistentContext(PROFILE, { headless: true, args: ARGS });
   const page = await ctx.newPage();
   page.on("pageerror", (e) => console.log("pageerror:", e.message));
-  await page.goto(`${BASE}?autostart=1&${query}`);
+  await page.goto(`${BASE}?autostart=1&model=canonical&${query}`); // the M6 gates read the canonical base
   await page.waitForSelector("body[data-ready=true]", { timeout: 20 * 60_000 });
   return { ctx, page };
 }

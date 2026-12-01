@@ -29,6 +29,8 @@
         <p class="strong" data-i18n="intro.not"></p>
         <p class="local" data-i18n="intro.local"></p>
         <p class="muted" data-i18n="intro.nights"></p>
+        <p class="muted" id="intro-build"></p>
+        <p class="muted" data-i18n="intro.english"></p>
         <h2 data-i18n="intro.how.heading"></h2>
         <ul>
           <li data-i18n="intro.how.tell"></li>
@@ -66,6 +68,14 @@
             <button id="send" class="primary" type="submit" data-i18n="talk.send"></button>
           </form>
           <p class="hint muted" data-i18n="talk.hint"></p>
+          <details id="examples" class="examples" hidden>
+            <summary data-i18n="talk.examples.heading"></summary>
+            <p class="small muted" data-i18n="talk.examples.note"></p>
+            <p class="small strong" data-i18n="talk.examples.tell"></p>
+            <ul id="examples-facts" class="example-list"></ul>
+            <p class="small strong" data-i18n="talk.examples.ask"></p>
+            <ul id="examples-questions" class="example-list"></ul>
+          </details>
         </section>
 
         <aside class="side">
@@ -137,6 +147,11 @@
     <dialog id="settings">
       <form method="dialog" class="settings">
         <h2 data-i18n="settings.heading"></h2>
+        <fieldset>
+          <legend data-i18n="settings.model"></legend>
+          <label><input type="radio" name="model" value="demo" /> <span data-i18n="settings.model.demo"></span></label>
+          <label><input type="radio" name="model" value="canonical" /> <span data-i18n="settings.model.canonical"></span></label>
+        </fieldset>
         <fieldset>
           <legend data-i18n="settings.runtime"></legend>
           <label><input type="radio" name="runtime" value="webslm" /> <span data-i18n="settings.runtime.webslm"></span></label>

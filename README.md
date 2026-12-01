@@ -49,7 +49,11 @@ npm test                                           # the browser gates W1, W3, W
 ```
 
 The page is not deployed yet: `.github/workflows/pages.yml` (manual) and `scripts/deploy_space.sh`
-publish it after review. What the base reads today, and what it does not (questions typed the way
-visitors type them), is in `docs/M6.md` §4.
+publish it after review. What the canonical base reads, and what it does not (questions typed the
+way visitors type them), is in `docs/M6.md` §4. By default the page now loads the **demo build**
+[`maxgfr/poucet-demo`](https://huggingface.co/maxgfr/poucet-demo) (issue #24,
+[`docs/DEMO-BUILD.md`](docs/DEMO-BUILD.md)): the same model continued on lines typed the way visitors
+type them, with its own day constants. It is exploratory and outside the pre-registration; the
+canonical base stays one click away in the page's settings (`?model=canonical`).
 
 Code: Apache-2.0. Generated data: see `docs/DATA.md` and the dataset `maxgfr/neoteny-world`.
