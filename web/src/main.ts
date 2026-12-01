@@ -323,9 +323,45 @@ function renderVisit(info: ReadyInfo): void {
   b.hidden = false;
 }
 
+/**
+ * "Try these": example facts and questions in English (the model is English-only), rendered from
+ * dev frames of the visitor world (web/public/examples.json; never test frames or probe items).
+ * A click puts the line in the box; the visitor sends it.
+ */
+async function renderExamples(): Promise<void> {
+  try {
+    const r = await fetch(new URL("examples.json", document.baseURI).href);
+    if (!r.ok) return;
+    const ex = (await r.json()) as { facts: string[]; questions: string[] };
+    const fill = (id: string, lines: string[]) => {
+      const ul = $(id);
+      ul.replaceChildren();
+      for (const s of lines) {
+        const b = el("button", undefined, s);
+        b.type = "button";
+        b.lang = "en";
+        b.addEventListener("click", () => {
+          const line = $<HTMLTextAreaElement>("line");
+          line.value = s;
+          line.focus();
+        });
+        const li = el("li");
+        li.append(b);
+        ul.append(li);
+      }
+    };
+    fill("examples-facts", ex.facts);
+    fill("examples-questions", ex.questions);
+    $("examples").hidden = false;
+  } catch {
+    // no examples: the page works without them
+  }
+}
+
 function renderExploratory(info: ReadyInfo): void {
   const x = info.exploratory;
-  $("exploratory").hidden = !x.available;
+  // the exploratory habits were folded on the canonical base: never offered with another model
+  $("exploratory").hidden = !x.available || settings().model !== "canonical";
   $<HTMLInputElement>("exploratory-toggle").checked = x.applied;
   const msg = $("exploratory-msg");
   msg.textContent = x.error
@@ -333,7 +369,8 @@ function renderExploratory(info: ReadyInfo): void {
     : x.applied
       ? t("life.nights.exploratory.applied", { night: x.night ?? "?" })
       : "";
-  document.body.dataset.exploratory = x.applied ? "applied" : x.available ? "available" : "none";
+  if (x.refused) console.warn(`exploratory habit not offered: ${x.refused}`);
+  document.body.dataset.exploratory = x.applied ? "applied" : x.available ? "available" : x.refused ? "refused" : "none";
 }
 
 function renderFooter(info: ReadyInfo): void {
@@ -370,7 +407,8 @@ async function start(): Promise<void> {
     device: s.device,
     gates: testGates(),
     clockOffset: Number(params.get("clockOffset") ?? 0),
-    exploratory: localStorage.getItem(EXPLORATORY_KEY) === "1",
+    exploratory: s.model === "canonical" && localStorage.getItem(EXPLORATORY_KEY) === "1",
+    lookForHabit: s.model === "canonical",
   };
   try {
     ready = await request<ReadyInfo>(
@@ -408,6 +446,7 @@ async function start(): Promise<void> {
   renderVisit(ready);
   renderFooter(ready);
   renderExploratory(ready);
+  void renderExamples();
   await refresh();
   document.body.dataset.ready = "true";
   $<HTMLTextAreaElement>("line").focus();

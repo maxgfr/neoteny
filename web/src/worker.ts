@@ -335,6 +335,22 @@ async function exploratory(apply: boolean, reqId: number): Promise<ExploratoryIn
     const gguf = files.find((f) => f.endsWith(".gguf"));
     info.files = files;
     info.revision = sha;
+    // A habit is a change of the weights of one base: it must only be applied to the base it was
+    // folded on. Its manifest names that base (base.sha256); the habit GGUF names it too
+    // (poucet.habit.base_sha256), and the engine refuses a GGUF folded on another base. The PEFT
+    // adapter carries no such key, so without a manifest naming the loaded base nothing is offered.
+    const loaded = String((engine().info() as Record<string, unknown>).baseSha256);
+    let folded: string | undefined;
+    if (files.includes("manifest.json")) {
+      const r = await fetch(`https://huggingface.co/${m.repo}/resolve/${sha}/${EXPLORATORY}/manifest.json`);
+      if (r.ok) folded = ((await r.json()) as { base?: { sha256?: string } }).base?.sha256;
+    }
+    if (folded !== loaded) {
+      info.refused = folded
+        ? `the habit was folded on base ${folded.slice(0, 12)}…, the loaded base is ${loaded.slice(0, 12)}…`
+        : "the habit's manifest does not name the base it was folded on";
+      return info;
+    }
     info.available = bb!.external ? peft : gguf !== undefined;
     if (!apply || !info.available) return info;
     post({ kind: "progress", id: reqId, progress: { phase: "habit" } });
@@ -394,7 +410,9 @@ async function init(o: InitOptions, reqId: number): Promise<ReadyInfo> {
   emptyStore = poucet.snapshot();
   post({ kind: "progress", id: reqId, progress: { phase: "store" } });
   const visit = await restoreStore();
-  const expl = await exploratory(!!o.exploratory, reqId);
+  const expl: ExploratoryInfo = o.lookForHabit === false
+    ? { available: false, applied: false, files: [] }
+    : await exploratory(!!o.exploratory, reqId);
   tick();
   const files = bb.files.map((f) => {
     const expected = m.backbone.files[f.file];

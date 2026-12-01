@@ -543,3 +543,9 @@ dialog {
 #pebble-table td:first-child {
   min-width: 13rem;
 }
+
+/* "Try these": example lines rendered from dev visitor frames (issue #24) */
+.examples { margin-top: 0.5rem; }
+.examples summary { cursor: pointer; }
+.example-list { list-style: none; padding: 0; margin: 0.25rem 0 0.5rem; display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.example-list button { font: inherit; font-size: 0.9em; padding: 0.2rem 0.5rem; border-radius: 0.4rem; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer; text-align: left; }

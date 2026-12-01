@@ -247,6 +247,20 @@ By typing style on the visitor test frames (day path): careful 39.3%, quick 43.9
   keep reading the canonical base (`model=canonical`), so their recorded numbers stay comparable.
   A stored `store.pbs` written with the other model is re-keyed on load (the engine compares the
   base hash).
+- First screen: one line with the build's numbers (about 42% of held-out visitor-style questions
+  answered from what it was told, "does not know yet" otherwise, much worse on freer phrasing, not
+  an assistant) and one saying that Poucet reads and writes English only, in both locales.
+- "Try these" (Talk panel, `web/public/examples.json`): 7 facts and their 7 questions, plus one
+  question about a fact never stated, taken from the dev eval visits (`visitor_world/eval_dev.jsonl`:
+  dev frames only, never test frames or probe items; checked at selection), each answered right by
+  the build on the dev day path. The lines stay in English; the surrounding text is in `en` and
+  `fr`. A click puts a line in the box; the visitor sends it.
+- Habit guard: a habit changes the weights of one base. The page looks for the exploratory habit
+  only when the canonical base is selected (the habits of `exploratory/` were folded on it), and
+  offers it only when the habit's `manifest.json` names the loaded base (`base.sha256` against the
+  engine's `baseSha256`); otherwise nothing is offered and the reason is logged. The engine itself
+  refuses a habit GGUF whose `poucet.habit.base_sha256` is another base's; a PEFT adapter carries no
+  base key, so the manifest check is what guards the webslm path.
 
 ## 6. Jobs and cost
 
