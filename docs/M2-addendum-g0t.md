@@ -35,8 +35,8 @@ The BOS readings reproduce G0t exactly (102.2, 42.1, ratio 2.43).
 
 - Most of G0t's gap was the convention. Read the way both models were trained on human text, the
   main run at step 1,500 has a perplexity 1.11 times the twin's, not 2.43. That is still above the
-  registered bound of 1.05, so G0t would fail on this convention too, narrowly. BLiMP does not
-  change: it scores whole sentences, which do start a text.
+  registered bound of 1.05, so G0t would fail on this convention too, narrowly. BLiMP has no such
+  convention to change: it scores whole sentences, which do start a text.
 - The twin hardly depends on the convention (42.1 against 41.2). The gestating models do (102.2
   against 45.8; 97.6 against 34.0): to them `<|bos|>` announces an episode, not human text.
 - The canonical base, after its whole gestation, is below the twin on raw windows (34.0 against
