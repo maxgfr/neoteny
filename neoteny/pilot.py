@@ -181,10 +181,21 @@ def context(a: PilotArgs) -> dict:
                E_cap=float(g.get("relief_cap", 0.0)), world=probe_world, keep_canon=None, suite_base=None, fisher=None,
                ppl_raw=False)
     if a.recipe == "x":
-        ctx.update(recipe_x(a, data, base, gm, ncfg, blimp_all, dev_docs, dev_toks))
+        # built on first use by a night or an evaluation (`with_recipe`): the day passes do not need it
+        ctx["x_args"] = (gm, blimp_all, dev_docs, dev_toks)
     elif a.recipe != "registered":
         raise ValueError(f"unknown recipe {a.recipe!r} (registered | x)")
     _CTX[key] = ctx
+    return ctx
+
+
+def with_recipe(ctx: dict) -> dict:
+    """The context with the exploratory recipe's suite, replay pool and evaluation items built
+    (once per process); unchanged for the registered recipe."""
+    if "x_args" in ctx:
+        a = ctx["a"]
+        ctx.update(recipe_x(a, ctx["data"], ctx["base"], *ctx["x_args"][:1], ctx["ncfg"], *ctx["x_args"][1:]))
+        del ctx["x_args"]
     return ctx
 
 
@@ -277,7 +288,7 @@ def _views_for(ctx, lin: A.Lineage, spec: A.ArmSpec, S: list[tuple[int, float]],
 
 
 def night_task(a: PilotArgs, arm: str, n: int, src: str) -> dict:
-    ctx = context(a)
+    ctx = with_recipe(context(a))
     spec = A.ARMS[arm]
     lin: A.Lineage = load_pickle(src)
     lin.night = n
@@ -333,7 +344,7 @@ def night_task(a: PilotArgs, arm: str, n: int, src: str) -> dict:
 
 
 def eval_task(a: PilotArgs, arm: str, n: int) -> dict:
-    ctx = context(a)
+    ctx = with_recipe(context(a))
     lin: A.Lineage = load_pickle(state_path(a, arm, n))
     m = bare_copy(ctx["base"]).to(a.device)
     habit = None
