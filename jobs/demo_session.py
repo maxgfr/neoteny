@@ -34,7 +34,7 @@ Sessions:
   passes if its answer is shown and matches the expected value exactly (the question about a fact
   never stated passes if the page says "does not know yet");
 - `--session NAME=FILE` (a JSON list of lines);
-- `--select`: choose the suggested pairs again, by the rule of docs/DEMO-BUILD.md ("Try these").
+- `--select`: choose the suggested pairs again, by the rule of docs/DEMO-BUILD.md (section 7).
   Candidates, in this order: the pairs of `--examples`, then pairs of the dev eval visits (dev
   frames only: a fact line holding one fact never corrected and its question, answered right on
   the dev day path in its own visit, `--dev-rows`; in visit and line order). The list is built
