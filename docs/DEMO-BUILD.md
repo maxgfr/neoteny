@@ -122,6 +122,26 @@ Schedule: 3,000 steps; AdamW peak learning rate 2e-4 (a third of gestation's), 1
 cosine to 2e-5; gold forcing decays from 1 to 0 over the first 15% of steps; stores of 512 pebbles
 (world) and 256 (visitor) from the start; checkpoints at 1,000, 2,000 and 3,000 steps.
 
+Job `6b0e86106c5d61fff192ebf5` (l40sx1, image mode, 2,244 s running, 0.74 s per step). At step
+3,000: open-book value NLL 0.07 nats and memory mass 0.97 at answer tokens (both worlds pooled),
+sentinel loss 0.003 at questions about facts never stated (mass 0.003 there in training).
+
+**Checkpoint selection (dev, by the rule above).** World metrics read on each checkpoint's Q8_0
+export (`jobs/demo_eval.py --parts world`, a10g-small); visitor dev and control read through the
+day path without τ_open, with the canonical base's derived day constants (τ_open not chosen yet).
+
+| | canonical base | step 1,000 | step 2,000 | **step 3,000** |
+|---|---|---|---|---|
+| G0 open EM, dev world (admissible ≥ 79.4%) | 84.4% | 86.1% | 85.7% | **85.9%** |
+| G0 closed EM | 1.0% | 0.8% | 0.6% | 0.8% |
+| canon EM (≥ 88.2%) | 93.4% | 92.2% | 92.0% | **94.3%** |
+| BLiMP, 67,000 pairs (≥ 68.1%) | 70.1% | 69.7% | 70.1% | **70.5%** |
+| human perplexity, memory off (reported) | 50.5 | 55.8 | 53.4 | 55.0 |
+| **visitor dev, day path, no τ_open** (575 answerable questions) | 0.0% | 47.7% | 45.7% | **49.0%** |
+| control (80 dev-world facts), same | 66.2% | 67.5% | 70.0% | 67.5% |
+
+All three checkpoints are admissible; step 3,000 has the highest visitor dev EM and is selected.
+
 ## 3. Read threshold
 
 ## 4. Results
