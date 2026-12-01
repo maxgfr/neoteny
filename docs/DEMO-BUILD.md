@@ -478,3 +478,47 @@ The baseline itself fails W3 on the Python day path of the demo build: one of th
 pebbles is earned (the browser's W3 of M6 read the canonical base). By the rule, W3 must pass, so
 only ring+preB is admissible (control −3.8 points also rules preA out); it beats `base` on visitor
 dev by 2.1 points and is chosen. Its W3 pass is narrow (the other configurations earn one or two).
+
+**Test, read once** (job `6b0eb7476c5d61fff19316fe`, cpu-upgrade, `runs/demo/issue33/test/`), for
+the chosen configuration and `base`:
+
+| | base | ring+preB |
+|---|---|---|
+| visitor test EM (595): day path / without τ_open | 41.7% / 44.5% | 42.0% / 44.2% |
+| corrected facts (120) | 57.5% | 55.0% |
+| "does not know yet" on never-stated questions (240) | 83.3% | 81.2% |
+| memory readout on never-stated questions | 9.6% | 11.7% |
+| line 1 (26): written; gold cosine ≥ τ_open; EM | 100%; 3.8%; 0.0% | 92.3%; 69.2%; 50.0% |
+| line 2 (23): written; EM | 30.4%; 13.0% | 87.0%; 30.4% |
+| line 3 (25): written; EM | 72.0%; 32.0% | 88.0%; 44.0% |
+| lines 4 and later (521): written; EM | 83.5%; 45.5% | 79.1%; 42.0% |
+| M6 probe (314): day path / without τ_open | 8.6% / 15.9% | 11.5% / 17.2% |
+| probe, lines 1 to 3 (48): EM | 6.2% | 14.6% |
+
+**Read.** The cold start is mostly fixed: a fact typed first is read back half of the time on the
+test frames (0% before), lines 2 and 3 about twice as often, and the probe gains 2.9 points. The
+cost is on later lines: the 64 prior values stay in the ring for the whole visit (it holds 512), so
+the write threshold is higher than a visit's own surprises alone would make it, and fewer later
+lines are written (83.5% → 79.1%, EM 45.5% → 42.0%); overall the test EM barely moves (+0.3). On
+test the safety numbers move by slightly more than the 2 points dev allowed: "does not know yet"
+−2.1 points, memory readout +2.1 points, corrected facts −2.5 points. The selection was made on dev
+by the committed rule and ships as chosen; these test numbers are reported, not used.
+
+**On the page** (`web/public/manifest.json`, `coldStart`, the same values as
+`docs/demo/cold_start.json`): `Session.startVisit` (`web/src/session.ts`) seeds the ring of a fresh
+store (`seedRing` of the engine, `Store::seed_ring`) and feeds the preamble as Poucet's own events
+at the start of every visit, as `neoteny.demo.cold_start.start_visit` does on the Python day path;
+the Talk panel shows the preamble as Poucet's, with a note that it is never stored. The canonical
+base (`manifest-canonical.json`) has no cold start: the prior was derived on the demo build. The CI
+replay (`web/tests/session.node.ts`) runs the start of a visit too: the engine and webslm give the
+reference's tokens on the issue's session and the "Try these" session (fixture written by
+`jobs/demo_session.py --manifest`, job `6b0eb75b6c5d61fff193172e`).
+
+On the issue #31 session the trip question is now answered ("mombasa", address cosine 0.823), but
+"Where does Ines live?" now gets "does not know yet": the Lyon line, second, is keyed in a context
+holding the preamble and the trip line, and its cosine falls to 0.547 (0.663 without the cold
+start). Every suggested pair of "Try these" now passes alone in a fresh visit as well as all
+together, so the note no longer asks for an order.
+
+Jobs (cpu-upgrade, $0.03/h): six dev readings (323 to 330 s each), the test reading (435 s) and the
+replay (30 s): 2,428 s running, about $0.02.
