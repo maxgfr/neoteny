@@ -25,6 +25,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import type { Poucet } from "@poucet/web";
 import { EngineBackbone, WebslmBackbone, type Backbone, type WebslmModule } from "../src/backbone.ts";
 import type { Answer, Readout } from "../src/protocol.ts";
 import { decide, MAX_ANSWER_TOKENS, newCut, Session, type Stop } from "../src/session.ts";
@@ -84,7 +85,7 @@ const base = file(m.base.file, m.base.sha256);
 const gates = { ...manifest.gates };
 delete gates.source;
 
-async function start(runtime: string): Promise<{ poucet: InstanceType<PoucetWeb["Poucet"]>; bb: Backbone }> {
+async function start(runtime: string): Promise<{ poucet: Poucet; bb: Backbone }> {
   if (runtime === "engine") return { poucet: web.Poucet.load(base, undefined), bb: new EngineBackbone("poucet-engine") };
   const webslm = (await import(pathToFileURL(resolve(args.webslm!, "dist/index.js")).href)) as WebslmModule;
   const files: Record<string, Uint8Array> = {};
