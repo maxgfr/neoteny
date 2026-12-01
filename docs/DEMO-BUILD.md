@@ -61,7 +61,20 @@ copied verbatim into the fact. Calls: the model always named (`zai/glm-5.3-flash
 prompt from an empty directory, JSON output, at most 2 at a time, at least 1 s apart, with a
 resumable cache keyed by the prompt's sha256; at most 2 retries of a rejected reply.
 
-{DATA_TABLE}
+| Prompts | Attempts | Rejected replies | Relations | Vocabulary values | Frames accepted | Dropped (shared by two relations / probe overlap) | Kept |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 372 | 401 | 35 | 48 (47 with frames in every split) | 1795 values in 29 classes, 40 kin words, 56 animals | 2636 | 24 / 104 | 2508 |
+
+| Kind | train | dev | test |
+|---|---:|---:|---:|
+| fact | 555 | 121 | 121 |
+| question | 552 | 127 | 127 |
+| correction | 540 | 96 | 96 |
+| reversed | 125 | 24 | 24 |
+
+Eval visits: dev 30 visits, 695 lines; questions: 455 about stated facts, 120 about corrected facts, 240 about facts never stated; test 30 visits, 715 lines; questions: 475 about stated facts, 120 about corrected facts, 240 about facts never stated. Mean latency 33 s per reply.
+
+Published in `maxgfr/neoteny-world` under `visitor_world/` (revision `8b3291b57b374e900be1231a4a78f4cc1d7a8154`) with every prompt, every attempt and a section of the dataset card. GLM ran on the owner's Mac (no HF cost): 401 calls.
 
 **Rendering.** A visitor binds each person once (`{kin}`, `{name}`: "my sister Amara") and each pet
 once (`{animal}`, `{pet}`), so all the facts of one visitor agree. A fact fills a fact frame; its
@@ -82,15 +95,15 @@ visitor never stated (no gold answer: they measure the unknown readout).
 (`runs/g0/seed0/ckpt_6000.pt`; same model, same tokenizer) with a fresh AdamW (betas, weight decay
 and clipping of the gates file), bf16 autocast, the same losses as gestation (SPEC §3.5) and one
 more: at a question about a fact never stated, nothing is rewarded at the answer position and the
-sentinel loss `−log α_0` (weight 0.5) asks the port not to read.
+sentinel loss `−log α_0` (weight 0.5) asks the port not to read. Each step has 192 sequences of
+256 tokens (a first sanity run with 256 sequences ran out of GPU memory: the visitor stores add
+pebbles to encode):
 
-Each step has 256 sequences of 256 tokens:
-
-| Part | Sequences | What |
+| Part | Sequences per step | What |
 |---|---:|---|
-| human text | 77 (30%) | store off, as in gestation (replay) |
-| original episodes | 90 (35%) | world episodes of SPEC §3.5 with their in-batch store of 512 pebbles (replay: G0 and canon EM) |
-| visitor episodes | 89 (35%) | below |
+| human text | 58 (30%) | store off, as in gestation (replay) |
+| original episodes | 67 (35%) | world episodes of SPEC §3.5 with their in-batch store of 512 pebbles (replay: G0 and canon EM) |
+| visitor episodes | 67 (35%) | below |
 
 **Visitor episodes** (`neoteny/demo/episodes.py`), in the page's exact format. The page feeds a
 typed line as `line + "\n"`; the day cuts it into events and writes an event as a pebble whose span
@@ -105,7 +118,9 @@ stated (15%), reversed question (5%), the fact in another frame (5%), human line
 in visitor sequences never contain `*`, so a transcript speaker tag ("*CHI:") never follows a
 visitor's question; value tokens are never closed-book targets (as for world facts).
 
-Schedule: {SCHEDULE}
+Schedule: 3,000 steps; AdamW peak learning rate 2e-4 (a third of gestation's), 100 warm-up steps,
+cosine to 2e-5; gold forcing decays from 1 to 0 over the first 15% of steps; stores of 512 pebbles
+(world) and 256 (visitor) from the start; checkpoints at 1,000, 2,000 and 3,000 steps.
 
 ## 3. Read threshold
 
