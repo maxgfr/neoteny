@@ -12,7 +12,9 @@ The authoritative specification is [`docs/SPEC.md`](docs/SPEC.md). Implementatio
 specification are in [`docs/SPEC-NOTES.md`](docs/SPEC-NOTES.md); data provenance is in
 [`docs/DATA.md`](docs/DATA.md); Mac-side gate results are in [`docs/M0.md`](docs/M0.md); the
 gestation of Poucet-30 and its reading gates are in [`docs/M2.md`](docs/M2.md), and the derived
-thresholds and the fold gate G1 in [`docs/M3.md`](docs/M3.md). The base is published as
+thresholds and the fold gate G1 in [`docs/M3.md`](docs/M3.md). Exploratory work outside the
+pre-registration, a night with canon replay and the commit line search, is in
+[`docs/M3b.md`](docs/M3b.md). The base is published as
 [`maxgfr/poucet`](https://huggingface.co/maxgfr/poucet).
 
 ## Quick start
