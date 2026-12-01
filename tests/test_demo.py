@@ -35,7 +35,7 @@ RAW = [
     *({"relation": "relative_city", "kind": "question", "style": s, "frame": f} for s, f in [
         ("careful", "Where does my {kin} live?"), ("careful", "Which town is my {kin} in?"),
         ("careful", "Where does {name} live?"), ("quick", "where does my {kin} live now?"),
-        ("quick", "wheres my {kin} living"), ("quick", "which city is my {kin} in?")]),
+        ("quick", "wheres my {kin} living?"), ("quick", "which city is my {kin} in?")]),
     *({"relation": "relative_city", "kind": "correction", "style": s, "frame": f} for s, f in [
         ("careful", "Actually, my {kin} moved to {value}."), ("quick", "update: my {kin} is in {value} now"),
         ("careful", "Correction: my {kin} lives in {value}.")]),
@@ -155,7 +155,7 @@ def builder(world, tok):
         pytest.skip("GLM frames not generated")
     schema = load_schema()
     bank = load_frames(seed=20261130)
-    _, worlds = generate_worlds(schema, 20261130, {"train": (300, 600), "canon": (60, 120), "dev": (10, 20), "test": (10, 20)})
+    _, worlds = generate_worlds(schema, 20261130, {"train": (600, 1500), "canon": (150, 400), "dev": (30, 60), "test": (30, 60)})
     human = HumanText(np.asarray(tok.encode("hello there, *CHI: how are you today?\n") * 200, dtype=np.uint16), tok.encode("\n")[0])
     return DemoEpisodeBuilder(tok, schema, bank, worlds["train"], worlds["canon"], human, seq_len=64, seed=0, world=world[0],
                               n_visitor=4, visitor_store=24, visitor_seqs_per_group=2, visitor_facts=6, visitor_unknown=3)
