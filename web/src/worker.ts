@@ -6,8 +6,10 @@
 import initPoucet, { Poucet } from "@poucet/web";
 import poucetWasmUrl from "../../target/wasm-pkg/poucet_web_bg.wasm?url";
 import { type Backbone, EngineBackbone, type PlannedSegment, WebslmBackbone } from "./backbone";
-import { type ColdStart, MAX_ANSWER_TOKENS, Session } from "./session";
+import { StaticEmbedder } from "./embed";
+import { type ChatMode, type ColdStart, MAX_ANSWER_TOKENS, Session } from "./session";
 import type {
+  Addressed,
   Answer,
   BenchResult,
   EventReport,
@@ -40,6 +42,25 @@ interface Manifest {
   gates: Record<string, number | boolean | string>;
   /** The start of a visit (issue #33): ring prior and Poucet's preamble. */
   coldStart?: ColdStart & { source?: string };
+  /** Chat mode (issue #38, docs/DEMO-BUILD.md section 9). */
+  chat?: ChatManifest;
+}
+
+/** Chat mode as the manifest ships it: whether it is the default, its start of a visit, and the
+ * static embedding model that addresses the store by meaning. */
+interface ChatManifest {
+  source?: string;
+  default: boolean;
+  writeEveryStatement: boolean;
+  coldStart?: ColdStart;
+  address?: {
+    repo: string;
+    revision: string;
+    license: string;
+    files: Record<string, { sha256: string; bytes: number }>;
+    tauEmb: number;
+    topK: number;
+  };
 }
 
 let poucet: Poucet | undefined;
@@ -50,6 +71,8 @@ let saveTimer: ReturnType<typeof setTimeout> | undefined;
 let busy: Promise<unknown> = Promise.resolve();
 let sess: Session | undefined;
 let emptyStore: Uint8Array | undefined;
+/** The start of a visit of the mode in use (stream: issue #33; chat: issue #38). */
+let cold: ColdStart | undefined;
 
 const post = (m: WorkerMessage) => self.postMessage(m);
 
@@ -78,7 +101,7 @@ async function feed(text: string, origin: "user" | "world"): Promise<EventReport
   return out;
 }
 
-async function ask(question: string, max: number, reqId: number): Promise<{ open: Answer; closed: Answer }> {
+async function ask(question: string, max: number, reqId: number): Promise<{ open: Answer; closed: Answer; address?: Addressed[] }> {
   return session().ask(question, max, (lane, token) => post({ kind: "token", id: reqId, lane, token }));
 }
 
@@ -172,7 +195,7 @@ async function restoreBytes(bytes: Uint8Array): Promise<void> {
   await session().run(p.planRestore(bytes) as PlannedSegment[], "scratch");
   p.restore(bytes);
   // a fresh store (reset, or a file saved before it held anything) gets the ring prior
-  session().seedRing(manifest?.coldStart);
+  session().seedRing(cold);
 }
 
 async function restoreStore(): Promise<VisitReport> {
@@ -298,6 +321,19 @@ async function exploratory(want: string | undefined, reqId: number): Promise<Exp
 
 // ------------------------------------------------------------------ start
 
+/** The static embedding model of chat mode, from the Hub at the manifest's revision (files cached
+ * in OPFS and checked against their sha256). */
+async function loadEmbedder(a: NonNullable<ChatManifest["address"]>, reqId: number): Promise<StaticEmbedder> {
+  const hub = `https://huggingface.co/${a.repo}/resolve/${a.revision}/`;
+  const files: Record<string, Uint8Array> = {};
+  for (const [f, x] of Object.entries(a.files)) {
+    files[f] = await cachedDownload(hub + f, `embed-${x.sha256}-${f}`, x.sha256, x.bytes, (l, t) =>
+      post({ kind: "progress", id: reqId, progress: { phase: "embedder", loaded: l, total: t } }),
+    );
+  }
+  return StaticEmbedder.fromFiles(files as Parameters<typeof StaticEmbedder.fromFiles>[0]);
+}
+
 async function init(o: InitOptions, reqId: number): Promise<ReadyInfo> {
   clockOffset = o.clockOffset ?? 0;
   const mres = await fetch(o.manifestUrl);
@@ -321,7 +357,18 @@ async function init(o: InitOptions, reqId: number): Promise<ReadyInfo> {
   const gates = { ...manifest.gates, ...(o.gates ?? {}) };
   delete (gates as Record<string, unknown>).source;
   poucet.setGates(gates);
-  sess = new Session(poucet, bb, tick);
+  const chat = manifest.chat;
+  const mode: "chat" | "stream" = chat && (o.mode === "chat" || (o.mode !== "stream" && chat.default)) ? "chat" : "stream";
+  let chatMode: ChatMode | undefined;
+  if (mode === "chat" && chat) {
+    chatMode = { writeAll: chat.writeEveryStatement };
+    if (chat.address) {
+      const embedder = await loadEmbedder(chat.address, reqId);
+      chatMode.address = { embedder, tau: chat.address.tauEmb, topK: chat.address.topK };
+    }
+  }
+  cold = mode === "chat" ? chat?.coldStart : manifest.coldStart;
+  sess = new Session(poucet, bb, tick, chatMode);
   tick();
   await sess.resetContext("main");
   emptyStore = poucet.snapshot();
@@ -330,8 +377,9 @@ async function init(o: InitOptions, reqId: number): Promise<ReadyInfo> {
   const expl: ExploratoryInfo = o.lookForHabit === false
     ? { available: false, applied: false, files: [], habits: [] }
     : await exploratory(o.exploratory, reqId);
-  // the visit starts: ring prior on a fresh store, then Poucet's preamble (issue #33)
-  await sess.startVisit(manifest.coldStart);
+  // the visit starts: ring prior on a fresh store, then Poucet's preamble (issue #33; chat mode,
+  // issue #38: no ring prior, its writes do not go through the gate)
+  await sess.startVisit(cold);
   tick();
   const files = bb.files.map((f) => {
     const expected = m.backbone.files[f.file];
@@ -351,7 +399,12 @@ async function init(o: InitOptions, reqId: number): Promise<ReadyInfo> {
     store: summary(),
     gates: gates as Record<string, number | boolean>,
     exploratory: expl,
-    preamble: manifest.coldStart?.preamble,
+    preamble: cold?.preamble,
+    mode,
+    chatAvailable: !!chat,
+    address: mode === "chat" && chat?.address
+      ? { repo: chat.address.repo, revision: chat.address.revision, license: chat.address.license, tau: chat.address.tauEmb }
+      : undefined,
   };
 }
 

@@ -12,14 +12,19 @@
 // 2. the session of issue #31 and the "Try these" session (every suggested fact, then every
 //    suggested question, in one visit) give the reference's answers: same pebbles written, same
 //    "does not know yet" flags, same answer tokens, memory on and off;
-// 3. every suggested question passes in that session: its answer is shown and matches
-//    examples.json exactly (the question about a fact never stated: "does not know yet").
+// 3. every suggested question passes in that session, in the page's default mode: its answer is
+//    shown and matches examples.json exactly (the question about a fact never stated: "does not
+//    know yet");
+// 4. chat mode (issue #38), when the manifest has one: the static embedder (src/embed.ts) gives the
+//    token ids of the Python reference (fixtures/embed_tokens.json), and checks 2 and 3 hold in chat
+//    mode too (every statement written, the read set of a question chosen by meaning: the same
+//    pebbles as the reference).
 //
 //   node --experimental-transform-types tests/session.node.ts --pkg ../target/wasm-pkg/node \
 //     --webslm ../target/webslm --models DIR [--runtimes engine,webslm,webslm:f32,webslm:q8:f32] [--out FILE]
 //
 // DIR holds the manifest's base file and backbone files (downloaded by CI from the Hub at the
-// manifest's revision).
+// manifest's revision), and the files of chat mode's embedding model (`chat.address.files`).
 
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -29,7 +34,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import type { Poucet } from "@poucet/web";
 import { EngineBackbone, WebslmBackbone, type Backbone, type WebslmModule } from "../src/backbone.ts";
 import type { Answer, Readout } from "../src/protocol.ts";
-import { decide, MAX_ANSWER_TOKENS, newCut, Session, type Stop } from "../src/session.ts";
+import { StaticEmbedder } from "../src/embed.ts";
+import { type ChatMode, decide, MAX_ANSWER_TOKENS, newCut, Session, type Stop } from "../src/session.ts";
 
 type PoucetWeb = typeof import("@poucet/web");
 
@@ -44,6 +50,7 @@ const manifest = json(resolve(here, "../public/manifest.json"));
 const examples = json(resolve(here, "../public/examples.json"));
 const reference = json(resolve(here, "fixtures/demo_sessions.json"));
 const cutCases = json(resolve(here, "fixtures/answer_cut.json"));
+const embedCases = json(resolve(here, "fixtures/embed_tokens.json"));
 
 const failures: string[] = [];
 const check = (ok: boolean, what: string) => {
@@ -72,8 +79,8 @@ for (const c of cutCases.cases as { name: string; pieces: string[]; readouts: Re
 
 // ------------------------------------------------------------------ 2. the sessions
 
-function file(name: string, sha256: string): Uint8Array {
-  const b = new Uint8Array(readFileSync(resolve(args.models!, name)));
+function file(name: string, sha256: string, dir = ""): Uint8Array {
+  const b = new Uint8Array(readFileSync(resolve(args.models!, dir, name)));
   const h = createHash("sha256").update(b).digest("hex");
   if (h !== sha256) throw new Error(`${name}: sha256 ${h}, expected ${sha256}`);
   return b;
@@ -103,9 +110,48 @@ async function start(runtime: string): Promise<{ poucet: Poucet; bb: Backbone }>
   return { poucet: web.Poucet.loadPort(base), bb };
 }
 
+// ------------------------------------------------------------------ 4. the static embedder
+
+const chat = manifest.chat as
+  | {
+      default: boolean;
+      writeEveryStatement: boolean;
+      coldStart?: { ringPrior?: number[]; preamble?: string };
+      address?: { files: Record<string, { sha256: string }>; tauEmb: number; topK: number; repo: string; revision: string };
+    }
+  | undefined;
+let chatMode: ChatMode | undefined;
+if (chat) {
+  chatMode = { writeAll: chat.writeEveryStatement };
+  if (chat.address) {
+    const f = chat.address.files;
+    check(
+      embedCases.repo === chat.address.repo && embedCases.revision === chat.address.revision,
+      "fixtures/embed_tokens.json was not written for the embedding model of public/manifest.json",
+    );
+    const embedder = StaticEmbedder.fromFiles({
+      "tokenizer.json": file("tokenizer.json", f["tokenizer.json"]!.sha256, chat.address.repo),
+      "model.safetensors": file("model.safetensors", f["model.safetensors"]!.sha256, chat.address.repo),
+      "config.json": file("config.json", f["config.json"]!.sha256, chat.address.repo),
+    });
+    for (const c of embedCases.cases as { text: string; ids: number[] }[]) {
+      const got = embedder.ids(c.text);
+      check(JSON.stringify(got) === JSON.stringify(c.ids), `embed ids of ${JSON.stringify(c.text)}: ${JSON.stringify(got)}, reference ${JSON.stringify(c.ids)}`);
+    }
+    chatMode.address = { embedder, tau: chat.address.tauEmb, topK: chat.address.topK };
+  }
+}
+check(!!chat === !!reference.chat_mode, "fixtures/demo_sessions.json and public/manifest.json disagree on chat mode");
+check(
+  !chat || JSON.stringify(reference.chat_mode?.chat) === JSON.stringify(chat),
+  "fixtures/demo_sessions.json was not written with the chat block of public/manifest.json",
+);
+const defaultMode = chat?.default ? "chat" : "stream";
+
 interface Ref {
   line: string;
   wrote?: number;
+  by_meaning?: number[];
   open?: { unknown: boolean; answer: string; ids: number[]; stop: string };
   closed?: { unknown: boolean; answer: string; ids: number[]; stop: string };
   expected?: string | null;
@@ -116,19 +162,19 @@ const norm = (s: string) =>
 const show = (a: Answer) => (a.unknown ? "does not know yet" : a.text.trim());
 
 /** One fresh visit, as the page: the Worker's init (gates, clock, `<|bos|>`), then each line. */
-async function replay(runtime: string, lines: string[]): Promise<Record<string, unknown>[]> {
+async function replay(runtime: string, lines: string[], mode: "stream" | "chat"): Promise<Record<string, unknown>[]> {
   const { poucet, bb } = await start(runtime);
   poucet.setGates(gates);
   let clock = reference.clock as number;
-  const s = new Session(poucet, bb, () => poucet.setClock(clock));
+  const s = new Session(poucet, bb, () => poucet.setClock(clock), mode === "chat" ? chatMode : undefined);
   s.tick();
-  await s.startVisit(manifest.coldStart);
+  await s.startVisit(mode === "chat" ? chat!.coldStart : manifest.coldStart);
   const out: Record<string, unknown>[] = [];
   for (const line of lines) {
     clock += reference.clock_step as number;
     if (line.endsWith("?")) {
-      const { open, closed } = await s.ask(line);
-      out.push({ line, open, closed });
+      const { open, closed, address } = await s.ask(line);
+      out.push({ line, open, closed, address });
     } else {
       const reps = await s.feed(`${line}\n`, "user");
       out.push({ line, wrote: reps.filter((r) => r.wrote !== undefined).length });
@@ -152,22 +198,39 @@ check(
   "fixtures/demo_sessions.json was not written with the start of a visit of public/manifest.json (coldStart)",
 );
 
+const modes: { mode: "stream" | "chat"; sessions: Record<string, Ref[]> }[] = [{ mode: "stream", sessions: reference.sessions }];
+if (reference.chat_mode) modes.push({ mode: "chat", sessions: reference.chat_mode.sessions });
+
+const runs = modes.flatMap((m) => Object.entries(sessions).map(([name, lines]) => ({ ...m, name, lines })));
+
 for (const runtime of runtimes) {
-  for (const [name, lines] of Object.entries(sessions)) {
+  for (const { mode, sessions: refs, name, lines } of runs) {
     const t0 = performance.now();
-    const got = await replay(runtime, lines);
-    const ref = reference.sessions[name] as Ref[];
+    const got = await replay(runtime, lines, mode);
+    const ref = refs[name]!;
+    check(
+      JSON.stringify(ref.map((x) => x.line)) === JSON.stringify(lines),
+      `fixtures/demo_sessions.json (${mode}) was not written for the lines of session ${name}`,
+    );
     const rows = [];
     for (let i = 0; i < got.length; i++) {
       const g = got[i]!;
       const r = ref[i]!;
-      const where = `${runtime} ${name} "${r.line}"`;
+      const where = `${runtime} ${mode} ${name} "${r.line}"`;
       if (r.wrote !== undefined) {
         check(g.wrote === r.wrote, `${where}: wrote ${g.wrote} pebbles, reference ${r.wrote}`);
         rows.push({ line: r.line, wrote: g.wrote, reference: r.wrote });
         continue;
       }
       const row: Record<string, unknown> = { line: r.line };
+      if (mode === "chat" && chatMode?.address) {
+        const ids = ((g.address as { pebble: string }[] | undefined) ?? []).map((x) => Number(x.pebble));
+        check(
+          JSON.stringify(ids) === JSON.stringify(r.by_meaning ?? []),
+          `${where}: read set by meaning ${JSON.stringify(ids)}, reference ${JSON.stringify(r.by_meaning)}`,
+        );
+        row.by_meaning = ids;
+      }
       for (const lane of ["open", "closed"] as const) {
         const a = g[lane] as Answer;
         const want = r[lane]!;
@@ -179,7 +242,7 @@ for (const runtime of runtimes) {
         );
         row[lane] = { page: show(a), stop: a.stop, reference: want.unknown ? "does not know yet" : want.answer.trim() };
       }
-      if (name === "examples_together") {
+      if (name === "examples_together" && mode === defaultMode) {
         const exp = examples.expected[r.line] as string | null;
         const a = g.open as Answer;
         const ok = exp === null ? a.unknown : !a.unknown && norm(a.text) === norm(exp);
@@ -188,8 +251,8 @@ for (const runtime of runtimes) {
       }
       rows.push(row);
     }
-    report[`${runtime}/${name}`] = rows;
-    console.log(`${runtime} ${name} (${((performance.now() - t0) / 1000).toFixed(1)} s)`);
+    report[`${runtime}/${mode}/${name}`] = rows;
+    console.log(`${runtime} ${mode} ${name} (${((performance.now() - t0) / 1000).toFixed(1)} s)`);
     for (const row of rows) console.log("  " + JSON.stringify(row));
   }
 }

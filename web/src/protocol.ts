@@ -16,6 +16,14 @@ export interface InitOptions {
   exploratory?: string;
   /** Look for an exploratory habit at all (only with the canonical base: the habits were folded on it). */
   lookForHabit?: boolean;
+  /** Chat mode or the stream path (issue #38); the manifest's default when absent. */
+  mode?: "chat" | "stream";
+}
+
+/** A pebble of the read set chosen by meaning (chat mode, issue #38), with its embedding cosine. */
+export interface Addressed {
+  pebble: string;
+  cos: number;
 }
 
 /** One exploratory habit file: the habit after a given night of one exploratory set. */
@@ -148,6 +156,12 @@ export interface ReadyInfo {
   exploratory: ExploratoryInfo;
   /** Poucet's own preamble, fed at the start of the visit (issue #33), if the model has one. */
   preamble?: string;
+  /** Chat mode (every statement written, issue #38) or the stream path (the write gate). */
+  mode: "chat" | "stream";
+  /** The model's manifest offers chat mode. */
+  chatAvailable: boolean;
+  /** The static embedding model that chooses what a question reads (chat mode). */
+  address?: { repo: string; revision: string; license: string; tau: number };
 }
 
 export type Request =
@@ -168,7 +182,7 @@ export type Request =
   | { type: "fillRandom"; live: number };
 
 export type Progress = {
-  phase: "base" | "backbone" | "engine" | "store" | "habit";
+  phase: "base" | "backbone" | "engine" | "store" | "habit" | "embedder";
   loaded?: number;
   total?: number;
 };

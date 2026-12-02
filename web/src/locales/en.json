@@ -131,5 +131,9 @@
   "intro.english": "Poucet reads and writes English only: type your lines in English, even when this page is in another language.",
   "settings.model": "Model",
   "settings.model.demo": "demo build (maxgfr/poucet-demo, exploratory, not pre-registered)",
-  "settings.model.canonical": "canonical base (maxgfr/poucet, pre-registered)"
+  "settings.model.canonical": "canonical base (maxgfr/poucet, pre-registered)",
+  "load.embedder": "Embedding model (chooses what a question reads)",
+  "talk.mode.chat": "Chat mode: every line you state is kept as a pebble, and the pebbles' credit decides what stays. A small embedding model ({repo}, {license} licence) picks the pebbles a question reads; Poucet's own memory then points at the answer inside them. The stream mode of earlier versions is at ?mode=stream.",
+  "talk.mode.stream": "Stream mode: a line is kept as a pebble only when it surprises Poucet, and Poucet's own address picks what a question reads. Chat mode (every line kept, an embedding model picks what a question reads) is at ?mode=chat.",
+  "footer.address": "Address by meaning"
 }

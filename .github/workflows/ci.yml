@@ -193,7 +193,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: target/models
-          key: demo-model-${{ steps.model.outputs.repo }}-${{ steps.model.outputs.revision }}
+          key: demo-model-${{ steps.model.outputs.repo }}-${{ steps.model.outputs.revision }}-${{ hashFiles('web/public/manifest.json') }}
       - name: download the model files
         env:
           REPO: ${{ steps.model.outputs.repo }}
@@ -203,6 +203,16 @@ jobs:
           for f in $(jq -r '.model.base.file, (.model.backbone.files | keys[])' web/public/manifest.json); do
             test -f "target/models/$f" || curl -sSfL --retry 3 -o "target/models/$f" "https://huggingface.co/$REPO/resolve/$REVISION/$f"
           done
+          # chat mode's static embedding model (issue #38), under its repository's name
+          if jq -e '.chat.address' web/public/manifest.json > /dev/null; then
+            ER=$(jq -r .chat.address.repo web/public/manifest.json)
+            EV=$(jq -r .chat.address.revision web/public/manifest.json)
+            mkdir -p "target/models/$ER"
+            for f in $(jq -r '.chat.address.files | keys[]' web/public/manifest.json); do
+              test -f "target/models/$ER/$f" || curl -sSfL --retry 3 -o "target/models/$ER/$f" "https://huggingface.co/$ER/resolve/$EV/$f"
+            done
+            ls -l "target/models/$ER"
+          fi
           ls -l target/models
       - name: replay (reference engine and webslm on the CPU)
         working-directory: web
