@@ -16,6 +16,7 @@ import type {
   ExploratoryHabit,
   ExploratoryInfo,
   InitOptions,
+  Mode,
   PebbleView,
   ReadyInfo,
   Request,
@@ -42,8 +43,10 @@ interface Manifest {
   gates: Record<string, number | boolean | string>;
   /** The start of a visit (issue #33): ring prior and Poucet's preamble. */
   coldStart?: ColdStart & { source?: string };
-  /** Chat mode (issue #38, docs/DEMO-BUILD.md section 9). */
+  /** Chat mode (issue #38, docs/DEMO-BUILD.md section 9): every statement written, Poucet's address. */
   chat?: ChatManifest;
+  /** Chat mode by meaning (issue #38): every statement written, the read set chosen by a static embedding. */
+  chatMeaning?: ChatManifest;
 }
 
 /** Chat mode as the manifest ships it: whether it is the default, its start of a visit, and the
@@ -357,17 +360,20 @@ async function init(o: InitOptions, reqId: number): Promise<ReadyInfo> {
   const gates = { ...manifest.gates, ...(o.gates ?? {}) };
   delete (gates as Record<string, unknown>).source;
   poucet.setGates(gates);
-  const chat = manifest.chat;
-  const mode: "chat" | "stream" = chat && (o.mode === "chat" || (o.mode !== "stream" && chat.default)) ? "chat" : "stream";
+  // the mode asked for if the manifest offers it, else the manifest's default (issue #38)
+  const offered: Record<Mode, ChatManifest | undefined> = { stream: undefined, chat: manifest.chat, "chat-meaning": manifest.chatMeaning };
+  const fallback: Mode = manifest.chat?.default ? "chat" : manifest.chatMeaning?.default ? "chat-meaning" : "stream";
+  const mode: Mode = (o.mode && (o.mode === "stream" || offered[o.mode]) ? o.mode : undefined) ?? fallback;
+  const chat = offered[mode];
   let chatMode: ChatMode | undefined;
-  if (mode === "chat" && chat) {
+  if (chat) {
     chatMode = { writeAll: chat.writeEveryStatement };
     if (chat.address) {
       const embedder = await loadEmbedder(chat.address, reqId);
       chatMode.address = { embedder, tau: chat.address.tauEmb, topK: chat.address.topK };
     }
   }
-  cold = mode === "chat" ? chat?.coldStart : manifest.coldStart;
+  cold = chat ? chat.coldStart : manifest.coldStart;
   sess = new Session(poucet, bb, tick, chatMode);
   tick();
   await sess.resetContext("main");
@@ -401,8 +407,8 @@ async function init(o: InitOptions, reqId: number): Promise<ReadyInfo> {
     exploratory: expl,
     preamble: cold?.preamble,
     mode,
-    chatAvailable: !!chat,
-    address: mode === "chat" && chat?.address
+    chatAvailable: !!(manifest.chat || manifest.chatMeaning),
+    address: chat?.address
       ? { repo: chat.address.repo, revision: chat.address.revision, license: chat.address.license, tau: chat.address.tauEmb }
       : undefined,
   };

@@ -35,7 +35,7 @@ Sessions:
   never stated passes if the page says "does not know yet");
 - `--session NAME=FILE` (a JSON list of lines);
 - `--select`: choose the suggested pairs again, by the rule of docs/DEMO-BUILD.md (section 7), in
-  the page's default mode (`--manifest`: chat mode if its `chat.default` is true).
+  the page's default mode (`--manifest`: a chat mode if its block's `default` is true).
   Candidates, in this order: the pairs of `--examples`, then pairs of the dev eval visits (dev
   frames only: a fact line holding one fact never corrected and its question, answered right on
   the dev day path in its own visit, `--dev-rows`; in visit and line order). The list is built
@@ -45,12 +45,14 @@ Sessions:
   Relations and named persons or pets are never repeated. Writes `<out>/examples.json`.
 
 Modes (issue #38): with `--manifest`, the sessions are replayed on the stream path (the manifest's
-`coldStart`, the write gate, Poucet's address) and, if the manifest has a `chat` block, in chat
-mode too (every statement written; its own start of a visit; the read set of a question chosen
-by the static embedding of `chat.address` at `tauEmb`, neoteny.demo.embed).
+`coldStart`, the write gate, Poucet's address) and in each chat mode the manifest has: `chat`
+(every statement written, its own start of a visit, Poucet's address) and `chatMeaning` (the
+same, the read set of a question chosen by the static embedding of its `address` at `tauEmb`,
+neoteny.demo.embed).
 
 Outputs: `<out>/sessions.json`, `<out>/reference.json` (the answers of every session, compact:
-the reference the page's replay in CI is held to; chat mode under `chat_mode`) and one line per
+the reference the page's replay in CI is held to; the chat modes under `chat_mode` and
+`chat_meaning_mode`) and one line per
 session in the log (`SESSION {...}`).
 
     uv run scripts/launch.py jobs/demo_session.py --ref <commit> -- --out /mnt/runs/demo/issue31 --issue31 \\
@@ -324,15 +326,21 @@ def main() -> None:
     model, tok = b.model.float().eval(), b.tokenizer
     out = Path(a.out)
     modes: dict[str, Replay] = {"stream": Replay(model, tok, consts, readout_c, a.clock, manifest.get("coldStart"))}
-    chat = manifest.get("chat")
-    if chat:
+    # the chat modes (issue #38): manifest block, page mode, reference key
+    chat_blocks = {"chat": ("chat", "chat_mode"), "chat-meaning": ("chatMeaning", "chat_meaning_mode")}
+    default = "stream"
+    for mode, (key, _) in chat_blocks.items():
+        chat = manifest.get(key)
+        if not chat:
+            continue
         ad = chat.get("address")
         emb = None
         if ad:
             emb = StaticEmbedder.from_hub(ad["repo"], ad["revision"], {f: x["sha256"] for f, x in ad["files"].items()})
-        modes["chat"] = Replay(model, tok, consts, readout_c, a.clock, chat.get("coldStart"), write_all=chat["writeEveryStatement"],
-                               embedder=emb, tau_emb=ad["tauEmb"] if ad else None, top_k=ad["topK"] if ad else 4)
-    default = "chat" if chat and chat.get("default") else "stream"
+        modes[mode] = Replay(model, tok, consts, readout_c, a.clock, chat.get("coldStart"), write_all=chat["writeEveryStatement"],
+                             embedder=emb, tau_emb=ad["tauEmb"] if ad else None, top_k=ad["topK"] if ad else 4)
+        if chat.get("default") and default == "stream":
+            default = mode
     examples = json.loads(load_text(a.examples)) if a.examples else None
     selection = None
     if examples is not None and a.select:
@@ -391,8 +399,9 @@ def main() -> None:
     ref = {"about": "Reference answers of jobs/demo_session.py (the Python day path) for web/tests/session.node.ts",
            "model_repo": a.model_repo, "model_revision": a.model_revision, "clock": a.clock, "clock_step": 20,
            "default_mode": default, "cold_start": manifest.get("coldStart"), "sessions": ref_of(by_mode["stream"])}
-    if "chat" in by_mode:
-        ref["chat_mode"] = {"chat": chat, "sessions": ref_of(by_mode["chat"])}
+    for mode, (key, ref_key) in chat_blocks.items():
+        if mode in by_mode:
+            ref[ref_key] = {"chat": manifest[key], "sessions": ref_of(by_mode[mode])}
     write_json(out / "reference.json", ref, indent=1)
     print("PASS", json.dumps(summary["examples_together_pass"]), flush=True)
 

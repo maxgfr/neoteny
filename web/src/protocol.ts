@@ -4,6 +4,10 @@ export type Runtime = "webslm" | "engine";
 export type Device = "auto" | "cpu" | "webgpu";
 export type Readout = "memory" | "habit" | "unknown";
 
+/** How the page writes and reads (issue #38): the write gate and Poucet's address (`stream`), every
+ * statement written (`chat`), and the read set chosen by a static embedding too (`chat-meaning`). */
+export type Mode = "stream" | "chat" | "chat-meaning";
+
 export interface InitOptions {
   manifestUrl: string;
   runtime: Runtime;
@@ -16,8 +20,8 @@ export interface InitOptions {
   exploratory?: string;
   /** Look for an exploratory habit at all (only with the canonical base: the habits were folded on it). */
   lookForHabit?: boolean;
-  /** Chat mode or the stream path (issue #38); the manifest's default when absent. */
-  mode?: "chat" | "stream";
+  /** Chat mode, chat mode by meaning or the stream path (issue #38); the manifest's default when absent. */
+  mode?: Mode;
 }
 
 /** A pebble of the read set chosen by meaning (chat mode, issue #38), with its embedding cosine. */
@@ -156,11 +160,11 @@ export interface ReadyInfo {
   exploratory: ExploratoryInfo;
   /** Poucet's own preamble, fed at the start of the visit (issue #33), if the model has one. */
   preamble?: string;
-  /** Chat mode (every statement written, issue #38) or the stream path (the write gate). */
-  mode: "chat" | "stream";
-  /** The model's manifest offers chat mode. */
+  /** Chat mode (every statement written, issue #38), chat mode by meaning, or the stream path (the write gate). */
+  mode: Mode;
+  /** The model's manifest offers a chat mode. */
   chatAvailable: boolean;
-  /** The static embedding model that chooses what a question reads (chat mode). */
+  /** The static embedding model that chooses what a question reads (chat mode by meaning). */
   address?: { repo: string; revision: string; license: string; tau: number };
 }
 

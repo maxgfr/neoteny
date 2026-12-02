@@ -107,5 +107,39 @@
       42.44846725463867
     ],
     "preamble": "Hi! I'm Poucet, a small model with a memory of pebbles.\nTell me a few things about yourself, the people around you and your pets, and I will try to remember them.\n"
+  },
+  "chat": {
+    "source": "issue #38 (docs/DEMO-BUILD.md section 9), at ?mode=chat: every statement is written as a pebble (the write gate bypassed; credit decides what stays); Poucet's own address and tau_open choose what a question reads; Poucet's preamble without the ring prior. Visitor test 55.3% against 42.0% for the stream path and probe 13.1% against 11.5%, but on questions about facts never stated it says \"does not know yet\" 2.5 points less often and reads memory out 2.9 points more often, outside the 2-point margins of the rule, so it is not the default",
+    "default": false,
+    "writeEveryStatement": true,
+    "coldStart": {
+      "preamble": "Hi! I'm Poucet, a small model with a memory of pebbles.\nTell me a few things about yourself, the people around you and your pets, and I will try to remember them.\n"
+    }
+  },
+  "chatMeaning": {
+    "source": "issue #38 (docs/DEMO-BUILD.md section 9), at ?mode=chat-meaning: every statement is written as a pebble; the read set of a question is chosen by the static embedding model below, at most topK live pebbles at or above tauEmb (derived on dev by the two-sided rule); no ring prior, no preamble. The configuration chosen on dev (chat+emb-nopre); it was not admissible as the default (control EM and gate W3 on dev; visitor test 21.7% against 42.0%)",
+    "default": false,
+    "writeEveryStatement": true,
+    "address": {
+      "repo": "minishlab/potion-base-8M",
+      "revision": "bf8b056651a2c21b8d2565580b8569da283cab23",
+      "license": "MIT",
+      "files": {
+        "config.json": {
+          "sha256": "2a6ac0e9aaa356a68a5688070db78fc3a464fefe85d2f06a1905ce3718687553",
+          "bytes": 202
+        },
+        "tokenizer.json": {
+          "sha256": "e67e803f624fb4d67dea1c730d06e1067e1b14d830e2c2202569e3ef0f70bb50",
+          "bytes": 683666
+        },
+        "model.safetensors": {
+          "sha256": "f65d0f325faadc1e121c319e2faa41170d3fa07d8c89abd48ca5358d9a223de2",
+          "bytes": 30236760
+        }
+      },
+      "tauEmb": 0.4977132932001571,
+      "topK": 4
+    }
   }
 }

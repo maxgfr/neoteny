@@ -133,7 +133,8 @@
   "settings.model.demo": "demo build (maxgfr/poucet-demo, exploratory, not pre-registered)",
   "settings.model.canonical": "canonical base (maxgfr/poucet, pre-registered)",
   "load.embedder": "Embedding model (chooses what a question reads)",
-  "talk.mode.chat": "Chat mode: every line you state is kept as a pebble, and the pebbles' credit decides what stays. A small embedding model ({repo}, {license} licence) picks the pebbles a question reads; Poucet's own memory then points at the answer inside them. The stream mode of earlier versions is at ?mode=stream.",
-  "talk.mode.stream": "Stream mode: a line is kept as a pebble only when it surprises Poucet, and Poucet's own address picks what a question reads. Chat mode (every line kept, an embedding model picks what a question reads) is at ?mode=chat.",
+  "talk.mode.chat": "Chat mode: every line you state is kept as a pebble, and the pebbles' credit decides what stays; Poucet's own address picks what a question reads. It reads back more of what you told it than stream mode, but about something it was never told it says \"does not know yet\" a little less often, so it is not the default. Stream mode is at ?mode=stream; a variant where an embedding model picks what a question reads is at ?mode=chat-meaning.",
+  "talk.mode.chatMeaning": "Chat mode by meaning: every line you state is kept as a pebble, and the pebbles' credit decides what stays. A small embedding model ({repo}, {license} licence) picks the pebbles a question reads; Poucet's own memory then points at the answer inside them. It reads back less of what you told it than the other modes. Stream mode is at ?mode=stream, chat mode at ?mode=chat.",
+  "talk.mode.stream": "Stream mode: a line is kept as a pebble only when it surprises Poucet, and Poucet's own address picks what a question reads. Chat mode (every line kept) is at ?mode=chat; with an embedding model picking what a question reads, at ?mode=chat-meaning.",
   "footer.address": "Address by meaning"
 }

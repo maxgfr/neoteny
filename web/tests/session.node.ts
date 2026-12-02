@@ -15,16 +15,18 @@
 // 3. every suggested question passes in that session, in the page's default mode: its answer is
 //    shown and matches examples.json exactly (the question about a fact never stated: "does not
 //    know yet");
-// 4. chat mode (issue #38), when the manifest has one: the static embedder (src/embed.ts) gives the
-//    token ids of the Python reference (fixtures/embed_tokens.json), and checks 2 and 3 hold in chat
-//    mode too (every statement written, the read set of a question chosen by meaning: the same
-//    pebbles as the reference).
+// 4. the chat modes (issue #38), those the manifest has: checks 2 and 3 hold in chat mode (`chat`:
+//    every statement written) and in chat mode by meaning (`chatMeaning`: every statement written,
+//    the read set of a question chosen by meaning, the same pebbles as the reference), and the
+//    static embedder (src/embed.ts) gives the token ids of the Python reference
+//    (fixtures/embed_tokens.json).
 //
 //   node --experimental-transform-types tests/session.node.ts --pkg ../target/wasm-pkg/node \
 //     --webslm ../target/webslm --models DIR [--runtimes engine,webslm,webslm:f32,webslm:q8:f32] [--out FILE]
 //
 // DIR holds the manifest's base file and backbone files (downloaded by CI from the Hub at the
-// manifest's revision), and the files of chat mode's embedding model (`chat.address.files`).
+// manifest's revision), and the files of the embedding model of chat mode by meaning
+// (`chatMeaning.address.files`).
 
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -33,7 +35,7 @@ import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { Poucet } from "@poucet/web";
 import { EngineBackbone, WebslmBackbone, type Backbone, type WebslmModule } from "../src/backbone.ts";
-import type { Answer, Readout } from "../src/protocol.ts";
+import type { Answer, Mode, Readout } from "../src/protocol.ts";
 import { StaticEmbedder } from "../src/embed.ts";
 import { type ChatMode, decide, MAX_ANSWER_TOKENS, newCut, Session, type Stop } from "../src/session.ts";
 
@@ -112,41 +114,46 @@ async function start(runtime: string): Promise<{ poucet: Poucet; bb: Backbone }>
 
 // ------------------------------------------------------------------ 4. the static embedder
 
-const chat = manifest.chat as
-  | {
-      default: boolean;
-      writeEveryStatement: boolean;
-      coldStart?: { ringPrior?: number[]; preamble?: string };
-      address?: { files: Record<string, { sha256: string }>; tauEmb: number; topK: number; repo: string; revision: string };
-    }
-  | undefined;
-let chatMode: ChatMode | undefined;
-if (chat) {
-  chatMode = { writeAll: chat.writeEveryStatement };
-  if (chat.address) {
-    const f = chat.address.files;
+interface ChatBlock {
+  default: boolean;
+  writeEveryStatement: boolean;
+  coldStart?: { ringPrior?: number[]; preamble?: string };
+  address?: { files: Record<string, { sha256: string }>; tauEmb: number; topK: number; repo: string; revision: string };
+}
+/** The manifest's chat modes and the reference's key for each. */
+const chatBlocks: Record<Exclude<Mode, "stream">, { block?: ChatBlock; ref: string }> = {
+  chat: { block: manifest.chat as ChatBlock | undefined, ref: "chat_mode" },
+  "chat-meaning": { block: manifest.chatMeaning as ChatBlock | undefined, ref: "chat_meaning_mode" },
+};
+const chatModes: Partial<Record<Mode, ChatMode>> = {};
+for (const [mode, { block, ref }] of Object.entries(chatBlocks) as [Exclude<Mode, "stream">, { block?: ChatBlock; ref: string }][]) {
+  check(!!block === !!reference[ref], `fixtures/demo_sessions.json and public/manifest.json disagree on ${mode} mode`);
+  check(
+    !block || JSON.stringify(reference[ref]?.chat) === JSON.stringify(block),
+    `fixtures/demo_sessions.json was not written with the ${mode} block of public/manifest.json`,
+  );
+  if (!block) continue;
+  const cm: ChatMode = { writeAll: block.writeEveryStatement };
+  if (block.address) {
+    const f = block.address.files;
     check(
-      embedCases.repo === chat.address.repo && embedCases.revision === chat.address.revision,
+      embedCases.repo === block.address.repo && embedCases.revision === block.address.revision,
       "fixtures/embed_tokens.json was not written for the embedding model of public/manifest.json",
     );
     const embedder = StaticEmbedder.fromFiles({
-      "tokenizer.json": file("tokenizer.json", f["tokenizer.json"]!.sha256, chat.address.repo),
-      "model.safetensors": file("model.safetensors", f["model.safetensors"]!.sha256, chat.address.repo),
-      "config.json": file("config.json", f["config.json"]!.sha256, chat.address.repo),
+      "tokenizer.json": file("tokenizer.json", f["tokenizer.json"]!.sha256, block.address.repo),
+      "model.safetensors": file("model.safetensors", f["model.safetensors"]!.sha256, block.address.repo),
+      "config.json": file("config.json", f["config.json"]!.sha256, block.address.repo),
     });
     for (const c of embedCases.cases as { text: string; ids: number[] }[]) {
       const got = embedder.ids(c.text);
       check(JSON.stringify(got) === JSON.stringify(c.ids), `embed ids of ${JSON.stringify(c.text)}: ${JSON.stringify(got)}, reference ${JSON.stringify(c.ids)}`);
     }
-    chatMode.address = { embedder, tau: chat.address.tauEmb, topK: chat.address.topK };
+    cm.address = { embedder, tau: block.address.tauEmb, topK: block.address.topK };
   }
+  chatModes[mode] = cm;
 }
-check(!!chat === !!reference.chat_mode, "fixtures/demo_sessions.json and public/manifest.json disagree on chat mode");
-check(
-  !chat || JSON.stringify(reference.chat_mode?.chat) === JSON.stringify(chat),
-  "fixtures/demo_sessions.json was not written with the chat block of public/manifest.json",
-);
-const defaultMode = chat?.default ? "chat" : "stream";
+const defaultMode: Mode = chatBlocks.chat.block?.default ? "chat" : chatBlocks["chat-meaning"].block?.default ? "chat-meaning" : "stream";
 
 interface Ref {
   line: string;
@@ -162,13 +169,13 @@ const norm = (s: string) =>
 const show = (a: Answer) => (a.unknown ? "does not know yet" : a.text.trim());
 
 /** One fresh visit, as the page: the Worker's init (gates, clock, `<|bos|>`), then each line. */
-async function replay(runtime: string, lines: string[], mode: "stream" | "chat"): Promise<Record<string, unknown>[]> {
+async function replay(runtime: string, lines: string[], mode: Mode): Promise<Record<string, unknown>[]> {
   const { poucet, bb } = await start(runtime);
   poucet.setGates(gates);
   let clock = reference.clock as number;
-  const s = new Session(poucet, bb, () => poucet.setClock(clock), mode === "chat" ? chatMode : undefined);
+  const s = new Session(poucet, bb, () => poucet.setClock(clock), chatModes[mode]);
   s.tick();
-  await s.startVisit(mode === "chat" ? chat!.coldStart : manifest.coldStart);
+  await s.startVisit(mode === "stream" ? manifest.coldStart : chatBlocks[mode].block!.coldStart);
   const out: Record<string, unknown>[] = [];
   for (const line of lines) {
     clock += reference.clock_step as number;
@@ -198,8 +205,9 @@ check(
   "fixtures/demo_sessions.json was not written with the start of a visit of public/manifest.json (coldStart)",
 );
 
-const modes: { mode: "stream" | "chat"; sessions: Record<string, Ref[]> }[] = [{ mode: "stream", sessions: reference.sessions }];
-if (reference.chat_mode) modes.push({ mode: "chat", sessions: reference.chat_mode.sessions });
+const modes: { mode: Mode; sessions: Record<string, Ref[]> }[] = [{ mode: "stream", sessions: reference.sessions }];
+for (const [mode, { block, ref }] of Object.entries(chatBlocks) as [Mode, { block?: ChatBlock; ref: string }][])
+  if (block) modes.push({ mode, sessions: reference[ref].sessions });
 
 const runs = modes.flatMap((m) => Object.entries(sessions).map(([name, lines]) => ({ ...m, name, lines })));
 
@@ -223,7 +231,7 @@ for (const runtime of runtimes) {
         continue;
       }
       const row: Record<string, unknown> = { line: r.line };
-      if (mode === "chat" && chatMode?.address) {
+      if (chatModes[mode]?.address) {
         const ids = ((g.address as { pebble: string }[] | undefined) ?? []).map((x) => Number(x.pebble));
         check(
           JSON.stringify(ids) === JSON.stringify(r.by_meaning ?? []),
