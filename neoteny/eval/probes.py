@@ -185,15 +185,24 @@ def store_composition(store: Store, pebble_cls: dict[int, str]) -> dict:
 
 @torch.no_grad()
 def old_abilities(model, tok, habit, canon_items: list[dict], blimp_pairs: list[dict], cloze: list[dict],
-                  ppl_tokens: np.ndarray, seq_len: int, newline: int) -> dict:
-    """Canon EM, BLiMP, cloze EM and human perplexity, now and for the gestation checkpoint."""
+                  ppl_tokens: np.ndarray, seq_len: int, newline: int, ppl_raw: bool = False) -> dict:
+    """Canon EM, BLiMP, cloze EM and human perplexity, now and for the gestation checkpoint. With
+    `ppl_raw` (exploratory, issue #37) the perplexity is read on raw windows (`neoteny.suite`)."""
     from neoteny.night import closed_em
+
+    def ppl_of(m):
+        if not ppl_raw:
+            return perplexity(m, ppl_tokens, seq_len)
+        from neoteny.suite import window_nll
+
+        nll = window_nll(m, ppl_tokens, seq_len, bos=False)[0]
+        return float(np.exp(nll.mean())) if len(nll) else float("nan")
 
     def measure():
         return {"canon_em": closed_em(model, tok, canon_items, newline),
                 "blimp": blimp_accuracy(model, tok, blimp_pairs)["accuracy"] if blimp_pairs else float("nan"),
                 "cloze_em": closed_em(model, tok, cloze, newline),
-                "ppl": perplexity(model, ppl_tokens, seq_len) if len(ppl_tokens) > 1 else float("nan")}
+                "ppl": ppl_of(model) if len(ppl_tokens) > 1 else float("nan")}
 
     now = measure()
     with gestation_reading(habit):

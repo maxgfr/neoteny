@@ -21,6 +21,10 @@ evaluation on nights {1, 2, 4, 8, 10}. Resumes after the last completed night wh
         --ckpt /mnt/runs/g0/seed0/base.q8_0.gguf --gates /mnt/runs/g1/gates.final.yaml --gates-sha256 <sha>
     # everything in one GPU job instead
     uv run scripts/launch.py jobs/pilot.py --ref <commit> --flavor l40sx1 --timeout 4h -- --run m5 ... (no --night-runner)
+    # exploratory pilot of issue #37 (docs/PILOT.md, outside prereg-v1): arms A, B, B', C with the
+    # exploratory night (canon replay, fixed suite, absolute guard, raw-window perplexity)
+    uv run scripts/launch.py jobs/pilot.py --ref <commit> -- --run pilot-x/seed0 --recipe x --arms "A,B,B',C" \
+        --nights 8 --eval-nights 1,2,4,8 --views 24 --steps 400 --capacity full --seed 0 ... (gates.derived.yaml)
     # fixture dry run (plumbing: thresholds overridden so that pebbles can earn on an untrained model):
     uv run python jobs/pilot.py --data runs/j0/data --tokenizer-name tokenizer-fixture --out-root runs/j0/out --gates-sha256 unregistered --run pilot \\
         --ckpt runs/j0/out/gest/seed0/ckpt_8.pt --gates runs/j0/out/g1/gates.final.yaml --nights 2 --procs 2 --M 4 \\
@@ -88,6 +92,18 @@ def main() -> None:
     ap.add_argument("--night-timeout", default="90m")
     ap.add_argument("--night-procs", type=int, default=4)
     ap.add_argument("--night-wait", type=float, default=600.0, help="seconds to wait for a night's progress to show")
+    # exploratory (issue #37, docs/PILOT.md, outside prereg-v1); defaults keep the registered pilot
+    ap.add_argument("--recipe", default="registered", choices=["registered", "x"])
+    ap.add_argument("--views", type=int, default=None, help="V (default: the gates file's fold_views)")
+    ap.add_argument("--steps", type=int, default=None, help="night steps (default: the gates file's night_steps)")
+    ap.add_argument("--capacity", default=None, help="adapter capacity (default: the gates file's)")
+    ap.add_argument("--canon-kind", default="stored")
+    ap.add_argument("--guard-em", type=float, default=1.5)
+    ap.add_argument("--guard-blimp", type=float, default=2.0)
+    ap.add_argument("--ewc-lambda", type=float, default=0.0)
+    ap.add_argument("--fisher", default="")
+    ap.add_argument("--per-night", action="store_true")
+    ap.add_argument("--module-norm", type=float, default=None)
     a = ap.parse_args()
     import torch
 
@@ -99,7 +115,13 @@ def main() -> None:
     kw = {}
     if a.fixture:
         kw = dict(suite_sizes=(8, 8, 16, 8, 512), eval_sizes=(16, 32, 16, 1024), n_never=16, probes_per_class=4,
-                  batch=(4, 2, 2))
+                  batch=(4, 2, 2), x_suite_sizes=(8, 4, 16, 8, 512), x_eval_sizes=(8, 32, 16, 1024), canon_seqs=8)
+    if a.recipe == "x":
+        kw.update(recipe="x", views=a.views, steps=a.steps, capacity=a.capacity, canon_kind=a.canon_kind,
+                  guard_em=a.guard_em, guard_blimp=a.guard_blimp, ewc_lambda=a.ewc_lambda, fisher=a.fisher,
+                  per_night=a.per_night, module_norm=a.module_norm)
+    elif a.views or a.steps or a.capacity:
+        kw.update(views=a.views, steps=a.steps, capacity=a.capacity)
     pa = PilotArgs(data=a.data, ckpt=a.ckpt, out=str(out), gates=gates, gates_sha256=UNREGISTERED if a.override else a.gates_sha256,
                    tokenizer_name=a.tokenizer_name, stream=a.stream, nights=a.nights, arms=A.parse_arms(a.arms),
                    procs=a.procs, device=dev, eval_nights=[int(x) for x in a.eval_nights.split(",") if x], M=a.M,

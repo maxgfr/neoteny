@@ -21,6 +21,14 @@ night in a GPU job it launches and waits for.
 
 Lineage states are pickles under ``<out>/arms/<arm>/night_NNNN.pkl``; habit files
 ``habit-NNNN.gguf`` and night ledgers ``night_NNNN.json`` sit next to them.
+
+``recipe="x"`` (issue #37, docs/PILOT.md, exploratory, outside prereg-v1) runs the night of the
+exploratory work instead of the registered one, the same for every arm: canon replay in the keep
+anchor (M3b), the fixed commit suite (M5a: canon on held-out frames of facts disjoint from the
+replay pool and from the canon read, 1,000 BLiMP pairs, 500 cloze items), raw-window perplexity
+and the absolute guard (issue #36), and optionally the Fisher anchor or per-night modules
+(`neoteny.anchor`). The evaluation then reads canon on held-out question frames of 200 canon facts
+and human perplexity on raw windows. With the default ``recipe="registered"`` nothing changes.
 """
 
 from __future__ import annotations
@@ -45,7 +53,7 @@ from neoteny.eval.metrics import cloze_items, perplexity
 from neoteny.eval.probes import evaluate_lineage, item_probes, never_stated_probes, old_abilities
 from neoteny.export.habit import write_habit_gguf
 from neoteny.habit import Habit, bare_copy
-from neoteny.jobsutil import (Timer, day_constants, gates_for_job, kill_requested, load_base, load_data, load_pickle, maybe_kill,
+from neoteny.jobsutil import (Timer, available_cpus, day_constants, gates_for_job, kill_requested, load_base, load_data, load_pickle, maybe_kill,
                               save_pickle, write_json)
 from neoteny.night import Night, NightConfig, SuiteItems, View
 from neoteny.store import Flag, Store
@@ -83,6 +91,20 @@ class PilotArgs:
     replay_cap: int | None = None
     base_quant: str = "q8_0"  # the canonical base of SPEC §8.1 ("none": the checkpoint as is)
     phase: str = "all"  # all | day | night (see the module docstring)
+    # exploratory night (issue #37, outside prereg-v1); used only with recipe="x"
+    recipe: str = "registered"  # registered | x
+    canon_kind: str = "stored"  # canon replay pool (neoteny.replay)
+    canon_beta: float = 0.5
+    canon_share: float = 0.25
+    canon_seqs: int = 512
+    guard_em: float = 1.5  # absolute guard, points (issue #36)
+    guard_blimp: float = 2.0
+    ewc_lambda: float = 0.0  # Fisher anchor toward the base (issue #36; needs `fisher`)
+    fisher: str = ""  # a Fisher file of `jobs/m5a.py --mode fisher`
+    per_night: bool = False
+    module_norm: float | None = None
+    x_suite_sizes: tuple[int, int, int, int, int] = (200, 40, 1000, 500, 4096)  # folded, canon facts, BLiMP, cloze, ppl
+    x_eval_sizes: tuple[int, int, int, int] = (200, 1000, 500, 16384)  # canon facts, BLiMP, cloze, ppl tokens
 
 
 # ----------------------------------------------------------------- context (one per worker)
@@ -111,7 +133,7 @@ def context(a: PilotArgs) -> dict:
     key = json.dumps(asdict(a), sort_keys=True, default=str)
     if key in _CTX:
         return _CTX[key]
-    torch.set_num_threads(max(1, (os.cpu_count() or 2) // max(1, a.procs)))
+    torch.set_num_threads(max(1, available_cpus() // max(1, a.procs)))  # os.cpu_count() is the host's in a container
     data = load_data(a.data, a.tokenizer_name)
     g = gates_for_job(a.gates, a.gates_sha256)
     base_path = Path(a.out) / f"base.{a.base_quant}.gguf"
@@ -156,9 +178,65 @@ def context(a: PilotArgs) -> dict:
     ctx = dict(a=a, data=data, base=base, ckpt_sha=base_sha, gates=g, consts=consts, ncfg=ncfg, V=int(V),
                by_day=by_day, items=items, views=views, suite=suite, ppl_gest=ppl_gest, probes=probes, never=never,
                noise=noise, eval=ev, calib=calib, adapter_bytes=hb, R=int(g.get("returns_required", 2)),
-               E_cap=float(g.get("relief_cap", 0.0)), world=probe_world)
+               E_cap=float(g.get("relief_cap", 0.0)), world=probe_world, keep_canon=None, suite_base=None, fisher=None,
+               ppl_raw=False)
+    if a.recipe == "x":
+        # built on first use by a night or an evaluation (`with_recipe`): the day passes do not need it
+        ctx["x_args"] = (gm, blimp_all, dev_docs, dev_toks)
+    elif a.recipe != "registered":
+        raise ValueError(f"unknown recipe {a.recipe!r} (registered | x)")
     _CTX[key] = ctx
     return ctx
+
+
+def with_recipe(ctx: dict) -> dict:
+    """The context with the exploratory recipe's suite, replay pool and evaluation items built
+    (once per process); unchanged for the registered recipe."""
+    if "x_args" in ctx:
+        a = ctx["a"]
+        ctx.update(recipe_x(a, ctx["data"], ctx["base"], *ctx["x_args"][:1], ctx["ncfg"], *ctx["x_args"][1:]))
+        del ctx["x_args"]
+    return ctx
+
+
+def recipe_x(a: PilotArgs, data, base, gm, ncfg: NightConfig, blimp_all, dev_docs, dev_toks) -> dict:
+    """The exploratory night and evaluation of issue #37 (docs/PILOT.md): what `context` replaces."""
+    from neoteny.jobsutil import load_torch
+    from neoteny.night import run_suite, suite_perplexity
+    from neoteny.replay import assert_disjoint, build_keep_canon, split_canon
+    from neoteny.suite import canon_items as suite_canon_items
+
+    n_fold_items, n_suite_canon, n_blimp, n_cloze, n_ppl = a.x_suite_sizes
+    e_canon, e_blimp, e_cloze, e_ppl = a.x_eval_sizes
+    tok, bank = data.tok, data.bank
+    rng = random.Random(f"pilot-x:{a.seed}")
+    canon_world = list(data.world("canon").facts)
+    read = rng.sample(canon_world, min(e_canon, len(canon_world)))
+    replay_facts, suite_facts = split_canon(canon_world, read, n_suite_canon, a.seed)
+    assert_disjoint(replay_facts, read, "pilot-x replay against canon read")
+    eval_canon = suite_canon_items(read, bank, tok, random.Random(f"pilot-x:read:{a.seed}"), "heldout", 1)
+    suite_canon = suite_canon_items(suite_facts, bank, tok, random.Random(f"pilot-x:suite:{a.seed}"), "heldout", 0)
+    eval_pairs = sample_pairs(blimp_all, e_blimp, a.seed + 1)
+    taken = {(p["good"], p["bad"]) for p in eval_pairs}
+    suite_pairs = sample_pairs([p for p in blimp_all if (p["good"], p["bad"]) not in taken], n_blimp, a.seed)
+    cloze_all = cloze_items(tok, dev_docs, n_cloze + e_cloze, seed=a.seed)
+    suite = SuiteItems(suite_canon, suite_pairs, cloze_all[:n_cloze], dev_toks[:n_ppl], base.cfg.context, ppl_raw=True)
+    ppl_gest = suite_perplexity(gm, suite) if len(suite.ppl_tokens) > 1 else float("nan")
+    keep_canon, info = build_keep_canon(a.canon_kind, replay_facts, bank, tok, data.newline, base.cfg.context, a.canon_seqs,
+                                        a.seed, model=gm)
+    ncfg.canon_beta, ncfg.canon_share = a.canon_beta, a.canon_share
+    ncfg.guard_em_points, ncfg.guard_blimp_points = a.guard_em / 100, a.guard_blimp / 100
+    ncfg.ewc_lambda, ncfg.per_night, ncfg.module_norm = a.ewc_lambda, a.per_night, a.module_norm
+    fisher = None
+    if a.fisher:
+        fisher = {k: v.to(a.device) for k, v in load_torch(a.fisher)["fisher"].items()}
+    elif a.ewc_lambda > 0:
+        raise ValueError("recipe x with ewc_lambda > 0 needs a Fisher file")
+    ev = {"canon": eval_canon, "blimp": eval_pairs, "cloze": cloze_all[n_cloze:], "ppl": dev_toks[n_ppl : n_ppl + e_ppl]}
+    return dict(suite=suite, ppl_gest=ppl_gest, keep_canon=keep_canon, eval=ev, fisher=fisher, ppl_raw=True,
+                suite_base=run_suite(gm, tok, suite, [], data.newline),
+                recipe_info={"replay_facts": len(replay_facts), "suite_facts": len(suite_facts), "canon_read": len(eval_canon),
+                             "suite_canon_items": len(suite_canon), "pool": info, "ppl_gest_raw": ppl_gest})
 
 
 # ----------------------------------------------------------------- paths
@@ -210,7 +288,7 @@ def _views_for(ctx, lin: A.Lineage, spec: A.ArmSpec, S: list[tuple[int, float]],
 
 
 def night_task(a: PilotArgs, arm: str, n: int, src: str) -> dict:
-    ctx = context(a)
+    ctx = with_recipe(context(a))
     spec = A.ARMS[arm]
     lin: A.Lineage = load_pickle(src)
     lin.night = n
@@ -230,7 +308,8 @@ def night_task(a: PilotArgs, arm: str, n: int, src: str) -> dict:
     if len(replay) > cap:
         replay = rng.sample(replay, cap)
     folded_items = []
-    for p in sorted(earlier, key=lambda p: -p.folded_night)[: a.suite_sizes[0]]:
+    n_folded_items = a.x_suite_sizes[0] if a.recipe == "x" else a.suite_sizes[0]
+    for p in sorted(earlier, key=lambda p: -p.folded_night)[:n_folded_items]:
         q = A.question_item(ctx["views"].get(lin.meta.get(p.id, {}).get("item")), ctx["data"].tok)
         if q:
             folded_items.append(q)
@@ -242,7 +321,8 @@ def night_task(a: PilotArgs, arm: str, n: int, src: str) -> dict:
     human = HumanText(ctx["data"].human_tokens("train"), ctx["data"].newline)
     night = Night(ctx["base"], ctx["data"].tok, ncfg, ctx["consts"], a.device, ctx["data"].newline)
     res, final = night.run(n, lin.store, fold, replay, human, lin.habit, ctx["suite"], folded_items, ctx["ppl_gest"],
-                           lin.release_counts)
+                           lin.release_counts, keep_canon=ctx["keep_canon"], suite_base=ctx["suite_base"],
+                           fisher=ctx["fisher"])
     lin.habit = final
     lin.released_all += res.released
     rec = res.to_dict()
@@ -264,7 +344,7 @@ def night_task(a: PilotArgs, arm: str, n: int, src: str) -> dict:
 
 
 def eval_task(a: PilotArgs, arm: str, n: int) -> dict:
-    ctx = context(a)
+    ctx = with_recipe(context(a))
     lin: A.Lineage = load_pickle(state_path(a, arm, n))
     m = bare_copy(ctx["base"]).to(a.device)
     habit = None
@@ -273,7 +353,7 @@ def eval_task(a: PilotArgs, arm: str, n: int) -> dict:
         habit.load_state(lin.habit)
     ev = ctx["eval"]
     old = old_abilities(m, ctx["data"].tok, habit, ev["canon"], ev["blimp"], ev["cloze"], ev["ppl"], ctx["base"].cfg.context,
-                        ctx["data"].newline)
+                        ctx["data"].newline, ppl_raw=ctx["ppl_raw"])
     res = evaluate_lineage(m, habit, ctx["data"].tok, lin.store, ctx["consts"], ctx["probes"], ctx["never"],
                            lin.pebble_items(), lin.pebble_cls(), n, ctx["data"].newline, ctx["calib"],
                            world_facts=ctx["world"].facts, noise=ctx["noise"], old=old)
