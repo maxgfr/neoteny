@@ -107,10 +107,23 @@ def arm_readings(run: Path, arm: str, night: int, eval_nights: list[int]) -> dic
         "canon_em": now.get("canon_em"), "canon_em_gestation": gest.get("canon_em"),
         "blimp": now.get("blimp"), "blimp_gestation": gest.get("blimp"),
         "cloze_em": now.get("cloze_em"), "ppl": now.get("ppl"), "ppl_gestation": gest.get("ppl"),
+        "canon_cost_points": (100.0 * (gest.get("canon_em") - now.get("canon_em"))
+                              if now.get("canon_em") is not None and gest.get("canon_em") is not None else None),
+        "ret_gest_closed": (ev.get("gestation_closed_em") or {}).get("RET", {}).get("closed_em"),
+        "ret_items_gained_per_fold": _gain_per_fold(cls.get("RET", {}), (ev.get("gestation_closed_em") or {}).get("RET", {}),
+                                                    n_folded),
         "store_live": ev["store"]["live_size"], "store_reserve": ev["store"]["reserve_size"],
         "memory_mass_ret": ev.get("memory_mass_ret"), "lifecycle": ev.get("lifecycle"),
         "nights_rejected": sum(1 for x in nights if not x["committed"]), "nights": nights, "curves": curves,
     }
+
+
+def _gain_per_fold(now: dict, gest: dict, n_folded: int) -> float | None:
+    """RET probes answered closed-book at the night minus by the gestation model, per pebble folded
+    (issue #42): the closed EM gain times the number of RET probes, over the folds."""
+    if not n_folded or now.get("closed_em") is None or gest.get("closed_em") is None or not now.get("n"):
+        return None
+    return (now["closed_em"] - gest["closed_em"]) * now["n"] / n_folded
 
 
 def _beats(cmp_by_seed: list[dict]) -> int:

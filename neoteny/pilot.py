@@ -103,6 +103,7 @@ class PilotArgs:
     fisher: str = ""  # a Fisher file of `jobs/m5a.py --mode fisher`
     per_night: bool = False
     module_norm: float | None = None
+    tau_open: float | None = None  # exploratory (issue #42): replaces the gates file's τ_open for the day, night and evaluation
     x_suite_sizes: tuple[int, int, int, int, int] = (200, 40, 1000, 500, 4096)  # folded, canon facts, BLiMP, cloze, ppl
     x_eval_sizes: tuple[int, int, int, int] = (200, 1000, 500, 16384)  # canon facts, BLiMP, cloze, ppl tokens
 
@@ -143,7 +144,7 @@ def context(a: PilotArgs) -> dict:
         base, base_sha, _ = load_base(a.ckpt, data, g, a.base_quant, a.out)
     for p in base.parameters():
         p.requires_grad_(False)
-    consts = day_constants(g)
+    consts = day_constants(g, tau_open=a.tau_open) if a.tau_open is not None else day_constants(g)
     steps = a.steps or g.require("night_steps")
     V = a.views or g.require("fold_views")
     capacity = a.capacity or g.require("adapter_capacity")
