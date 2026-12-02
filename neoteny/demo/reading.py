@@ -11,6 +11,13 @@ tokens), read four ways:
 - `open_teach` / `open_teach_any`: a store of exactly one taught pebble per line (no write gate);
 - `closed`: memory off.
 
+Chat mode and the address by meaning (issue #38): with `chat`, every line is written as a pebble
+(the write gate is bypassed: `Day.feed(..., force_write=True)`); with an `embedder`, each row also
+holds the static-embedding cosines of the question to the gold pebble and the top-1 other pebble
+(`gold_emb_cos`, `top1_other_emb_cos`), and with `address="emb"` the `open_day` reading takes its
+read set from them (neoteny.demo.embed: at most K pebbles at or above `tau_emb`), the same for every
+answer token; `open_day_any` and the taught readings keep Poucet's own address.
+
 Exact match compares that answer with the gold value (`*` fields). The `*_k` fields keep the
 reading used before issue #31: the first `len(tokens(" " + gold)) + 1` greedy tokens (up to a
 newline), the same greedy trace cut otherwise.
@@ -35,6 +42,7 @@ from neoteny.data.episodes import normalise_answer
 from neoteny.day import Day
 from neoteny.demo.answer import MAX_ANSWER_TOKENS, cut, greedy_traces
 from neoteny.demo.cold_start import start_visit
+from neoteny.demo.embed import choose, cosines
 from neoteny.reading import Reader, StoreTensors
 from neoteny.store import Store
 
@@ -59,9 +67,14 @@ def _address(model, prompts: list[list[int]]) -> torch.Tensor:
 
 @torch.no_grad()
 def read_visits(model, tok, consts, visits: list[dict], readout_consts: tuple[float, float, float], clock: int = 1_767_225_600,
-                set_name: str = "visitor", log=print, cold: dict | None = None) -> list[dict]:
+                set_name: str = "visitor", log=print, cold: dict | None = None, chat: bool = False, embedder=None,
+                address: str = "poucet", tau_emb: float | None = None, teach: bool = True) -> list[dict]:
     """Rows, one per question of every visit. `readout_consts` = (T_c, θ_m, θ_h). `cold`: the
-    start of each visit of the day path (neoteny.demo.cold_start: ring prior, preamble)."""
+    start of each visit of the day path (neoteny.demo.cold_start: ring prior, preamble). `chat`,
+    `embedder`, `address`, `tau_emb`: issue #38 (module docstring). `teach=False` skips the taught
+    store."""
+    if address == "emb" and (embedder is None or tau_emb is None):
+        raise ValueError("the address by meaning needs an embedder and tau_emb")
     T_c, th_m, th_h = readout_consts
     nl = tok.encode("\n")
     assert len(nl) == 1
@@ -77,8 +90,8 @@ def read_visits(model, tok, consts, visits: list[dict], readout_consts: tuple[fl
         # one greedy trace per question, long enough for both readings
         max_new = [max(k, MAX_ANSWER_TOKENS) for k in max_k]
 
-        def gen(reader, mode):
-            return greedy_traces(reader, prompts, max_new, mode, tok, readout_consts, nl)
+        def gen(reader, mode, read_ids=None):
+            return greedy_traces(reader, prompts, max_new, mode, tok, readout_consts, nl, read_ids=read_ids)
 
         store = Store(consts.ring_size, model.cfg.addr_dim)
         day = Day(model, store, consts, tokenizer=tok, newline_id=nl)
@@ -86,27 +99,35 @@ def read_visits(model, tok, consts, visits: list[dict], readout_consts: tuple[fl
         start_visit(day, cold)
         line_peb: dict[int, list[int]] = {}
         for li, ln in enumerate(v["lines"]):
-            reps = day.feed(ln["text"] + "\n", origin="user")
+            reps = day.feed(ln["text"] + "\n", origin="user", force_write=chat)
             line_peb[li] = [r.wrote for r in reps if r.wrote is not None]
-        rd = Reader(model, store, consts)
-        g_open = gen(rd, "open")
-        g_closed = gen(rd, "closed")
-        g_any = gen(Reader(model, store, any_consts), "open")
-
-        store_t = Store(consts.ring_size, model.cfg.addr_dim)
-        day_t = Day(model, store_t, consts, tokenizer=tok, newline_id=nl)
-        day_t.set_clock(clock)
-        taught = {li: day_t.teach("", ln["text"], "user") for li, ln in enumerate(v["lines"])}
-        g_teach = gen(Reader(model, store_t, consts), "open")
-        g_teach_any = gen(Reader(model, store_t, any_consts), "open")
-
         qa = _address(model, prompts)
         st = StoreTensors.live(store, model.cfg, "cpu")
         cos = (qa @ st.A.t()).numpy() if len(st) else np.zeros((len(qs), 0))
         col = {pid: j for j, pid in enumerate(st.ids)}
-        stt = StoreTensors.live(store_t, model.cfg, "cpu")
-        cos_t = (qa @ stt.A.t()).numpy()
-        col_t = {pid: j for j, pid in enumerate(stt.ids)}
+        ecos = None
+        if embedder is not None:
+            ecos = cosines(embedder.encode([q["question"] for q in qs]), embedder.encode([tok.decode(p.span) for p in st.pebbles]))
+        read_ids = None
+        if address == "emb":
+            read_ids = [choose(ecos[j], st.ids, tau_emb, model.cfg.top_k) for j in range(len(qs))]
+
+        rd = Reader(model, store, consts)
+        g_open = gen(rd, "open", read_ids)
+        g_closed = gen(rd, "closed")
+        g_any = gen(Reader(model, store, any_consts), "open")
+        readings = [("open_day", g_open), ("open_day_any", g_any)]
+        if teach:
+            store_t = Store(consts.ring_size, model.cfg.addr_dim)
+            day_t = Day(model, store_t, consts, tokenizer=tok, newline_id=nl)
+            day_t.set_clock(clock)
+            taught = {li: day_t.teach("", ln["text"], "user") for li, ln in enumerate(v["lines"])}
+            readings += [("open_teach", gen(Reader(model, store_t, consts), "open")),
+                         ("open_teach_any", gen(Reader(model, store_t, any_consts), "open"))]
+            stt = StoreTensors.live(store_t, model.cfg, "cpu")
+            cos_t = (qa @ stt.A.t()).numpy()
+            col_t = {pid: j for j, pid in enumerate(stt.ids)}
+        readings.append(("closed", g_closed))
 
         # the line that holds each fact's current value: the last line of that fact
         last_line = {}
@@ -118,19 +139,26 @@ def read_visits(model, tok, consts, visits: list[dict], readout_consts: tuple[fl
             gold_cols = [col[p] for p in gold_ids]
             others = np.ones(cos.shape[1], dtype=bool)
             others[gold_cols] = False
-            tcol = col_t.get(taught.get(li)) if li is not None else None
+            tcol = col_t.get(taught.get(li)) if teach and li is not None else None
             row = {
                 "set": set_name, "visit": v.get("visit", vi), "kind": q["kind"], "relation": q.get("relation"),
                 "style": q.get("style"), "question": q["question"], "answer": q["answer"], "max_new": max_k[j], "gold_line": li,
                 "gold_written": bool(gold_ids) if q["answer"] is not None else None,
                 "gold_cos_day": float(cos[j, gold_cols].max()) if gold_cols else None,
                 "top1_other_cos_day": float(cos[j, others].max()) if others.any() else None,
-                "gold_cos_teach": float(cos_t[j, tcol]) if tcol is not None else None,
-                "top1_other_cos_teach": float(np.delete(cos_t[j], tcol).max()) if tcol is not None and cos_t.shape[1] > 1
-                else (float(cos_t[j].max()) if tcol is None and cos_t.shape[1] else None),
             }
-            for name, g in (("open_day", g_open), ("open_day_any", g_any), ("open_teach", g_teach),
-                            ("open_teach_any", g_teach_any), ("closed", g_closed)):
+            if teach:
+                row["gold_cos_teach"] = float(cos_t[j, tcol]) if tcol is not None else None
+                row["top1_other_cos_teach"] = (float(np.delete(cos_t[j], tcol).max()) if tcol is not None and cos_t.shape[1] > 1
+                                               else (float(cos_t[j].max()) if tcol is None and cos_t.shape[1] else None))
+            if ecos is not None:
+                row["gold_emb_cos"] = float(ecos[j, gold_cols].max()) if gold_cols else None
+                row["top1_other_emb_cos"] = float(ecos[j, others].max()) if others.any() else None
+            row["address"] = address
+            if read_ids is not None:
+                row["read_set"] = read_ids[j]
+                row["gold_in_read_set"] = bool(set(gold_ids) & set(read_ids[j])) if q["answer"] is not None else None
+            for name, g in readings:
                 r = g[j]
                 ro = readout(r["mass0"], r["logits0"], T_c, th_m, th_h) if "logits0" in r else "unknown"
                 ans = cut(r)
@@ -149,7 +177,7 @@ def read_visits(model, tok, consts, visits: list[dict], readout_consts: tuple[fl
         uk = [r for r in vr if r["answer"] is None]
         log(f"{set_name} visit {vi}: live {len(store.live)}, open_day {np.mean([r['open_day'] for r in kn]) if kn else 0:.2f}, "
             f"open_day_any {np.mean([r['open_day_any'] for r in kn]) if kn else 0:.2f}, "
-            f"open_teach_any {np.mean([r['open_teach_any'] for r in kn]) if kn else 0:.2f}, "
+            f"open_teach_any {np.mean([r['open_teach_any'] for r in kn]) if kn and teach else 0:.2f}, "
             f"unknown flagged {np.mean([r['open_day_flag_unknown'] for r in uk]) if uk else 0:.2f}", flush=True)
     return rows
 
@@ -167,6 +195,8 @@ def summarise(rows: list[dict]) -> dict:
         ans = [r for r in rs if r["answer"] is not None]
         unk = [r for r in rs if r["answer"] is None]
         for k in ("open_day", "open_day_any", "open_teach", "open_teach_any", "closed"):
+            if k not in rs[0]:
+                continue
             if ans:
                 out[f"{k}_em"] = rate(ans, k)
                 out[f"{k}_em_k"] = rate(ans, f"{k}_k")
@@ -184,6 +214,13 @@ def summarise(rows: list[dict]) -> dict:
             out["written"] = rate(ans, "gold_written")
             g = [r["gold_cos_day"] for r in ans if r["gold_cos_day"] is not None]
             out["gold_cos_day_mean"] = float(np.mean(g)) if g else None
+            if "gold_emb_cos" in ans[0]:
+                g = [r["gold_emb_cos"] for r in ans if r["gold_emb_cos"] is not None]
+                out["gold_emb_cos_mean"] = float(np.mean(g)) if g else None
+            if "gold_in_read_set" in ans[0]:
+                out["gold_in_read_set"] = rate(ans, "gold_in_read_set")
+        if unk and "read_set" in unk[0]:
+            out["unknown_read_set_nonempty"] = float(np.mean([bool(r["read_set"]) for r in unk]))
         return out
 
     res = {"all": block(rows)}

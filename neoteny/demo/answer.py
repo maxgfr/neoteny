@@ -62,12 +62,13 @@ def answer_length(pieces: list[str], readouts: list[str], end: str = "max",
 
 @torch.no_grad()
 def greedy_traces(reader, prompts: list[list[int]], max_new: list[int], mode: str, tok, readout_consts: tuple[float, float, float],
-                  newline_id: int, eos: int = EOS, batch: int = 128) -> list[dict]:
+                  newline_id: int, eos: int = EOS, batch: int = 128, read_ids: list[list[int] | None] | None = None) -> list[dict]:
     """Greedy traces (the page's generation, before the answer is cut): until a newline, the end
     of text or `max_new` tokens. Per prompt: `tokens`, `pieces` (the text each token adds),
     `mass` and `readout` of each token, `end` (newline, eos or max), and as `Reader.generate`
     the memory mass, closed-book confidence and logits at the first answer position (`mass0`,
-    `conf0`, `logits0`). `readout_consts` = (T_c, θ_m, θ_h)."""
+    `conf0`, `logits0`). `readout_consts` = (T_c, θ_m, θ_h). `read_ids[i]`, when given, is the read
+    set of prompt i chosen outside the model, the same at every step (issue #38)."""
     T_c, th_m, th_h = readout_consts
     res: list[dict] = [dict(tokens=[], pieces=[], mass=[], readout=[], end="max", mass0=0.0, conf0=0.0) for _ in prompts]
     for b0 in range(0, len(prompts), batch):
@@ -78,7 +79,8 @@ def greedy_traces(reader, prompts: list[list[int]], max_new: list[int], mode: st
             live = [i for i in live if step < max_new[i]]
             if not live:
                 break
-            d = reader.next_dist([seqs[i] for i in live], mode)
+            d = (reader.next_dist([seqs[i] for i in live], mode) if read_ids is None
+                 else reader.next_dist([seqs[i] for i in live], mode, [read_ids[i] for i in live]))
             nxt = d["probs"].argmax(-1)
             conf = torch.softmax(d["logits"].float() / T_c, -1).max(-1).values
             done = []

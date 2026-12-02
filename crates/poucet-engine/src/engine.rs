@@ -437,6 +437,25 @@ impl Engine {
         (dist, read)
     }
 
+    /// Open-book distribution of the next token with the read set restricted to the live pebbles
+    /// `ids` (chosen outside the engine, issue #38; see [`conflict::select_among`]); the conflict
+    /// rule applies as usual.
+    pub fn open_probs_in(&mut self, ids: &[u64]) -> (Vec<f32>, PositionRead) {
+        let (a, q) = (self.last.a.clone(), self.last.q.clone());
+        let cand = conflict::select_among(
+            &mut self.store,
+            &a,
+            self.model.cfg.top_k,
+            ids,
+            &mut self.buf,
+        );
+        let read = read_from_cand(&self.store, &self.model.cfg, &self.gates, &cand, &q);
+        let mut dist = Vec::new();
+        read.mix
+            .distribution(&read.scores, &self.last.probs, &mut dist);
+        (dist, read)
+    }
+
     /// Generate from `prompt` (fed to the context without learning). `on_token` returns `false`
     /// to stop. Never updates the ledger.
     pub fn generate(
@@ -495,10 +514,24 @@ impl Engine {
     /// its provenance. Does not append it: call [`Engine::append`] with its id to continue
     /// (unless it is `eos`). Never updates the ledger.
     pub fn gen_next(&mut self, memory: bool, temperature: f32) -> TokenTrace {
+        self.gen_next_in(memory, temperature, None)
+    }
+
+    /// [`Engine::gen_next`] with, when `read_set` is given, the open-book read restricted to those
+    /// live pebbles (chosen outside the engine, issue #38; [`Engine::open_probs_in`]).
+    pub fn gen_next_in(
+        &mut self,
+        memory: bool,
+        temperature: f32,
+        read_set: Option<&[u64]>,
+    ) -> TokenTrace {
         let mut scratch = Vec::new();
         let mut conf_buf = Vec::new();
         let (dist, read) = if memory {
-            self.open_probs()
+            match read_set {
+                Some(ids) => self.open_probs_in(ids),
+                None => self.open_probs(),
+            }
         } else {
             (self.last.probs.clone(), PositionRead::default())
         };

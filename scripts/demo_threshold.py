@@ -27,17 +27,13 @@ from pathlib import Path
 
 import numpy as np
 
+from neoteny.demo.threshold import two_sided
+
 SETS = ("visitor_dev", "control")
 
 
 def rows_of(p: Path) -> list[dict]:
     return [json.loads(x) for x in p.read_text().splitlines() if x.strip()]
-
-
-def balanced_curve(pos: np.ndarray, neg: np.ndarray, grid: np.ndarray) -> np.ndarray:
-    tpr = (pos[None, :] >= grid[:, None]).mean(1)
-    tnr = (neg[None, :] < grid[:, None]).mean(1)
-    return (tpr + tnr) / 2
 
 
 def derive(a) -> None:
@@ -48,17 +44,8 @@ def derive(a) -> None:
         pos = np.array([r["gold_cos_day"] for r in rows if r["answer"] is not None and r["gold_cos_day"] is not None])
         neg = np.array([r["top1_other_cos_day"] for r in rows if r["answer"] is None and r["top1_other_cos_day"] is not None])
         dist[s] = (pos, neg)
-    allv = np.sort(np.concatenate([np.concatenate(v) for v in dist.values()]))
-    grid = np.unique((allv[1:] + allv[:-1]) / 2)
-    bal = np.mean([balanced_curve(p, n, grid) for p, n in dist.values()], axis=0)
-    i = int(np.argmax(bal))
-    tau = float(grid[i])
-    rep = {"tau_bal": tau, "balanced_accuracy": float(bal[i]),
-           "per_set": {s: {"n_pos": len(p), "n_neg": len(n), "tpr": float((p >= tau).mean()), "tnr": float((n < tau).mean()),
-                           "pos_mean": float(p.mean()), "neg_mean": float(n.mean()),
-                           "neg_p99": float(np.quantile(n, 0.99)), "pos_p05": float(np.quantile(p, 0.05))}
-                       for s, (p, n) in dist.items()},
-           "distributions": {s: {"pos": p.tolist(), "neg": n.tolist()} for s, (p, n) in dist.items()}}
+    r = two_sided(dist)
+    rep = {"tau_bal": r["tau"], **{k: v for k, v in r.items() if k != "tau"}}
     Path(a.out).write_text(json.dumps(rep, indent=1) + "\n")
     print(json.dumps({k: v for k, v in rep.items() if k != "distributions"}, indent=1))
 

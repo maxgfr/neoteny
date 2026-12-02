@@ -31,6 +31,35 @@ pub fn select(
     top_k(&idx, buf, k, tau_open)
 }
 
+/// The candidates of a read set chosen outside the engine (the demo's address by meaning, issue
+/// #38): the live pebbles among `ids`, at most `k`, sorted by (address score descending, id
+/// ascending), with no `tau_open`. Ids that are not live are ignored. `buf` is scratch.
+pub fn select_among(
+    store: &mut Store,
+    a: &[f32],
+    k: usize,
+    ids: &[u64],
+    buf: &mut Vec<f32>,
+) -> Vec<Cand> {
+    let dim = store.dim();
+    let (idx, addr) = store.live();
+    let n = idx.len();
+    if n == 0 || ids.is_empty() {
+        return Vec::new();
+    }
+    buf.resize(n, 0.0);
+    matmul(a, 1, dim, addr, n, buf);
+    let idx = idx.to_vec();
+    let (mut sel, mut sc) = (Vec::new(), Vec::new());
+    for (j, &i) in idx.iter().enumerate() {
+        if ids.contains(&store.pebbles[i].id) {
+            sel.push(i);
+            sc.push(buf[j]);
+        }
+    }
+    top_k(&sel, &sc, k, f32::NEG_INFINITY)
+}
+
 /// Top-`k` of address scores `scores[j]` of the live pebbles `idx[j]` (in id order), kept only if
 /// at least `tau_open`, sorted by (score descending, id ascending).
 pub fn top_k(idx: &[usize], scores: &[f32], k: usize, tau_open: f32) -> Vec<Cand> {

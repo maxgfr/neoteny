@@ -80,6 +80,30 @@ fn get_bool(o: &JsValue, k: &str) -> Option<bool> {
     get(o, k).and_then(|v| v.as_bool())
 }
 
+/// Pebble ids given by the page (strings, numbers or bigints).
+fn ids_of(v: &JsValue) -> Result<Vec<u64>, JsError> {
+    if !Array::is_array(v) {
+        return Err(JsError::new("readSet is an array of pebble ids"));
+    }
+    Array::from(v)
+        .iter()
+        .map(|x| {
+            let s = if x.is_bigint() {
+                x.unchecked_into::<BigInt>()
+                    .to_string(10)
+                    .ok()
+                    .map(String::from)
+            } else if let Some(f) = x.as_f64() {
+                Some(format!("{f}"))
+            } else {
+                x.as_string()
+            };
+            s.and_then(|s| s.parse::<u64>().ok())
+                .ok_or_else(|| JsError::new("a pebble id is a non-negative integer"))
+        })
+        .collect()
+}
+
 fn event_obj(r: &EventReport) -> Object {
     let o = Object::new();
     set(&o, "tokens", r.tokens as f64);
@@ -331,11 +355,14 @@ impl Poucet {
         })
     }
 
-    /// One event of the day (a chunk returned by `planFeed`).
+    /// One event of the day (a chunk returned by `planFeed`). `opts = { origin, learn, write }`;
+    /// `write: true` writes the event as a pebble whatever its surprise when it learns (the demo's
+    /// chat mode, issue #38).
     #[wasm_bindgen(js_name = feedEvent)]
     pub fn feed_event(&mut self, ids: &[u32], opts: JsValue) -> Result<Object, JsError> {
         let o = origin(&get_str(&opts, "origin").unwrap_or_else(|| "world".into()))?;
         let learn = get_bool(&opts, "learn").unwrap_or(true);
+        let write = get_bool(&opts, "write").unwrap_or(false);
         if ids.is_empty() || ids.len() > self.e.cfg().max_span {
             return Err(JsError::new("an event holds 1 to max_span tokens"));
         }
@@ -345,7 +372,7 @@ impl Poucet {
             ));
         }
         let plan = self.e.plan_append(ids);
-        let r = self.guard(plan, true, |e| Ok(e.event(ids, o, learn)))?;
+        let r = self.guard(plan, true, |e| Ok(e.event_with(ids, o, learn, write)))?;
         Ok(event_obj(&r))
     }
 
@@ -356,7 +383,9 @@ impl Poucet {
     }
 
     /// The next token from the last position: `{ ...TokenTrace, eos }`. Not appended: call
-    /// `appendTokens([id])` to continue. `opts = { memory, temperature }`.
+    /// `appendTokens([id])` to continue. `opts = { memory, temperature, readSet? }`; `readSet`
+    /// (pebble ids) restricts the open-book read to those live pebbles, without τ_open (the
+    /// demo's address by meaning, issue #38).
     #[wasm_bindgen(js_name = genNext)]
     pub fn gen_next(&mut self, opts: JsValue) -> Result<Object, JsError> {
         if !self.e.context_ready() {
@@ -366,7 +395,8 @@ impl Poucet {
         }
         let memory = get_bool(&opts, "memory").unwrap_or(true);
         let temperature = get_f64(&opts, "temperature").unwrap_or(0.0) as f32;
-        let t = self.e.gen_next(memory, temperature);
+        let read_set = get(&opts, "readSet").map(|v| ids_of(&v)).transpose()?;
+        let t = self.e.gen_next_in(memory, temperature, read_set.as_deref());
         let o = trace_obj(&t);
         set(&o, "eos", t.id == self.e.tok.eos_id);
         Ok(o)

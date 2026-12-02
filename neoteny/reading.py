@@ -6,7 +6,10 @@ engine-exact path (`neoteny.day`); this module reads the same store with the sam
 - the conflict rule of §2.5 step 3 (`neoteny.ledger.resolve`), when enabled;
 - an optional *forced* pebble (the night's teacher, SPEC §2.6): it is always in the read set, and
   the candidates that conflict with it are dropped (docs/SPEC-NOTES.md note 58);
-- an optional reserve fallback (the "system" reading of §5.1, note 68).
+- an optional reserve fallback (the "system" reading of §5.1, note 68);
+- an optional read set chosen outside the model (`allowed`: the demo's address by meaning, issue
+  #38): the candidates of a position are then those pebbles only, at most K, by (address score
+  desc, id asc), without τ_open; the conflict rule still applies.
 
 Positions are batched on the model's device; the read set of each position is resolved in Python
 (K ≤ 4), which is cheap next to the forward pass.
@@ -66,9 +69,12 @@ class StoreTensors:
 
 
 def read_sets(a: torch.Tensor, st: StoreTensors, c: DayConstants, top_k: int, forced: list[int | None] | None = None,
-              conflict: bool = True, n_cand: int | None = None) -> tuple[list[list[int]], torch.Tensor]:
+              conflict: bool = True, n_cand: int | None = None,
+              allowed: list[list[int] | None] | None = None) -> tuple[list[list[int]], torch.Tensor]:
     """Read set (store row indices, candidate order) of N positions; also the score matrix [N, P].
-    Only rows < n_cand can be candidates (the others can only be forced)."""
+    Only rows < n_cand can be candidates (the others can only be forced). `allowed[n]`, when not
+    None, is the read set chosen outside the model for position n (store row indices): its
+    candidates are those rows, at most K, by (score desc, id asc), without τ_open."""
     N = a.shape[0]
     if len(st) == 0:
         return [[] for _ in range(N)], torch.zeros(N, 0, device=a.device)
@@ -84,6 +90,13 @@ def read_sets(a: torch.Tensor, st: StoreTensors, c: DayConstants, top_k: int, fo
     # candidates: score >= tau_open, by (score desc, id asc)
     part = np.argsort(-sc, axis=1, kind="stable")[:, : max(k_top * 4, k_top)]
     for n in range(N):
+        if allowed is not None and allowed[n] is not None:
+            keep = sorted(allowed[n], key=lambda j: (-sc[n, j], ids[j]))[:k_top]
+            if conflict and c.conflict_enabled and len(keep) > 1:
+                R, _ = resolve([st.pebbles[j] for j in keep], c)
+                keep = [pos[p.id] for p in R]
+            rows.append(keep)
+            continue
         cand = sorted(part[n], key=lambda j: (-sc[n, j], ids[j]))
         f = None if forced is None else forced[n]
         keep = [j for j in cand if sc[n, j] >= tau and j != f]
@@ -175,10 +188,11 @@ class Reader:
         return self.model(x.to(self.dev))
 
     @torch.no_grad()
-    def next_dist(self, seqs: list[list[int]], mode: str) -> dict:
+    def next_dist(self, seqs: list[list[int]], mode: str, read_ids: list[list[int] | None] | None = None) -> dict:
         """Distribution of the next token after each sequence, read `closed`, `open` (live store)
         or `system` (live store, reserve fallback). Returns probs [N, V], mass [N], conf_closed [N]
-        (the closed-book max probability, for the readout), logits [N, V]."""
+        (the closed-book max probability, for the readout), logits [N, V]. `read_ids[n]`, when not
+        None, is the read set of sequence n chosen outside the model (live pebble ids; issue #38)."""
         out = self.forward(seqs)
         ar = torch.arange(len(seqs), device=self.dev)
         last = torch.tensor([len(s) - 1 for s in seqs], device=self.dev)
@@ -188,7 +202,11 @@ class Reader:
         if mode == "closed" or len(self.live) + (len(self.res) if mode == "system" else 0) == 0:
             return res
         a, q = out["a"][ar, last], out["q"][ar, last]
-        rows, scores = read_sets(a, self.live, self.c, self.cfg.top_k, conflict=self.conflict)
+        allowed = None
+        if read_ids is not None:
+            col = {pid: j for j, pid in enumerate(self.live.ids)}
+            allowed = [None if r is None else [col[p] for p in r if p in col] for r in read_ids]
+        rows, scores = read_sets(a, self.live, self.c, self.cfg.top_k, conflict=self.conflict, allowed=allowed)
         gold = torch.zeros(len(seqs), dtype=torch.long, device=self.dev)
         mix = read_mixture(self.model.port, a, q, logits, gold, self.live, rows, scores, self.cfg.top_k)
         po = open_probs(logits, mix)

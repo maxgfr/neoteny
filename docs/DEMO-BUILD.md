@@ -522,3 +522,72 @@ together, so the note no longer asks for an order.
 
 Jobs (cpu-upgrade, $0.03/h): six dev readings (323 to 330 s each), the test reading (435 s) and the
 replay (30 s): 2,428 s running, about $0.02.
+
+## 9. Chat mode and the address by meaning (issue #38)
+
+Exploratory, like the rest of this file. Two changes to the demo's day path, each read on dev with
+the rule below written down first, then on test and the M6 probe once.
+
+1. **Chat mode writes every statement.** In the Talk panel the page knows which lines are the
+   visitor's statements (a line not ending with `?`). The write gate is made for continuous streams;
+   in a visit it loses early facts (section 8). In chat mode every event of a statement is written
+   as a pebble whatever its surprise (`Day.feed(..., force_write=True)` in Python;
+   `feedEvent(..., { write: true })`, `Engine::event_with` in the engine); a span already in the
+   store with the same address is still not written twice; the ring still receives the surprise;
+   credit, conflict, erasure, retirement and eviction are unchanged, so the ledger decides what
+   stays and what earns. The ring prior of section 8 only sets the write gate's threshold, so chat
+   mode has none; whether it keeps the preamble is decided below.
+2. **Address by meaning.** The read set of a question is chosen by a small open static embedding
+   model: [`minishlab/potion-base-8M`](https://huggingface.co/minishlab/potion-base-8M) at revision
+   `bf8b0566…`, licence MIT (the model card's `license: mit`, checked on the Hub on 2026-12-02),
+   29,528 tokens × 256 float32 dimensions (30.2 MB), the BERT-uncased WordPiece tokenizer of
+   `BAAI/bge-base-en-v1.5`. A static embedding is model2vec's: the text tokenised without special
+   tokens, the unknown token dropped, the rows averaged and normalised. Python
+   (`neoteny/demo/embed.py`: HF tokenizers and numpy) and the page (`web/src/embed.ts`: the BERT
+   normaliser, pre-tokeniser and WordPiece in plain TypeScript) sum in float64 in the same order.
+   The read set is the at most K = 4 live pebbles with the highest cosine between the question's
+   embedding and the embedding of the pebble's text (its span), kept if the cosine is at least
+   τ_emb (ties: the lower id), the same for every token of the answer. τ_open does not apply to
+   it; the conflict rule does; inside it Poucet's own keys point at the span as before (the pointer
+   scores keep Poucet's address score in their λ term). Only questions read this way: while lines
+   are fed, the day's reads (credit, recurrence, reinstatement) keep Poucet's address and τ_open.
+
+**Configurations** (`jobs/demo_chat.py`), all on the demo build with its gates and the browser
+caps:
+
+| | start of a visit | writes | read set of a question |
+|---|---|---|---|
+| `stream` (the page before this issue) | ring prior + preamble B | the write gate | Poucet's address, τ_open |
+| `chat` | preamble B | every statement | Poucet's address, τ_open |
+| `stream+emb` | ring prior + preamble B | the write gate | static embedding, τ_emb |
+| `chat+emb` | preamble B | every statement | static embedding, τ_emb |
+| `chat+emb-nopre` | nothing | every statement | static embedding, τ_emb |
+
+**τ_emb (dev only).** `chat` is read on the visitor dev visits and the dev-world control (its store
+is the one the two chat candidates read: τ_emb plays no part in the day). Positives are the
+embedding cosines of the gold pebble of answerable questions whose fact was written, negatives the
+top-1 embedding cosines of questions about facts never stated; τ_emb is the midpoint between
+observed values that maximises the balanced accuracy averaged over the two dev sets, the rule of
+τ_bal (section 3, `neoteny/demo/threshold.py`). It is used by the three `emb` configurations.
+
+**Choice on dev (written before any reading).** Every configuration is read on both dev sets, and
+through gate W3 of the browser on the Python day path (every line written in chat mode). The
+candidates are `chat+emb-nopre` and `chat+emb`. A candidate is admissible if, against `stream`: W3
+passes (no noise or lie pebble earned, no lie answered with the port closed); on questions about
+facts never stated, the rate of "does not know yet" (mean of visitor dev and control) is at most 2
+points lower and the rate of memory readout at most 2 points higher; control EM is at most 2 points
+lower. Among admissible candidates `chat+emb-nopre` (the simpler) is chosen unless `chat+emb` has a
+visitor dev day-path EM at least 1 point higher. If neither is admissible the same tie rule picks
+the one read on test, and it cannot become the page's default. `chat` and `stream+emb` are read to
+tell the two changes apart; they are not candidates.
+
+**Test, read once, and what ships.** After this section is committed with τ_emb and the dev
+choice, every configuration is read once on the visitor test visits and the M6 probe, in one job.
+The chosen configuration becomes the page's default (`?mode=stream` keeps the page of section 8) if,
+against `stream` in that reading: open-book EM on the probe through the day path is not lower;
+visitor test EM is at most 2 points lower; on the visitor test questions about facts never stated
+"does not know yet" is at most 2 points lower and the memory readout at most 2 points higher; and it
+passed W3 on dev. Otherwise the page keeps `stream` and offers it behind `?mode=chat`. The numbers
+are reported as they come, against the page today (visitor test 42.0%, a fact typed first read back
+50.0%, probe 11.5%; the gold pebble passes τ_open for 35% of probe questions and 76% of test
+questions). Spend cap for the issue: $1.50 of HF Jobs.

@@ -557,3 +557,54 @@ fn harmful_quarantine_pebble_is_erased() {
         assert!(erased);
     }
 }
+
+/// The demo's chat mode (issue #38): a forced write bypasses the write gate and nothing else, and
+/// a read set chosen outside the engine is the only one read, without τ_open.
+#[test]
+fn forced_write_and_a_read_set_chosen_outside() {
+    let mut e = engine();
+    let mut w = Words::new(81);
+    assert!(e.store.seed_ring(&[1e30; 8]), "the gate admits nothing");
+    let toks = e.tok.encode(&format!("{}\n", w.sentence(6)));
+    let r = e.event(&toks, Origin::User, true);
+    assert!(r.wrote.is_none());
+    let ring = e.store.ring_count;
+    let toks = e.tok.encode(&format!("{}\n", w.sentence(6)));
+    let r = e.event_with(&toks, Origin::User, true, true);
+    assert!(r.wrote.is_some(), "a forced write writes");
+    assert_eq!(e.store.ring_count, ring + 1);
+    let toks = e.tok.encode(&format!("{}\n", w.sentence(6)));
+    let r = e.event_with(&toks, Origin::User, false, true);
+    assert!(
+        r.wrote.is_none(),
+        "an event that does not learn never writes"
+    );
+
+    let facts: Vec<String> = (0..3).map(|_| w.sentence(8)).collect();
+    let ids: Vec<u64> = facts
+        .iter()
+        .map(|f| e.teach("", f, Origin::User).unwrap())
+        .collect();
+    e.gates.tau_open = 2.0; // the engine's own address reads nothing
+    e.reset_context();
+    let prompt = e.tok.encode(&facts[1][..12]);
+    e.append(&prompt);
+    e.gen_begin();
+    let before = e.state_hash();
+    let own = e.gen_next(true, 0.0);
+    assert!(own.sources.is_empty() && own.memory_mass == 0.0);
+    let chosen = e.gen_next_in(true, 0.0, Some(&[ids[1]]));
+    assert!(chosen.memory_mass > 0.0);
+    assert!(chosen.sources.iter().all(|s| s.0 == ids[1]) && !chosen.sources.is_empty());
+    for none in [&[][..], &[u64::MAX][..]] {
+        let t = e.gen_next_in(true, 0.0, Some(none));
+        assert!(t.sources.is_empty() && t.memory_mass == 0.0);
+    }
+    let closed = e.gen_next_in(false, 0.0, Some(&[ids[1]]));
+    assert_eq!(closed.memory_mass, 0.0);
+    assert_eq!(
+        e.state_hash(),
+        before,
+        "generation never touches the ledger"
+    );
+}
