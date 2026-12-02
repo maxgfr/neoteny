@@ -696,3 +696,39 @@ eight pass.
 
 Jobs (cpu-upgrade, $0.03/h): the dev readings (568 s), the test reading (751 s) and the fixture
 replay (98 s); about $0.01 in all, against the $1.50 cap.
+
+## Addendum (issue #47): τ_one was derived on a contaminated null
+
+Written after the build. Nothing above is changed, and the page keeps the gates file of §3
+(`docs/demo/gates.demo.yaml`, τ_open = τ_bal = 0.5943).
+
+τ_one (0.8696, §3) comes from `jobs/thresholds.py`, whose τ_open null drew sibling distractors over
+every dev fact. Of the 1,024 questions, 95 (9.3%) were read against a store holding a pebble of
+their own fact, and the 99th percentile fell among them (docs/M3.md, addendum). The day passes
+that gave the build's write percentile, R and E_cap ran at that τ_one, so with reads blocked.
+
+The same job at commit `068ceeb` on step 3,000 (job `6b105bf9219d723235d489c8`, cpu-upgrade, 440 s;
+`runs/demo-thr-47/`, unregistered as before) gives:
+
+| | §3 (contaminated null) | issue #47 (clean null) |
+|---|---|---|
+| null: questions whose store holds their own fact | 95 of 1,024 | 0 of 1,024 |
+| τ_one | 0.8696 | **0.6814** |
+| τ_same, J_max | 0.566, 0.571 | 0.566, 0.571 |
+| ε | 0.497 nats | 0.122 nats |
+| write percentile | 0.14 | 0.14 |
+| R | 1 | **2** |
+| E_cap | 40.5 | 57.2 |
+| T_c, θ_m, θ_h | 1.105, 0.025, 0.50 | 1.105, 0.025, 0.50 |
+| live_cap, reserve_cap (experiment caps; the page uses 2,048 and 8,192) | — | 953, 3,812 |
+
+Read with this:
+- The choice of §3 used τ_one as the reference of its admissibility check. The clean τ_one (0.681) is
+  much closer to τ_bal (0.594) than the 0.870 of §3. The choice was not run again with it, so the
+  page's τ_open stays as chosen. A rerun of `scripts/demo_threshold.py choose` with the clean
+  τ_one would cost about 8 minutes of cpu-upgrade.
+- The page's other constants (ε, R, E_cap) are those of §3, derived with reads blocked. With reads
+  open the rule gives R = 2 instead of 1, and a smaller ε. They are not changed here, because that
+  would change what the page does without a new reading of it.
+- The host build of docs/HOST.md (§4, τ_one = 0.7243) was derived by the same code and has the same
+  defect. It was not derived again.

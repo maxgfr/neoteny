@@ -253,3 +253,51 @@ uv run scripts/launch.py jobs/fold_dose.py --ref 3d505a7 --timeout 15m --detach 
   --verify-habit /mnt/runs/m3b/export/V24_s400_full_generative_b0.5_sh0.25_a0.5/habit-0001.gguf \
   /mnt/runs/m3b/export/V8_s400_full_generative_b0.5_sh0.25_a0.5/habit-0001.gguf
 ```
+
+## Addendum (issue #47): the LoRA rows at a = ½ and ¼ were not read at a
+
+Written after the grid; nothing above is changed. The commit line search scaled a LoRA's night by
+moving **both factors** along the parameter line (`Habit.load_interp`, `θ_prev + a (θ_cand − θ_prev)`).
+A LoRA's function is bilinear in its factors, so that does not scale the night's change by a. A
+night starts from A₀ (the Kaiming start of the factor A) and B₀ = 0, and ends at A_c, B_c. The
+adapter committed at a was then
+
+    a·B_c·((1 − a)·A₀ + a·A_c) = a²·B_c·A_c + a(1 − a)·B_c·A₀,
+
+and not a·B_c·A_c. Issue #47 states the effect as exactly a² (0.25 at a = ½, 0.0625 at a = ¼). That
+holds when A₀ = 0. With the real start it holds only when A_c has moved far from A₀; if A barely
+moves, the result is close to a. How far A moved in these nights was not stored, so the true
+effective scale of the rank-64 rows "a = ½" and "a = ¼" is not known. It lies between the two
+cases, and it is not a scaling of the candidate at all. Full-block rows are not affected: for a
+dense delta the parameter line is exactly W_prev + aΔ. Rows at a = 1 (G1's reading) are not
+affected either.
+
+What that leaves of this file:
+- "no rank-64 adapter passes" and "at a = ½ the LoRA keeps only 7% closed EM" (Verdict, and the
+  observation on the scale curve) are **not supported as written**. The LoRA was never read at an
+  effective a = ½ or ¼. Its a = 1 readings stand.
+- Every full-block result stands, including the passing configurations and the habit file on the
+  model repository.
+
+**The fix** (`neoteny/habit.py`, `Habit.load_interp`). The committed function is now
+prev + a (cand − prev). On a first night (prev = 0) the committed factors are A_c and a·B_c, which
+is exact and keeps rank r. `tests/test_habit.py` checks it on the hooked outputs, for any a. The habit
+file's factors then hold the scale, as docs/GGUF.md §3.2 already requires. The engine and the
+browser read B·A from the file and never multiply `poucet.habit.scale` in again, so the GGUF export,
+the PEFT export and the page apply the same function, and nothing changes on their side. On a later
+night (prev ≠ 0, with both factors changed) the exact commit has rank up to 2r, and no rank-r
+factor pair equals it in general. The factors are then its best rank-r approximation (truncated
+SVD). This is exact whenever the exact commit has rank ≤ r (for example when only B changed), and
+the relative residual is reported in the night's `tries` (`interp_residual`). No recorded run had a
+later LoRA night: G1, M3b and `jobs/fold_dose.py` fold one night, and the pilots use full blocks.
+
+**Re-read: not done.** The rank-64 candidates are not stored. `runs/m3b/export/` keeps only the
+configurations that passed (full blocks), and the per-configuration JSON files keep readings, not
+states. Reading the rank-64 night at an effective a = ½ and ¼ therefore needs the four rank-64
+configurations folded again (V 8, 400 steps; replay none, stored β_canon 2, generative β_canon 0.5
+and 2), with the fixed commit, reading a = 1, ½ and ¼ as above. In stage 1 a rank-64 configuration
+took 44–60 s of fold and readings on an a10g-small, plus about 2 minutes of setup per job. That is
+about 6 minutes for the four, **about $0.10** at $1.00 per hour; the configuration without replay
+alone is about $0.05. The command is the stage-1 line with `--capacity rank64` and the four rank-64
+names in `--only`, at a commit with the fix. It was not run under issue #47, whose instruction was
+to estimate it rather than retrain.

@@ -373,7 +373,12 @@ Python only (the engine has no night); the readings below fix what SPEC §2.6, �
     parameter space: `θ_a = θ_prev + a (θ_candidate − θ_prev)` (`Habit.load_interp`). For a dense
     delta this is exactly `W_prev + aΔ`; for a LoRA the committed factors stay of rank r, so the
     habit file's `B·A` is exactly the committed adapter (docs/GGUF.md §3.2). A rejected night
-    restores `θ_prev`.
+    restores `θ_prev`. *Addendum (issue #47):* for a LoRA the parameter line does not scale the
+    function: from A₀, B₀ = 0 it commits `a²·B_c·A_c + a(1 − a)·B_c·A₀`. Since issue #47
+    `load_interp` commits the function `prev + a (cand − prev)`: A_c and a·B_c on a first night
+    (exact, rank r), the best rank-r factors of the exact commit on a later night (exact when it has
+    rank ≤ r, the residual reported otherwise); a dense delta keeps the parameter line. The file's
+    `B·A` is still the committed adapter (docs/M3b.md, addendum).
 58. **Teacher read.** The teacher reads with the pebble forced into every position's read set
     (`neoteny.reading.read_sets`): the K − 1 other slots are the live candidates passing `τ_open`
     by address, without those that conflict with the forced pebble (address cosine ≥ `τ_same`,

@@ -80,3 +80,14 @@ def test_hashes_file_matches_the_repository():
         p = root / name
         if p.exists():
             assert hashlib.sha256(p.read_bytes()).hexdigest() == sha, name
+
+
+def test_rederived_gates_are_copies_of_the_registered_file():
+    """prereg/gates.rederived-*.yaml (issue #47): the derived constants again, on a clean τ_open
+    null; each is a copy of the hashed gates.yaml that fills derived values only."""
+    for p in sorted(GATES_PATH.parent.glob("gates.rederived-*.yaml")):
+        g = load_gates(p)
+        if hashlib.sha256(GATES_PATH.read_bytes()).hexdigest() in registered_hashes().values():
+            check_registered(g)
+            assert g.registered, p.name
+        assert all(g.constants[n].value is not None for n in g.constants if g.constants[n].kind == "derived"), p.name
