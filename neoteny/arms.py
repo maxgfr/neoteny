@@ -370,8 +370,11 @@ def transfer_score(day: Day, pid: int, view_tokens: list[int]) -> float:
 
 
 def run_day(lin: Lineage, d: int, events: list[dict], items: dict, views_by_item: dict, data, base, consts: DayConstants,
-            capacity: str, alpha, adapter_bytes: int, human_split: str = "dev", clock0: int = 1_700_000_000) -> dict:
-    """Feed day d's events to the lineage's store (forward-only, CPU, the day of SPEC §2.5)."""
+            capacity: str, alpha, adapter_bytes: int, human_split: str = "dev", clock0: int = 1_700_000_000,
+            human_starts: list[int] | None = None) -> dict:
+    """Feed day d's events to the lineage's store (forward-only, CPU, the day of SPEC §2.5). A HUMAN
+    event k reads chunk k of `human_split` (`Data.human_chunk`): the k-th 64 tokens, or with
+    `human_starts` the 64 tokens at human_starts[k] (issue #47: chunks outside the evaluation slices)."""
     spec = ARMS[lin.arm]
     model, _ = day_model(base, capacity, alpha, lin.habit)
     cap = live_cap_for(spec, consts.live_cap, adapter_bytes, lin.store)
@@ -383,7 +386,7 @@ def run_day(lin: Lineage, d: int, events: list[dict], items: dict, views_by_item
     for k, ev in enumerate(events):
         day.clock = clock0 + 86400 * d + k
         if ev.get("human_index") is not None:
-            reps = day.feed_tokens(data.human_chunk(human_split, int(ev["human_index"])), "world")
+            reps = day.feed_tokens(data.human_chunk(human_split, int(ev["human_index"]), starts=human_starts), "world")
         else:
             reps = day.feed(ev["text"] + "\n", "world")
         for rep in reps:
@@ -420,12 +423,13 @@ def run_day(lin: Lineage, d: int, events: list[dict], items: dict, views_by_item
     return log
 
 
-def day_stream_views(events: list[dict], data, seq_len: int, human_split: str = "dev") -> list[View]:
+def day_stream_views(events: list[dict], data, seq_len: int, human_split: str = "dev",
+                     human_starts: list[int] | None = None) -> list[View]:
     """Arm E: the raw day stream (event texts and human chunks in order) cut into windows."""
     toks: list[int] = []
     for ev in events:
         if ev.get("human_index") is not None:
-            toks += data.human_chunk(human_split, int(ev["human_index"]))
+            toks += data.human_chunk(human_split, int(ev["human_index"]), starts=human_starts)
         else:
             toks += data.tok.encode(ev["text"]) + [data.newline]
     w = seq_len - 1

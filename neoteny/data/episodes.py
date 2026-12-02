@@ -221,7 +221,12 @@ class EpisodeBuilder:
             n_tok += len(ln.ids) + 1
         return lines, n_gold
 
-    def _distractors(self, peb: Pebbles, group: int, golds: list[Fact], n: int, sib_frac: float, date: list[int]) -> None:
+    def _distractors(self, peb: Pebbles, group: int, golds: list[Fact], n: int, sib_frac: float, date: list[int],
+                     exclude: set[str] | None = None) -> None:
+        """`n` distractor pebbles of `group`. Siblings are drawn over every fact of the world, the
+        held-out half included; `exclude` (fact ids) removes facts from the sibling draws, so that
+        an evaluation store can be kept free of the queried facts (issue #47). Without `exclude` the
+        draws are those of gestation and of the registered evaluation sets, unchanged."""
         n_sib = int(round(sib_frac * n))
         for k in range(n):
             date[0] += 1
@@ -231,6 +236,8 @@ class EpisodeBuilder:
                     sibs = [x for x in self.train.facts_by_entity.get(g.entity, []) if x.relation != g.relation]
                 else:
                     sibs = self.facts_by_relation.get(g.relation, [])
+                if exclude:
+                    sibs = [x for x in sibs if x.id not in exclude]
                 if sibs:
                     s = self._choice(sibs)
                     peb.add(self._cue(), self._pebble_span(s), group, self.fact_index[s.id], date[0])
@@ -679,14 +686,20 @@ def normalise_answer(s: str) -> str:
 
 
 def build_eval_set(builder: EpisodeBuilder, n_facts: int = 512, store_size: int = 64, per_group: int = 16,
-                   sib_frac: float = 0.5, seed: int = 1234, frames: str = "heldout") -> dict:
+                   sib_frac: float = 0.5, seed: int = 1234, frames: str = "heldout", exclude_queried: bool = False) -> dict:
     """The K0c evaluation set: held-out train-world facts, `per_group` per store of `store_size`
     pebbles (their gold pebbles in a train statement frame plus distractors), and one question per
     fact in a `frames` question frame. Deterministic in `seed`; the builder's own generator is
-    restored afterwards."""
+    restored afterwards.
+
+    `exclude_queried` keeps every queried fact out of the distractors (sibling draws), so that the
+    only pebble of a queried fact is its own gold pebble, in its own group's store. The null of
+    τ_open (`jobs/thresholds.py`) reads a question against another group's store and needs this
+    (issue #47). The default leaves the registered sets (G0, K0b, K0c) as they were drawn."""
     saved_rng = builder.rng
     builder.rng = np.random.default_rng(seed)
     facts = [builder.heldout[i] for i in builder.rng.permutation(len(builder.heldout))[:n_facts]]
+    exclude = {f.id for f in facts} if exclude_queried else None
     peb = Pebbles()
     prompts, max_new, groups, answers, gold_peb = [], [], [], [], []
     date = [0]
@@ -702,10 +715,27 @@ def build_eval_set(builder: EpisodeBuilder, n_facts: int = 512, store_size: int 
             max_new.append(len(builder._enc(" " + answer)[0]) + 1)
             groups.append(g)
             answers.append(answer)
-        builder._distractors(peb, g, grp, max(0, store_size - len(grp)), sib_frac, date)
+        builder._distractors(peb, g, grp, max(0, store_size - len(grp)), sib_frac, date, exclude)
     builder.rng = saved_rng
     return {"facts": facts, "peb": peb, "prompts": prompts, "max_new": max_new, "groups": groups,
             "answers": answers, "gold_peb": gold_peb}
+
+
+def own_fact_in_store(builder: EpisodeBuilder, es: dict, allowed_groups: list[int | None]) -> np.ndarray:
+    """For every question of an evaluation set: does a pebble of the question's own fact sit in the
+    store it is read against? `allowed_groups[i]` is the group whose pebbles question i reads
+    (None: every group, the question's own gold pebble left out, as the one-group null reads)."""
+    keys = np.asarray(es["peb"].fact_key)
+    pgroup = np.asarray(es["peb"].group)
+    out = np.zeros(len(es["prompts"]), dtype=bool)
+    for i, f in enumerate(es["facts"]):
+        mask = (keys == builder.fact_index[f.id])
+        if allowed_groups[i] is None:
+            mask[es["gold_peb"][i]] = False
+        else:
+            mask &= pgroup == allowed_groups[i]
+        out[i] = bool(mask.any())
+    return out
 
 
 @torch.no_grad()

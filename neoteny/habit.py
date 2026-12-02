@@ -83,6 +83,7 @@ class Habit(nn.Module):
         self._handles: list = []
         self._model = [model]  # not a submodule: the base is not part of the adapter's state
         self.frozen: dict[str, torch.Tensor] = {}  # per-night modules (issue #36): the earlier nights' sum
+        self.interp_residual = 0.0  # of the last `load_interp` (LoRA only; 0: the commit is exact)
         self.attach()
 
     # ------------------------------------------------------------- naming
@@ -195,12 +196,51 @@ class Habit(nn.Module):
 
     @torch.no_grad()
     def load_interp(self, prev: dict[str, torch.Tensor], cand: dict[str, torch.Tensor], a: float) -> None:
-        """Parameters prev + a (cand - prev): the commit line search of SPEC §2.6 (docs/SPEC-NOTES.md
-        note 57). For a dense delta this is exactly W_prev + a Δ; for a LoRA the committed factors
-        stay of rank r, so B·A of the habit file is the committed adapter."""
+        """The commit line search of SPEC §2.6 (docs/SPEC-NOTES.md note 57): the adapted function
+        becomes prev + a (cand - prev), the night's change scaled by a.
+
+        - Dense delta: the parameter line, exact (the function is linear in ΔW).
+        - LoRA (issue #47): the function is bilinear in the factors, so the parameter line gives
+          (B_p + a ΔB)(A_p + a ΔA), not prev + a (cand - prev); from a zero adapter that is a² for
+          the part learned in A. Per adapted matrix, the committed factors are instead:
+          a = 1 or 0: the candidate's or prev's; prev zero (B or A all zero, every first night):
+          A of the candidate and a·B of the candidate, exact at rank r; prev and cand sharing A (or
+          B): the line in the other factor, exact. Otherwise prev + a (cand - prev) has rank up to
+          2r and no rank-r factor pair equals it in general; the factors are then its best rank-r
+          approximation (truncated SVD, Eckart-Young), exact when its rank is at most r, and the
+          relative Frobenius residual is kept in `interp_residual` (0 when every matrix is exact).
+        The habit file's B·A is the committed adapter in every case (docs/GGUF.md §3.2), so the
+        engine and the browser read the scale from the factors and never multiply it in again."""
         own = self.state_dict()
-        for k in own:
-            own[k].copy_((prev[k] + a * (cand[k] - prev[k])).to(own[k].device, own[k].dtype))
+        self.interp_residual = 0.0
+        if self.kind != "lora":
+            for k in own:
+                own[k].copy_((prev[k] + a * (cand[k] - prev[k])).to(own[k].device, own[k].dtype))
+            return
+        a = float(a)
+        for k in self.A:
+            Ap, Bp, Ac, Bc = (d[f"{x}.{k}"].detach().float().cpu() for d, x in ((prev, "A"), (prev, "B"), (cand, "A"), (cand, "B")))
+            if a == 1.0:
+                A, B = Ac, Bc
+            elif a == 0.0:
+                A, B = Ap, Bp
+            elif not torch.any(Bp) or not torch.any(Ap):
+                A, B = Ac, a * Bc
+            elif torch.equal(Ap, Ac):
+                A, B = Ap, Bp + a * (Bc - Bp)
+            elif torch.equal(Bp, Bc):
+                A, B = Ap + a * (Ac - Ap), Bp
+            else:
+                T = (1.0 - a) * (Bp.double() @ Ap.double()) + a * (Bc.double() @ Ac.double())
+                U, S, Vh = torch.linalg.svd(T, full_matrices=False)
+                r = self.rank
+                B = (U[:, :r] * S[:r].sqrt()).float()
+                A = (S[:r].sqrt()[:, None] * Vh[:r]).float()
+                nt = float(torch.linalg.matrix_norm(T))
+                res = float(torch.linalg.matrix_norm(T - B.double() @ A.double())) / nt if nt > 0 else 0.0
+                self.interp_residual = max(self.interp_residual, res)
+            own[f"A.{k}"].copy_(A.to(own[f"A.{k}"].device, own[f"A.{k}"].dtype))
+            own[f"B.{k}"].copy_(B.to(own[f"B.{k}"].device, own[f"B.{k}"].dtype))
 
     def n_numbers(self) -> int:
         return sum(p.numel() for p in self.parameters())

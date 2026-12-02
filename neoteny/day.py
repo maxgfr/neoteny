@@ -214,9 +214,15 @@ class Day:
         `<|bos|>`, the cue (its last 16 tokens) and the text (its first 32 tokens); `g` is the
         open-book surprise of that pass against the live store. Returns the id of an identical live
         pebble instead of writing a duplicate. Neither the running context nor the ring changes."""
+        cue_ids = self.tok.encode(cue) if cue else []
+        return self.teach_tokens(cue_ids, self.tok.encode(text), origin)
+
+    def teach_tokens(self, cue_ids: list[int], ids: list[int], origin: str = "user") -> int:
+        """`teach` on token ids (the cue's last 16, the text's first 32): an evaluation store
+        written token for token, without a decode and re-encode."""
         org = ORIGIN_NAMES[origin] if isinstance(origin, str) else Origin(origin)
-        cue_ids = self.tok.encode(cue)[-self.cfg.max_cue :] if cue else []
-        span = self.tok.encode(text)[: self.cfg.max_span]
+        cue_ids = list(cue_ids)[-self.cfg.max_cue :] if cue_ids else []
+        span = list(ids)[: self.cfg.max_span]
         a8, k8, outs = self._fresh_keys(cue_ids, span)
         dup = self._duplicate(span, a8)
         if dup is not None:

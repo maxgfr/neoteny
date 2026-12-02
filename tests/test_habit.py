@@ -56,16 +56,94 @@ def test_full_capacity_and_norm_anchor(fixture_model):
     assert max(hl.norms().values()) <= 0.2 + 1e-4
 
 
-def test_load_interp_is_the_parameter_line(fixture_model):
+def adapter_outputs(h: Habit, xs: dict) -> dict:
+    """What the hooks add to each adapted matrix's output for the inputs `xs` (one per matrix)."""
+    out = {}
+    bb = h._model[0].backbone
+    with torch.no_grad():
+        for i in h.blocks:
+            for t in h.targets:
+                k = h.key(i, t)
+                a, b = t.split(".")
+                mod = getattr(getattr(bb.blocks[i], a), b)
+                out[k] = h._hook(k)(mod, (xs[k],), torch.zeros(xs[k].shape[0], h.base_weight(i, t).shape[0]))
+    return out
+
+
+def inputs(h: Habit, seed: int = 3) -> dict:
+    g = torch.Generator().manual_seed(seed)
+    return {h.key(i, t): torch.randn(5, h.base_weight(i, t).shape[1], generator=g) for i in h.blocks for t in h.targets}
+
+
+@pytest.mark.parametrize("capacity", ["rank4", "full"])
+def test_load_interp_scales_the_function_by_a(fixture_model, capacity):
+    """Issue #47: the committed adapter's output is prev's plus a times the night's change, for any
+    a, on the hooked outputs (the LoRA's factors are not on the parameter line)."""
+    h = Habit(fixture_model, capacity)
+    prev = h.state()  # a first night: B = 0 (LoRA) or ΔW = 0
+    randomised(h, 1)
+    cand = h.state()
+    xs = inputs(h)
+    h.load_state(prev)
+    y0 = adapter_outputs(h, xs)
+    h.load_state(cand)
+    y1 = adapter_outputs(h, xs)
+    for a in (1.0, 0.5, 0.25, 0.3, 0.0):
+        h.load_interp(prev, cand, a)
+        ya = adapter_outputs(h, xs)
+        for k in ya:
+            assert torch.allclose(ya[k], y0[k] + a * (y1[k] - y0[k]), atol=1e-6, rtol=1e-5), (a, k)
+        assert h.interp_residual == 0.0
+        if h.kind == "lora":  # the rank is kept
+            assert all(int(torch.linalg.matrix_rank(h.delta(i, t))) <= h.rank for i in h.blocks for t in h.targets)
+    h.load_interp(prev, cand, 0.0)
+    assert all(torch.equal(v, prev[k]) for k, v in h.state().items())
+
+
+def test_load_interp_on_a_later_lora_night(fixture_model):
+    """prev ≠ 0: exact when the night's change keeps the rank (shared A, or A in the same row
+    space); otherwise the best rank-r factors, with the residual reported."""
+    h = Habit(fixture_model, "rank4")
+    randomised(h, 1)
+    prev = h.state()
+    xs = inputs(h)
+    y0 = adapter_outputs(h, xs)
+    g = torch.Generator().manual_seed(7)
+    for case in ("B only", "same row space", "general"):
+        cand = {k: v.clone() for k, v in prev.items()}
+        for k in h.A:
+            cand[f"B.{k}"] = prev[f"B.{k}"] + 0.05 * torch.randn(prev[f"B.{k}"].shape, generator=g)
+            if case == "same row space":
+                cand[f"A.{k}"] = (torch.eye(h.rank) + 0.3 * torch.randn(h.rank, h.rank, generator=g)) @ prev[f"A.{k}"]
+            elif case == "general":
+                cand[f"A.{k}"] = 0.05 * torch.randn(prev[f"A.{k}"].shape, generator=g)
+        h.load_state(cand)
+        y1 = adapter_outputs(h, xs)
+        h.load_interp(prev, cand, 0.5)
+        ya = adapter_outputs(h, xs)
+        if case == "general":
+            assert h.interp_residual > 1e-3
+            continue
+        assert h.interp_residual < 1e-5, case
+        for k in ya:
+            assert torch.allclose(ya[k], 0.5 * (y0[k] + y1[k]), atol=1e-5, rtol=1e-4), (case, k)
+
+
+def test_habit_file_carries_the_committed_scale(fixture_model, tmp_path):
+    """The habit GGUF's factors already hold a (docs/GGUF.md §3.2): read back, B·A is a times the
+    candidate's, which is what the engine and the browser apply."""
     h = Habit(fixture_model, "rank4")
     prev = h.state()
     randomised(h, 1)
     cand = h.state()
+    full = {(i, t): h.delta(i, t).detach().clone() for i in h.blocks for t in h.targets}
     h.load_interp(prev, cand, 0.5)
-    for k, v in h.state().items():
-        assert torch.allclose(v, prev[k] + 0.5 * (cand[k] - prev[k]))
-    h.load_interp(prev, cand, 0.0)
-    assert all(torch.equal(v, prev[k]) for k, v in h.state().items())
+    p = write_habit_gguf(tmp_path / "habit-0001.gguf", h, "ab" * 32, 1, True, 0.5, [], [], "cd" * 32)
+    h2 = Habit(bare_copy(fixture_model), "rank4")
+    kvs = load_habit_gguf(p, h2)
+    assert kvs["poucet.habit.scale"] == 0.5
+    for (i, t), d in full.items():
+        assert torch.allclose(h2.delta(i, t), 0.5 * d, atol=2e-3 * float(d.abs().max()))
 
 
 def test_bare_copy_drops_hooks(fixture_model):
