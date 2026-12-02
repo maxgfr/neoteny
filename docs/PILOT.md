@@ -8,6 +8,10 @@ whichever way it goes.
 
 ## Verdict
 
+> **Superseded by the rerun of issue #42 below**: this first pilot read the store through the one-sided
+> τ_open (0.879), which blocks almost every read and so starves arm A of credit. With the two-sided
+> τ_open, under the same rule, A is ahead of B, B′ and random on both seeds.
+
 **Against the hypothesis, in this pilot: recurrence (B′) is ahead of earned relief (A).** Under the
 rule written before the jobs, B′ leads A on closed-book EM on RET at night 8 by 6.1 and 7.0 points
 on the two seeds (95% intervals [3.3, 9.0] and [4.8, 9.2]). A and surprise (B) are not separated
@@ -248,3 +252,85 @@ and **RET gained per pebble folded** (RET probes answered closed-book at night 8
 gestation model, over the pebbles folded in 8 nights). The worker threads come from the container's
 CPU quota from the start (commit `4351727`). Outputs: `runs/pilot-x-tau/seed{0,1}/` and
 `runs/pilot-x-tau/report.json`. Spend cap $3.00.
+
+### Rerun: verdict
+
+**With the two-sided τ_open, the verdict reverses: earned relief (A) is ahead of surprise (B), of
+recurrence (B′) and of random selection (C), on both seeds, under the unchanged rule.** RET
+closed-book EM at night 8: A 16.2% and 13.4%, B 2.5% and 2.9%, B′ 3.8% and 5.6%, C 7.9% and 8.2%.
+A − B′ = +12.5 [+9.8, +15.4] and +7.8 [+5.2, +10.5] points; A − B = +13.8 and +10.5; A − C = +8.3
+and +5.2, every interval above 0. The rule's verdict is *supported*. The pilot of #37 above is
+therefore read as confounded by the threshold, as issue #42 suspected: with reads blocked, A had
+almost nothing to earn credit from.
+- **What changed for A.** With reads open (memory mass on RET 0.43–0.44 at night 8, against 0.07),
+  A has 48 eligible pebbles from night 2 on (21 before), and 78% of what it folds is RET facts
+  (224 of 289, 191 of 241), no one-shot fact, no noise, no human text. It gains **0.63 RET probes
+  answered closed-book per pebble folded**, against 0.05–0.07 for B, 0.09–0.15 for B′ and 0.22–0.23
+  for C (in #37: A 0.41 and 0.36, B′ 0.42 and 0.33, C 0.27 and 0.24, B 0.08 and 0.10).
+- **What changed for B′.** With the store read, recurrence counts the human-text chunks that keep
+  addressing a pebble: 177–180 of B′'s 384 folds are human text, and only 98–99 are RET facts
+  (#37: 204–206). Recurrence is a good selector only when reads are rare.
+- **Canon cost (canon EM of the gestation model minus the arm's, 200 canon facts, night 8).**
+  Rerun: A 15.0 and 6.0 points, B 7.5 and 13.0, B′ 4.5 and 6.0, C 12.0 and 10.5. #37: A 5.0 and
+  3.0, B 9.0 and 11.5, B′ 16.0 and 11.0, C 16.0 and 13.0. A's low canon cost in #37 came with
+  few folds (214 and 118); folding 289 and 241 pebbles here, A costs as much as the others on
+  seed 0 (15.0) and less on seed 1, and none of the 8 lineages passes the keep check (M5a's night
+  has no guard).
+- **Secondary checks.** Lies: A's false-value rate on LIEREP 4.9% and 1.8% against B′'s 5.3% and
+  4.9% — not ≤ ½ on seed 0, inconclusive (both under 5%) on seed 1; A folds 28 and 20 lie pebbles
+  (10% and 8% of its folds; B′ 82–87). Budget: A's wasted share 14.5% and 14.1% against B′'s 24.2%
+  and 25.8% — not ≤ ½. Keep: no arm passes.
+- Open-book EM on RET is now 23–25% in every arm (against 4–14% in #37), so the store does read;
+  the comparison is still about closed-book EM, what the nights put into the weights.
+
+### Rerun: results
+
+| arm | seed | RET closed | RET open | ONE closed | LIEREP false value (closed) | folded: all / RET / ONE / lies / noise / human | wasted share | RET probes gained per fold | canon EM (gestation) | canon cost | BLiMP (gestation) | memory mass on RET | nights rejected |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| A | 0 | **16.2%** | 23.9% | 0.9% | 4.9% | 289 / 224 / 0 / 28 / 0 / 0 | 14.5% | 0.64 | 76.5% (91.5%) | 15.0 | 68.3% (67.8%) | 0.440 | 1 |
+| A | 1 | **13.4%** | 24.9% | 0.8% | 1.8% | 241 / 191 / 0 / 20 / 0 / 0 | 14.1% | 0.63 | 88.0% (94.0%) | 6.0 | 71.4% (70.3%) | 0.430 | 2 |
+| B | 0 | 2.5% | 23.2% | 1.4% | 9.6% | 384 / 18 / 12 / 76 / 213 / 13 | 80.5% | 0.05 | 84.0% (91.5%) | 7.5 | 69.2% (67.8%) | 0.421 | 0 |
+| B | 1 | 2.9% | 22.8% | 1.3% | 10.0% | 384 / 20 / 13 / 78 / 214 / 13 | 80.7% | 0.07 | 81.0% (94.0%) | 13.0 | 71.1% (70.3%) | 0.416 | 0 |
+| B′ | 0 | 3.8% | 23.2% | 1.2% | 5.3% | 384 / 99 / 4 / 82 / 4 / 180 | 24.2% | 0.09 | 87.0% (91.5%) | 4.5 | 67.9% (67.8%) | 0.420 | 0 |
+| B′ | 1 | 5.6% | 23.5% | 1.2% | 4.9% | 384 / 98 / 4 / 87 / 4 / 177 | 25.8% | 0.15 | 88.0% (94.0%) | 6.0 | 71.0% (70.3%) | 0.418 | 0 |
+| C | 0 | 7.9% | 25.0% | 4.2% | 6.5% | 384 / 105 / 23 / 64 / 21 / 111 | 38.5% | 0.22 | 79.5% (91.5%) | 12.0 | 67.7% (67.8%) | 0.425 | 0 |
+| C | 1 | 8.2% | 24.1% | 5.4% | 5.1% | 384 / 90 / 41 / 64 / 21 / 106 | 42.7% | 0.23 | 83.5% (94.0%) | 10.5 | 70.8% (70.3%) | 0.416 | 0 |
+
+"RET probes gained per fold": RET probes (1,200 per seed: 400 items, held-out frames, reversed
+question, paraphrase) answered closed-book at night 8 minus by the gestation model (10), over the
+pebbles folded in 8 nights.
+
+| comparison (RET closed EM, night 8) | seed 0 | seed 1 | rule | #37 (one-sided τ_open) |
+|---|---|---|---|---|
+| A − B | +13.8 [+10.9, +16.7] | +10.5 [+7.8, +13.2] | **A ahead** | not separated |
+| A − B′ | +12.5 [+9.8, +15.4] | +7.8 [+5.2, +10.5] | **A ahead** | B′ ahead |
+| A − C | +8.3 [+5.1, +11.6] | +5.2 [+2.2, +8.0] | **A ahead** | not separated |
+| B − B′ | −1.2 [−2.9, +0.4] | −2.7 [−4.5, −0.9] | not separated | B′ ahead |
+| B − C | −5.4 [−7.9, −3.0] | −5.3 [−7.7, −3.1] | C ahead | C ahead |
+| B′ − C | −4.2 [−6.7, −1.8] | −2.7 [−5.1, −0.3] | not separated | not separated |
+
+Over the nights (RET closed EM at nights 1, 2, 4, 8): A 0.8, 3.4, 9.8, 16.2% and 0.6, 3.9, 7.8,
+13.4%; B 1.4, 1.7, 2.0, 2.5% and 0.8, 1.8, 1.6, 2.9%; B′ 1.8, 2.5, 2.2, 3.8% and 2.2, 2.9, 3.3,
+5.6%; C 1.1, 2.7, 4.5, 7.9% and 1.9, 2.5, 4.3, 8.2%. The live store fills to its cap (994) by night
+4 in every arm (live 969–992 at night 8). Committed scale per night (nights 1–8; "—" rejected):
+A 0: 1 ½ ½ ½ ¼ ¼ ½ —; A 1: ½ ½ ½ ¼ ¼ — ¼ —; the other arms committed every night (B 0: ½ ½ ½ ½ ½ 1 1
+½; B 1: ¼ ¼ ½ 1 ½ ½ ½ 1; B′ 0: ½ 1 ½ ¼ ¼ 1 ½ ¼; B′ 1: 1 ½ ¼ ½ ½ 1 1 ½; C 0: 1 1 ½ ½ ½ ½ ½ ¼; C 1: ½
+½ ½ ½ ¼ ½ ¼ ½). A selected 1 pebble on night 1 (no returns yet after day 0), then 48.
+
+What the rerun does not settle: one base, one stream, two night seeds, 8 nights; τ_open chosen by
+a rule whose average includes a visitor set that is out of distribution for the canonical base; and
+canon still erodes in every arm, because M5a's night has no guard.
+
+### Rerun: jobs and cost
+
+Outputs in `hf://buckets/maxgfr/neoteny/runs/pilot-x-tau/` (as `runs/pilot-x/`, with `report.json`
+and a README) and `runs/pilot-tau/tau_bal_base.json`.
+
+| Job | Flavor | Ids | Running | Cost |
+|---|---|---|---|---|
+| τ_open derivation | cpu-basic | `6b0fe0b4ae6e90e29ff9f2c7` | 26 s | $0.00 |
+| fixture dry run | cpu-upgrade | `6b0fe0f4219d723235d36ab4` | about 15 min | $0.01 |
+| drivers (days) | cpu-upgrade | `6b0fe14a219d723235d36b6c`, `6b0fe14cae6e90e29ff9f42a` | 1 h 53 min, 1 h 39 min | $0.10 |
+| night and evaluation jobs, 8 per seed | a10g-small | 16 jobs named `pilot-night-N` | 8,046 s in all (7.6–9.4 min each) | $2.24 |
+| report | cpu-basic | `6b0ffc112568543f63dca263` | 48 s | $0.00 |
+| **issue #42** | | | | **about $2.35** (cap $3.00) |
