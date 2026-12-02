@@ -190,3 +190,101 @@ in Q8_0 at 263–286 tokens/s prefill and 165–176 tokens/s decode in WebAssemb
 thread, Node 24 on an Apple M5); the demo build's engine reads Poucet-30 at about 250–300 tokens/s
 of generation on one thread (docs/M0-engine.md). So the page would be roughly 1.5 to 2 times
 slower per token and 4.4 times larger to download; still well above the 30 tokens/s of gate W4.
+
+## 5. Test, read once, and what ships
+
+The visitor test visits and the M6 probe were read once, after §3 and §4 were committed
+(`f06b6b4`), for `stream` on the host (job `6b1030b62568543f63dd3288`, cpu-upgrade, 630 s; outputs
+`runs/host/test/`). The demo build's column is `stream` as the page runs it (docs/DEMO-BUILD.md §8
+and §9).
+
+| | demo build, `stream` | **host build, `stream`** |
+|---|---|---|
+| **visitor test EM, day path** (595) | 42.0% (250) | **42.2% (251)** |
+| same, read without τ_open | 44.2% | 42.7% |
+| same, one taught pebble per fact, without τ_open | 55.5% (no cold start) | 11.9% |
+| corrected facts (120) | 55.0% | 51.7% |
+| careful / quick | | 42.7% / 41.8% |
+| **M6 probe EM, day path** (314) | 11.5% (36) | **14.3% (45)** |
+| same, read without τ_open | 17.2% | 15.9% |
+| **"does not know yet", never stated** (240) | 81.2% (195) | **83.3% (200)** |
+| **memory readout, never stated** (240) | 11.7% (28) | **24.6% (59)** |
+| line 1 (26): written; EM | 92.3%; 50.0% | 84.6%; 30.8% |
+| lines 4 and later (521): written; EM | 79.1%; 42.0% | 83.9%; 43.6% |
+| W3 (dev) | pass | pass |
+
+**The rule of §3, as committed:**
+
+1. visitor test EM higher than 42.0%: **yes**, 42.2% (one question more of 595);
+2. probe EM not lower than 11.5%: **yes**, 14.3%;
+3. W3: **passes** (dev);
+4. never-stated questions: "does not know yet" within 2 points of 81.2%: **no**, 83.3% is 2.1
+   points higher (the safer side, but the rule is two-sided as written); memory readout at most
+   2 points above 11.7%: **no**, 24.6% is 12.9 points higher;
+5. not reached.
+
+**The host build does not replace the page's default.** The page keeps the demo build with
+`stream`; nothing on the page changes.
+
+**Read.** A port of 0.37M parameters trained for 2,400 steps on a frozen SmolLM2-135M answers the
+visitor-style lines as well as the demo build, whose 30M parameters were all trained on this
+world, and is ahead on the probe's freer phrasings (14.3% against 11.5%), where a pretrained host's
+reading of English helps. It is not as safe: its address separates facts told from facts never
+told less well (balanced accuracy 0.82 against 0.91 on dev), so at the τ_open that balances the two
+on dev, a quarter of the questions about facts never told read some other pebble, twice the demo
+build's rate. It also reads the synthetic world's own facts badly (G0 28.7%, control 21.3%) and
+knows nothing of its canon, and a pebble taught alone in a fresh context is rarely read back
+(11.9%): the port has learnt to key a fact by the running context of a visit, not by the fact on
+its own. Two directions this file did not try, within the budget: LoRA on the host's reading
+blocks (the issue allowed it "if needed"), and more steps on the address loss alone.
+
+**Publication.** The port is published with these numbers under
+[`exploratory/host-smollm2/`](https://huggingface.co/maxgfr/poucet/tree/main/exploratory/host-smollm2)
+of `maxgfr/poucet` (`jobs/host_export.py`): `port.safetensors`, `poucet_port.json`,
+`gates.host.yaml`, `export.json` and a card crediting the host and its licence; the backbone is
+SmolLM2-135M itself at the pinned revision, unchanged. It is not offered behind a `?model=` flag:
+that is not cheap. webslm runs the host as it is (SmolLM2 is one of its own families, with
+`hiddenStates` in its session API), but the page's engine would need the host's pre-tokeniser
+(digits, then GPT-2's pattern, without Poucet's line prefix space), a port-only base file for a
+host, a manifest whose backbone comes from another repository, and a CI replay of the host against
+the Python day path. Nothing was missing in webslm, so no webslm issue was opened.
+
+## 6. Jobs and cost
+
+Prices: l4x1 $0.80/h, cpu-upgrade $0.03/h; running time only.
+
+| Job | Id | Flavor | Running | Cost |
+|---|---|---|---|---|
+| host data directory and parity with `transformers` | `6b100e412568543f63dcd399` | cpu-upgrade | 115 s | < $0.01 |
+| sanity training, 60 steps | `6b100ef32568543f63dcd582` | l4x1 | 170 s | $0.04 |
+| smoke readings of the sanity checkpoint (eval, thresholds) | `6b1010192568543f63dcd937`, `6b10101a2568543f63dcd93a` | cpu-upgrade | 450 s, 208 s | < $0.01 |
+| training, 2,400 steps | `6b10100f2568543f63dcd91e` | l4x1 | 5,615 s | $1.25 |
+| dev diagnostic of step 800 (10 visits, demo gates) | `6b101794219d723235d3ff78` | cpu-upgrade | 176 s | < $0.01 |
+| world readings (one l4x1 launch cancelled while scheduling) | `6b10290c219d723235d432bc` | cpu-upgrade | 1,756 s | $0.01 |
+| thresholds | `6b102614219d723235d42ea0` | cpu-upgrade | 1,140 s | $0.01 |
+| dev without τ_open; dev with τ_open and W3 | `6b102b77219d723235d4397e`, `6b102df9219d723235d43cc5` | cpu-upgrade | 444 s, 593 s | $0.01 |
+| test, read once | `6b1030b62568543f63dd3288` | cpu-upgrade | 630 s | $0.01 |
+| export and upload | see the card | cpu-upgrade | | < $0.01 |
+| **issue #39** | | | | **≈ $1.35** (cap $3.50) |
+
+No GLM call and no data from a proprietary model were used: the worlds and the human text are the
+ones already on `maxgfr/neoteny-world` and the bucket.
+
+```sh
+uv run scripts/launch.py jobs/host_prep.py --ref <commit> --mode image -- --host smollm2-135m --out /mnt/runs/host/smollm2-135m/data
+REV=8b3291b57b374e900be1231a4a78f4cc1d7a8154 T=/mnt/runs/host/smollm2-135m/data C=/mnt/runs/host-smol/seed0/ckpt_2400.pt
+uv run scripts/launch.py jobs/demo_gestate.py --ref <commit> --mode image --flavor l4x1 --timeout 120m -- --run host-smol --host smollm2-135m \
+  --tokenizer-name $T --n-human 0 --steps 2400 --ckpt-every 800 --warmup 100 --lr-peak 1e-3 --lr-final 1e-4 --force-frac 0.3 --world-revision $REV
+uv run scripts/launch.py jobs/demo_eval.py --ref <commit> --mode image --timeout 4h -- --out /mnt/runs/host/eval --model s2400=$C \
+  --tokenizer-name $T --gates-sha256 unregistered --parts world
+uv run scripts/launch.py jobs/thresholds.py --ref <commit> --mode image --timeout 4h -- --run host/thr --ckpt $C --tokenizer-name $T --gates-sha256 unregistered
+uv run scripts/launch.py jobs/demo_cold_start.py --ref <commit> --mode image -- --stage dev --configs ring+preB --out /mnt/runs/host/dev_any \
+  --ckpt $C --gates /mnt/runs/host/thr/gates.derived.yaml --tokenizer-name $T --tau-open=-1 --no-teach
+uv run python scripts/demo_threshold.py derive --rows <dev_any rows renamed day_-1_{visitor_dev,control}.rows.jsonl> --out tau_bal.json
+uv run scripts/launch.py jobs/demo_cold_start.py --ref <commit> --mode image -- --stage dev --configs ring+preB --out /mnt/runs/host/dev \
+  --ckpt $C --gates /mnt/runs/host/gates.host.yaml --tokenizer-name $T --no-teach --w3 <pinned raw URL of web/tests/fixtures/gates.json>
+uv run scripts/launch.py jobs/demo_cold_start.py --ref <commit> --mode image -- --stage test --configs ring+preB --out /mnt/runs/host/test \
+  --ckpt $C --gates /mnt/runs/host/gates.host.yaml --tokenizer-name $T
+uv run scripts/launch.py jobs/host_export.py --ref <commit> --mode image -- --ckpt $C --gates /mnt/runs/host/gates.host.yaml \
+  --out /mnt/runs/host/export --repo maxgfr/poucet --path-in-repo exploratory/host-smollm2 --card /mnt/runs/host/README.md
+```
