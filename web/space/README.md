@@ -12,6 +12,15 @@ models:
   - maxgfr/poucet
 datasets:
   - maxgfr/neoteny-world
+tags:
+  - continual-learning
+  - episodic-memory
+  - self-distillation
+  - pointer-network
+  - small-language-model
+  - gguf
+  - wasm
+  - in-browser
 ---
 
 # Poucet
@@ -38,10 +47,14 @@ night (the pre-registered night test failed).
   from what it was told, and much less on freer phrasing.
 - In the settings: the canonical, pre-registered base [`maxgfr/poucet`](https://huggingface.co/maxgfr/poucet).
 
-**Data.** [`maxgfr/neoteny-world`](https://huggingface.co/datasets/maxgfr/neoteny-world): the
-generated world, the visitor-style frames of the demo build and the visitor probe, with their
-prompts and raw replies.
+**Data.** [`maxgfr/neoteny-world`](https://huggingface.co/datasets/maxgfr/neoteny-world) (revision
+`47c3508f6a1986857c3056fc747aad31641496da`): the generated world, the visitor-style frames of the
+demo build and the visitor probe, with their prompts and raw replies.
 
-This Space is the static build of `web/` made by the repository's `pages` workflow (the same files
-as https://maxgfr.github.io/neoteny/). Write-ups: `docs/M6.md` (the page and its gates) and
-`docs/DEMO-BUILD.md` (the demo build) in the code repository. Code and weights: Apache-2.0.
+This Space is the static build of `web/` made by the repository's CI (the same files as
+https://maxgfr.github.io/neoteny/). Code: [github.com/maxgfr/neoteny](https://github.com/maxgfr/neoteny).
+Final report: [`docs/REPORT.md`](https://github.com/maxgfr/neoteny/blob/main/docs/REPORT.md); how to
+redo every step: [`REPRODUCE.md`](https://github.com/maxgfr/neoteny/blob/main/REPRODUCE.md).
+Write-ups: [`docs/M6.md`](https://github.com/maxgfr/neoteny/blob/main/docs/M6.md) (the page and its
+gates) and [`docs/DEMO-BUILD.md`](https://github.com/maxgfr/neoteny/blob/main/docs/DEMO-BUILD.md)
+(the demo build). Code and weights: Apache-2.0.

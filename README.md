@@ -8,6 +8,10 @@ By night, the pebbles that kept helping are folded into adapter weights by self-
 Scope: a BabyLM-level language model with a memory. Expect BLiMP around 70-78% and no world
 knowledge. It is not an assistant.
 
+**The project is closed.** Every result, positive and negative, is in the final report
+[`docs/REPORT.md`](docs/REPORT.md); how to redo every step from zero, with every revision pinned, is
+in [`REPRODUCE.md`](REPRODUCE.md).
+
 The authoritative specification is [`docs/SPEC.md`](docs/SPEC.md). Implementation notes on the
 specification are in [`docs/SPEC-NOTES.md`](docs/SPEC-NOTES.md); data provenance is in
 [`docs/DATA.md`](docs/DATA.md); Mac-side gate results are in [`docs/M0.md`](docs/M0.md); the
@@ -64,4 +68,6 @@ demo build on visitor lines and is ahead on the probe, but reads more never-stat
 another pebble; it is published under `exploratory/host-smollm2/` of `maxgfr/poucet` and not on
 the page.
 
-Code: Apache-2.0. Generated data: see `docs/DATA.md` and the dataset `maxgfr/neoteny-world`.
+Code: Apache-2.0. Generated data: see `docs/DATA.md` and the dataset
+[`maxgfr/neoteny-world`](https://huggingface.co/datasets/maxgfr/neoteny-world) (revision
+`47c3508f6a1986857c3056fc747aad31641496da`).
