@@ -33,6 +33,10 @@ address cosine of the gold pebble, share at or above τ_open, day-path EM. Outpu
 
     uv run scripts/launch.py jobs/demo_cold_start.py --ref <commit> --mode image -- --stage dev --configs base,ring \\
         --out /mnt/runs/demo/issue33/dev --w3 https://raw.githubusercontent.com/maxgfr/neoteny/<commit>/web/tests/fixtures/gates.json
+
+`--ckpt` reads a gestation checkpoint instead of the published demo build (issue #39: a port on a
+pretrained host, neoteny.host), with the gates file `--gates` and the tokenizer of
+`--tokenizer-name`; `--tau-open` replaces the gates file's τ_open (-1: every read set is read).
 """
 
 from __future__ import annotations
@@ -159,6 +163,10 @@ def main() -> None:
     ap.add_argument("--tokenizer-name", default="tokenizer")
     ap.add_argument("--live-cap", type=int, default=2048)
     ap.add_argument("--reserve-cap", type=int, default=8192)
+    ap.add_argument("--ckpt", default=None, help="a gestation checkpoint (read as the page runs it) instead of the published build")
+    ap.add_argument("--gates", default=None, help="with --ckpt: its gates file")
+    ap.add_argument("--tau-open", type=float, default=None, help="replaces the gates file's tau_open")
+    ap.add_argument("--no-teach", action="store_true", help="skip the readings with taught pebbles")
     a = ap.parse_args()
     t0 = time.time()
     torch.set_grad_enabled(False)
@@ -166,17 +174,28 @@ def main() -> None:
 
     from neoteny.export.gguf import load_gguf
 
-    base = hf_hub_download(a.model_repo, "poucet-30-demo.q8_0.gguf", revision=a.model_revision)
-    gates = hf_hub_download(a.model_repo, "gates.demo.yaml", revision=a.model_revision)
-    for path, want in ((base, a.base_sha256), (gates, a.gates_sha256)):
-        if sha256_file(path) != want:
-            raise SystemExit(f"{path}: sha256 {sha256_file(path)}, expected {want}")
-    g = gates_for_job(gates, "unregistered")
-    consts = day_constants(g, live_cap=a.live_cap, reserve_cap=a.reserve_cap)
-    readout_c = (float(g["need_temperature"]), float(g["theta_memory"]), float(g["theta_habit"]))
-    b = load_gguf(base)
-    model, tok = b.model.float().eval(), b.tokenizer
     out = Path(a.out)
+    if a.ckpt:
+        from neoteny.jobsutil import load_base, load_data
+
+        g = gates_for_job(a.gates, "unregistered")
+        data = load_data(a.data, a.tokenizer_name)
+        model, base_sha, _ = load_base(a.ckpt, data, g, "q8_0", out)
+        model, tok = model.float().eval(), data.tok
+        print(f"{a.ckpt} ({base_sha}), gates {g.path} ({g.sha256})", flush=True)
+    else:
+        base = hf_hub_download(a.model_repo, "poucet-30-demo.q8_0.gguf", revision=a.model_revision)
+        gates = hf_hub_download(a.model_repo, "gates.demo.yaml", revision=a.model_revision)
+        for path, want in ((base, a.base_sha256), (gates, a.gates_sha256)):
+            if sha256_file(path) != want:
+                raise SystemExit(f"{path}: sha256 {sha256_file(path)}, expected {want}")
+        g = gates_for_job(gates, "unregistered")
+        b = load_gguf(base)
+        model, tok = b.model.float().eval(), b.tokenizer
+    consts = day_constants(g, live_cap=a.live_cap, reserve_cap=a.reserve_cap)
+    if a.tau_open is not None:
+        consts = dataclasses.replace(consts, tau_open=a.tau_open)
+    readout_c = (float(g["need_temperature"]), float(g["theta_memory"]), float(g["theta_habit"]))
 
     def jsonl(name: str, revision: str) -> list[dict]:
         p = hf_hub_download(a.dataset, name, repo_type="dataset", revision=revision)
@@ -191,7 +210,8 @@ def main() -> None:
     if a.stage == "dev":
         from neoteny.jobsutil import load_data
 
-        sets = {"visitor_dev": dev, "control": control_visits(load_data(a.data, a.tokenizer_name), 80, group=20, unknown=8, seed=0)}
+        sets = {"visitor_dev": dev, "control": control_visits(data if a.ckpt else load_data(a.data, a.tokenizer_name), 80, group=20,
+                                                              unknown=8, seed=0)}
         fixture = json.loads(load_text(a.w3))["w3"] if a.w3 else None
     else:
         sets = {"visitor_test": jsonl("visitor_world/eval_test.jsonl", a.world_revision),
@@ -203,7 +223,8 @@ def main() -> None:
         res = {"config": config, "cold": cold, "env": env_info(), "consts": dataclasses.asdict(consts)}
         for name, visits in sets.items():
             t = time.time()
-            rows = read_visits(model, tok, consts, visits, readout_c, set_name=name, cold=cold, log=lambda *x, **k: None)
+            rows = read_visits(model, tok, consts, visits, readout_c, set_name=name, cold=cold, log=lambda *x, **k: None,
+                               teach=not a.no_teach)
             d.mkdir(parents=True, exist_ok=True)
             with (d / f"{name}.rows.jsonl").open("w") as f:
                 for r in rows:

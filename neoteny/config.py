@@ -58,6 +58,15 @@ class ModelConfig:
     xattn_head_dim: int = 64
     xattn_latent: int = 128  # MLA latent per memory token, stored as q8
     xattn_gate_init: float = 0.1
+    # grouped-query attention: key/value heads (0: one per query head, as every Poucet size)
+    n_kv_heads: int = 0
+    # a pretrained host the port is grafted on (issue #39): "<hub repo>@<revision>", frozen in
+    # training; "" for Poucet's own backbone
+    host: str = ""
+
+    @property
+    def kv_heads(self) -> int:
+        return self.n_kv_heads or self.n_heads
 
     @property
     def xattn_after(self) -> int:
@@ -74,7 +83,8 @@ class ModelConfig:
 
     def param_count(self) -> dict[str, int]:
         d, m = self.d, self.d_mlp
-        block = 4 * d * d + 3 * d * m + 2 * d  # attention + SwiGLU (gate, up, down) + 2 norms
+        dkv = self.kv_heads * self.d_head
+        block = 2 * d * d + 2 * d * dkv + 3 * d * m + 2 * d  # attention + SwiGLU (gate, up, down) + 2 norms
         # port tensors only; the three learned scalars (tau, lambda, b_0) are file metadata
         A = self.addr_dim
         port = d + A * d + A  # RMSNorm_port, W_a, b_a (shared by both ports)

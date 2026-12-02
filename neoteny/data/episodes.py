@@ -469,11 +469,20 @@ def gestation_losses(model, batch: dict, w: LossWeights = LossWeights()) -> dict
     nh = b["human"].shape[0]
     ids = torch.cat([b["human"][:, :-1], b["ep_ids"][:, :-1]], 0)
     tgt = torch.cat([b["human"][:, 1:], b["ep_ids"][:, 1:]], 0)
-    out = model(ids)
-    logp = torch.log_softmax(out["logits"].float(), dim=-1)
-    lp_gold = torch.gather(logp, 2, tgt[:, :, None])[:, :, 0]  # [B, T]
-    closed_mask = torch.cat([torch.ones_like(b["human"][:, 1:], dtype=torch.bool), b["closed"]], 0)
-    l_closed = -(lp_gold * closed_mask).sum() / closed_mask.sum().clamp(min=1)
+    host = bool(cfg.host)
+    if host:
+        # a frozen host (neoteny.host): log p^c of the gold token is a constant of the port's loss,
+        # computed below at the open positions only (the host's vocabulary is too large for the
+        # logits of every position); L_closed trains nothing and is not computed
+        out = model(ids, logits=False)
+        lp_gold = None
+        l_closed = torch.zeros((), device=dev)
+    else:
+        out = model(ids)
+        logp = torch.log_softmax(out["logits"].float(), dim=-1)
+        lp_gold = torch.gather(logp, 2, tgt[:, :, None])[:, :, 0]  # [B, T]
+        closed_mask = torch.cat([torch.ones_like(b["human"][:, 1:], dtype=torch.bool), b["closed"]], 0)
+        l_closed = -(lp_gold * closed_mask).sum() / closed_mask.sum().clamp(min=1)
 
     # store
     store = encode_store(model, b["peb_ids"], b["peb_start"], b["peb_len"], cfg.max_span)
@@ -483,6 +492,10 @@ def gestation_losses(model, batch: dict, w: LossWeights = LossWeights()) -> dict
     om = b["open"].reshape(-1)
     pos = om.nonzero()[:, 0]
     gold_tok = tgt[ep].reshape(-1)[pos]
+    if host:
+        lpc_pos = host_logp_gold(model, out["h_out"][ep].reshape(Be * T, -1)[pos], gold_tok)
+    else:
+        lpc_pos = lp_gold[ep].reshape(-1)[pos]
     if cfg.port_kind == "xattn":
         # the read runs at every episode position (blocks B+1..N attend to earlier positions, whose
         # residuals carry their own reads); the losses then use the open positions
@@ -500,7 +513,7 @@ def gestation_losses(model, batch: dict, w: LossWeights = LossWeights()) -> dict
         q = out["q"][ep].reshape(Be * T, -1)[pos]
         allowed = b["seq_group"][seqs][:, None] == b["peb_group"][None, :]
         rd = port_read(
-            model.port, a, q, A, store["K"], store["mask"], store["tok"], allowed, lp_gold[ep].reshape(-1)[pos], gold_tok,
+            model.port, a, q, A, store["K"], store["mask"], store["tok"], allowed, lpc_pos, gold_tok,
             force=b["force"].reshape(-1)[pos], fact_key=b["peb_fact"], date=b["peb_date"], top_k=cfg.top_k,
         )
     # demo build (issue #24): positions marked `unk` answer a question about a fact never stated;
@@ -555,13 +568,24 @@ def gestation_losses(model, batch: dict, w: LossWeights = LossWeights()) -> dict
             "mass_value": (1 - torch.exp(rd["log_alpha0"][vm])).mean() if vm.any() else torch.zeros(()),
             "gold_in_read": gold_in[vm].float().mean() if vm.any() else torch.zeros(()),
             "open_value_nll": (-rd["logpo"][vm]).mean() if vm.any() else torch.zeros(()),
-            "closed_value_nll": (-lp_gold[ep].reshape(-1)[pos][vm]).mean() if vm.any() else torch.zeros(()),
+            "closed_value_nll": (-lpc_pos[vm]).mean() if vm.any() else torch.zeros(()),
         }
         if l_unk is not None:
             stats["l_unk"] = l_unk.detach()
             stats["mass_unknown"] = (1 - torch.exp(rd["log_alpha0"][um])).mean()
     stats["loss"] = loss
     return stats
+
+
+@torch.no_grad()
+def host_logp_gold(model, h: torch.Tensor, gold: torch.Tensor, chunk: int = 4096) -> torch.Tensor:
+    """log p^c(gold) of a frozen host at N positions from its output-norm states h [N, d], in
+    chunks of rows (float32 log-softmax over the vocabulary)."""
+    out = torch.empty(h.shape[0], device=h.device, dtype=torch.float32)
+    for i in range(0, h.shape[0], chunk):
+        lg = model.backbone.head(h[i : i + chunk]).float()
+        out[i : i + chunk] = torch.gather(torch.log_softmax(lg, -1), 1, gold[i : i + chunk, None])[:, 0]
+    return out
 
 
 def curriculum(step: int, total: int, start: int, end: int, frac: float) -> tuple[int, float, float]:

@@ -58,6 +58,10 @@ way visitors type them), is in `docs/M6.md` §4. By default the page now loads t
 [`maxgfr/poucet-demo`](https://huggingface.co/maxgfr/poucet-demo) (issue #24,
 [`docs/DEMO-BUILD.md`](docs/DEMO-BUILD.md)): the same model continued on lines typed the way visitors
 type them, with its own day constants. It is exploratory and outside the pre-registration; the
-canonical base stays one click away in the page's settings (`?model=canonical`).
+canonical base stays one click away in the page's settings (`?model=canonical`). The port grafted
+on a frozen pretrained host, SmolLM2-135M (issue #39, [`docs/HOST.md`](docs/HOST.md)), matches the
+demo build on visitor lines and is ahead on the probe, but reads more never-stated questions from
+another pebble; it is published under `exploratory/host-smollm2/` of `maxgfr/poucet` and not on
+the page.
 
 Code: Apache-2.0. Generated data: see `docs/DATA.md` and the dataset `maxgfr/neoteny-world`.

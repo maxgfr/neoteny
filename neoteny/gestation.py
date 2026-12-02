@@ -104,8 +104,9 @@ def gestate(model: Poucet, data: Data, a: GestationArgs, out: str | Path, device
         human = HumanText(data.human_tokens(human_split), data.newline)
         builder = make_builder(data, a, human)
     human = builder.human
-    decay = [p for p in model.parameters() if p.dim() >= 2]
-    no_decay = [p for p in model.parameters() if p.dim() < 2]
+    # a frozen host (neoteny.host) trains the port only
+    decay = [p for p in model.parameters() if p.requires_grad and p.dim() >= 2]
+    no_decay = [p for p in model.parameters() if p.requires_grad and p.dim() < 2]
     opt = torch.optim.AdamW([{"params": decay, "weight_decay": a.weight_decay}, {"params": no_decay, "weight_decay": 0.0}],
                             lr=a.lr_peak, betas=tuple(a.betas))
     start, resumed_from = 0, None
@@ -127,10 +128,11 @@ def gestate(model: Poucet, data: Data, a: GestationArgs, out: str | Path, device
             size0, force0, sib0 = curriculum(0, a.steps, a.store_start, a.store_end, a.curriculum_frac)
             first = builder.make_batch(a.n_human, a.n_episode, size0, force0, sib0)
             with torch.no_grad():
-                model.cpu()
-                ids = torch.cat([first["human"][:, :-1], first["ep_ids"][:, :-1]], 0)
+                at = device if model.cfg.host else "cpu"  # a host is too large for a CPU pass of the batch
+                model.to(at)
+                ids = torch.cat([first["human"][:, :-1], first["ep_ids"][:, :-1]], 0).to(at)
                 rho = model.port.states(model.backbone(ids, reader_only=True)["h_reader"])
-                model.port.data_init(pooled(rho, model.cfg.pool_window).reshape(-1, model.cfg.d), seed=a.seed)
+                model.port.data_init(pooled(rho, model.cfg.pool_window).reshape(-1, model.cfg.d).cpu(), seed=a.seed)
             builder.rng = np.random.default_rng(a.seed)  # the batch stream starts at step 0 either way
         model.to(device)
     w = loss_weights or LossWeights()
