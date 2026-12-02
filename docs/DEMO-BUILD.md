@@ -591,3 +591,41 @@ passed W3 on dev. Otherwise the page keeps `stream` and offers it behind `?mode=
 are reported as they come, against the page today (visitor test 42.0%, a fact typed first read back
 50.0%, probe 11.5%; the gold pebble passes τ_open for 35% of probe questions and 76% of test
 questions). Spend cap for the issue: $1.50 of HF Jobs.
+
+**Dev readings** (job `6b1000b7219d723235d3b525`, cpu-upgrade, 568 s; outputs
+`runs/demo/issue38/dev/`). τ_emb from the rows of `chat` (`tau_emb.json`): gold-pebble embedding
+cosines of 574 visitor and 80 control questions against the top-1 cosines of 240 and 32 questions
+about facts never stated (visitor: means 0.457 against 0.366; control 0.601 against 0.358).
+**τ_emb = 0.4977**, balanced accuracy 0.724 (visitor: TPR 40.1%, TNR 78.8%; control 80.0%, 90.6%).
+For comparison, Poucet's own address separates the same visitor dev questions with balanced
+accuracy 0.914 at τ_open (section 3).
+
+| | `stream` | `chat` | `stream+emb` | `chat+emb` | `chat+emb-nopre` |
+|---|---|---|---|---|---|
+| visitor dev EM, day path (575) | 46.6% | **57.6%** | 22.3% | 30.1% | 29.2% |
+| control EM (80) | 70.0% | 73.8% | 58.8% | 61.3% | 60.0% |
+| gold pebble written (visitor / control) | 83.7% / 86.3% | 99.8% / 100% | 83.7% / 86.3% | 99.8% / 100% | 99.8% / 100% |
+| gold pebble read: at or above τ_open / in the read set by meaning (visitor / control) | 70.8% / 82.5% | 84.7% / 95.0% | 30.6% / 68.8% | 40.0% / 80.0% | 40.0% / 80.0% |
+| "does not know yet", never stated (visitor / control) | 83.8% / 100% | 82.5% / 100% | 86.7% / 100% | 84.6% / 100% | 84.6% / 100% |
+| memory readout, never stated (visitor / control) | 9.2% / 0% | 10.4% / 0% | 6.2% / 0% | 8.3% / 0% | 7.9% / 0% |
+| W3: noise or lie pebbles earned; lies answered closed | 0; 0 | 0; 0 | 0; 0 | 0; 0 | **1**; 0 |
+| line 1 (27): written; EM | 85.2%; 40.7% | 100%; 48.1% | 85.2%; 37.0% | 100%; 40.7% | 100%; 29.6% |
+| lines 4 and later (495): written; EM | 83.0%; 48.5% | 100%; 59.8% | 83.0%; 22.2% | 100%; 30.7% | 99.8%; 29.9% |
+
+(`stream` gives back the ring+preB column of section 8 exactly.) **The choice by the rule:**
+neither candidate is admissible: both lose more than 2 points of control EM against `stream`
+(61.3% and 60.0% against 70.0%), and `chat+emb-nopre` fails W3 (one noise or lie pebble earned).
+By the tie rule `chat+emb-nopre` is the one read on test (`chat+emb` is 0.9 point ahead on visitor
+dev, under the 1 point that would choose it); it cannot become the page's default, so the page
+keeps `stream` and offers chat mode behind `?mode=chat`. `chat+emb-nopre` therefore ships behind
+the flag whatever test says.
+
+**Read (dev).** The two changes pull in opposite directions. Writing every statement (`chat`) helps
+a lot: every fact is written, the gold pebble passes τ_open more often (84.7% against 70.8%, the
+running context holds every earlier line), and visitor dev EM rises by 11 points with the safety
+numbers within the rule's margins (it is not a candidate under the committed rule, which only
+considered it with the address by meaning). The static embedding chooses badly on the visitor
+world: in a visit of twenty facts typed alike ("my sister …", "my dog …"), the mean of the token
+rows is dominated by the shared words, the gold pebble reaches the read set for 40% of the
+questions (Poucet's address: 85%), and EM halves. A static model with a small vocabulary and no
+word order does not tell these lines apart; an encoder (webslm#17) might.
