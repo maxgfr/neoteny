@@ -97,6 +97,11 @@ with the cache in `maxgfr/neoteny-world` (`t2/dev_paraphrases.jsonl`, `glm/t2_de
 pinned view pool `dev_views.jsonl` (PREREG §8) is left unchanged; consumers join the paraphrases
 to it by item id. T2 for the test world is run once, in M7 (`--m7-test-once`).
 
+The dataset `maxgfr/neoteny-world` was recreated at the project's close (2026-12-02, revision
+`47c3508f6a1986857c3056fc747aad31641496da`): every file that a job reads is byte-identical to the
+earlier revisions, and the GLM caches keep their prompts, replies and parsed values; only their
+provenance strings were rewritten (`docs/REPORT.md`, transparency note; `REPRODUCE.md`).
+
 ## World (SPEC §3.1)
 
 `scripts/gen_world.py --seed 20261130 --tokenizer data/tokenizer/tokenizer.json` writes the

@@ -62,8 +62,8 @@ from neoteny.jobsutil import day_constants, env_info, gates_for_job, sha256_file
 from neoteny.reading import Reader
 from neoteny.store import Status, Store
 
-WORLD_REVISION = "8b3291b57b374e900be1231a4a78f4cc1d7a8154"
-PROBE_REVISION = "e61421693da02c318934cea1b47ae9b5bebc4b44"
+WORLD_REVISION = "47c3508f6a1986857c3056fc747aad31641496da"
+PROBE_REVISION = "47c3508f6a1986857c3056fc747aad31641496da"
 # (ring prior, preamble, write every line, address)
 CONFIGS = {
     "stream": (True, True, False, "poucet"),

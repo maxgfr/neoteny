@@ -41,7 +41,7 @@ are written to `w1.json`). Outputs: `<out>/summary.json`, `<out>/rows.jsonl`, `<
 
     uv run scripts/launch.py jobs/visitor_probe.py --ref <commit> --detach -- \\
         --gates-sha256 d92413469013901238ec81ce8e09e374710b0890750220652383683ae407676d \\
-        --revision e61421693da02c318934cea1b47ae9b5bebc4b44
+        --revision 47c3508f6a1986857c3056fc747aad31641496da
 """
 
 from __future__ import annotations

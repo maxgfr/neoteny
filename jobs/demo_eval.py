@@ -48,7 +48,7 @@ import torch
 from neoteny.demo.reading import control_visits, probe_visits, read_visits, summarise
 from neoteny.jobsutil import Timer, device_auto, env_info, gates_for_job, load_base, load_data, sha256_file, write_json
 
-PROBE_REVISION = "e61421693da02c318934cea1b47ae9b5bebc4b44"
+PROBE_REVISION = "47c3508f6a1986857c3056fc747aad31641496da"
 
 
 def load_jsonl(p: Path) -> list[dict]:
