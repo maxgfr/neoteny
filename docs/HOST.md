@@ -26,7 +26,7 @@ build's measures.
   (grouped-query attention), SwiGLU 1,536, RoPE base 100,000, tied embeddings, vocabulary 49,152
   (byte-level BPE with single digits), 134.5M parameters. `neoteny.model` gained grouped-query
   attention (`n_kv_heads`); the host in `neoteny.model.Poucet` gives the logits of `transformers`'
-  `LlamaForCausalLM` within 6e-5 and the same argmax on five lines of the page, and the same token
+  `LlamaForCausalLM` within 1e-4 (6.1e-5) and the same argmax on five lines of the page, and the same token
   ids (`jobs/host_prep.py`, job `6b100e412568543f63dcd399`).
 - **Why this one.** It is the smallest open model with open data that webslm runs as one of its
   own families (SmolLM2, `model_type` llama, with `hiddenStates` in its session API), 4.5 times
@@ -40,7 +40,7 @@ build's measures.
 
 - **The host is frozen.** Every backbone weight keeps the host's value; no LoRA. Only the port
   trains: RMSNorm_port, W_a/b_a, W_q/b_q, U_q, W_k/b_k, U_k and the three scalars τ, λ, b_0
-  (369,411 parameters, with the port's declared constants of SPEC §2.9 unchanged: address and
+  (369,603 parameters, with the port's declared constants of SPEC §2.9 unchanged: address and
   key dimension 128, pooling window 16, top 4, spans of 32, cues of 16).
 - **Where it reads.** `hidden_states[15]`, the residual stream after 15 of the 30 blocks (half
   depth, as Poucet-30 reads after 4 of 8), fixed before training.
@@ -64,13 +64,15 @@ build's measures.
   learning rate 1e-3 (a fresh module of 0.37M parameters), 100 warm-up steps, cosine to 1e-4; gold
   forcing decays from 1 to 0 over the first 30% of steps (gestation's fraction: the port starts
   fresh); bf16 autocast; checkpoints at 800, 1,600 and 2,400 steps; one l4x1 job. **The build is
-  the last checkpoint** (written before any reading; the demo build's admissibility rule needs
-  canon EM and BLiMP to stay near the base, which a frozen host cannot move, see §4).
+  the last checkpoint**, decided before training ended (the demo build's admissibility rule asks
+  canon EM and BLiMP to stay near the base's, which does not apply to a frozen host, see §4); a
+  diagnostic of step 800 on 10 dev visits with the demo build's gates (38.0% open-book EM without
+  τ_open, job in §6) only checked that the port was learning.
 - **Read as the page runs it** (`neoteny.host.quantise_as_shipped`, used by every reading): every
   backbone matrix, embedding included, rounded to Q8_0 blocks (webslm's `quant: "q8"`), the port's
   matrices to float16, norms, biases and scalars float32; activations float32.
 
-## 3. Measures and protocol (written before any reading of the trained port)
+## 3. Measures and protocol (written before any reading of the trained port; committed with §4)
 
 The measures are the demo build's (docs/DEMO-BUILD.md), on the same sets, through the same code
 (`jobs/demo_eval.py`, `jobs/thresholds.py`, `jobs/demo_cold_start.py`, `neoteny.demo.reading`),
@@ -264,7 +266,7 @@ Prices: l4x1 $0.80/h, cpu-upgrade $0.03/h; running time only.
 | thresholds | `6b102614219d723235d42ea0` | cpu-upgrade | 1,140 s | $0.01 |
 | dev without τ_open; dev with τ_open and W3 | `6b102b77219d723235d4397e`, `6b102df9219d723235d43cc5` | cpu-upgrade | 444 s, 593 s | $0.01 |
 | test, read once | `6b1030b62568543f63dd3288` | cpu-upgrade | 630 s | $0.01 |
-| export and upload | see the card | cpu-upgrade | | < $0.01 |
+| export and upload to `exploratory/host-smollm2/` (commit `ef371af5`) | `6b1034a5219d723235d44525` | cpu-upgrade | 37 s | < $0.01 |
 | **issue #39** | | | | **≈ $1.35** (cap $3.50) |
 
 No GLM call and no data from a proprietary model were used: the worlds and the human text are the
