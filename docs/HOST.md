@@ -50,7 +50,8 @@ build's measures.
 - **Data: neoteny's own, nothing new.** The batch of the demo build (`jobs/demo_gestate.py`,
   `neoteny.demo.episodes`) in the host's tokens: 67 world episodes (SPEC §3.5, train world, in-batch
   stores of 512 pebbles) and 67 visitor episodes (`visitor_world/` of `maxgfr/neoteny-world` at
-  revision `8b3291b5…`, train frames only, stores of 256 pebbles) per step. Both worlds were
+  revision `47c3508f…`, read at the earlier revision `8b3291b5…` with the same bytes; train frames
+  only, stores of 256 pebbles) per step. Both worlds were
   written by GLM 5.3 flash (frames and vocabularies; items rendered programmatically). The human
   text is neoteny's existing corpus: 21,907 documents of `human_train` (seeded random order, 12.0M
   host tokens) decoded from Poucet's tokens and encoded with the host's tokenizer
@@ -274,7 +275,7 @@ ones already on `maxgfr/neoteny-world` and the bucket.
 
 ```sh
 uv run scripts/launch.py jobs/host_prep.py --ref <commit> --mode image -- --host smollm2-135m --out /mnt/runs/host/smollm2-135m/data
-REV=8b3291b57b374e900be1231a4a78f4cc1d7a8154 T=/mnt/runs/host/smollm2-135m/data C=/mnt/runs/host-smol/seed0/ckpt_2400.pt
+REV=47c3508f6a1986857c3056fc747aad31641496da T=/mnt/runs/host/smollm2-135m/data C=/mnt/runs/host-smol/seed0/ckpt_2400.pt
 uv run scripts/launch.py jobs/demo_gestate.py --ref <commit> --mode image --flavor l4x1 --timeout 120m -- --run host-smol --host smollm2-135m \
   --tokenizer-name $T --n-human 0 --steps 2400 --ckpt-every 800 --warmup 100 --lr-peak 1e-3 --lr-final 1e-4 --force-frac 0.3 --world-revision $REV
 uv run scripts/launch.py jobs/demo_eval.py --ref <commit> --mode image --timeout 4h -- --out /mnt/runs/host/eval --model s2400=$C \

@@ -1,0 +1,131 @@
+# neoteny: final report
+
+Project closed on 2026-12-02 (issue #3). This page lists every result, positive and negative, with
+its number, the write-up that holds the details and the run that produced it. Job ids are Hugging
+Face Jobs ids; `runs/…` paths are in the public bucket `hf://buckets/maxgfr/neoteny/`. How to redo
+each step from zero is in [`REPRODUCE.md`](../REPRODUCE.md).
+
+## What was built
+
+- **Poucet-30**: a llama decoder of 30.2M parameters (8 blocks, d 512, SwiGLU, context 256, an
+  8,192-token byte-level BPE), raised from scratch on BabyLM 2026 strict and Simple English
+  Wikipedia (237M human tokens seen) plus episodes of a programmatic fictional world whose sentence
+  frames were written by GLM 5.3 flash (open weights, MIT). Specification: [`SPEC.md`](SPEC.md) and
+  [`AMENDMENTS.md`](AMENDMENTS.md); data: [`DATA.md`](DATA.md).
+- **Pebbles and the pointer port.** By day the model writes *pebbles* (verbatim spans of at most 32
+  tokens, with an address and int8 keys) and reads them through a pointer port on the residual after
+  the 4 reader blocks. The port is linear in probability, so the exact leave-one-out relief of every
+  pebble read falls out of the forward pass, and a ledger keeps it per pebble.
+- **The night fold.** Pebbles that earned relief are folded into *habit* (the weights of blocks 5–8,
+  as full blocks or a LoRA) by self-distillation of the open-book model into the closed-book one,
+  with a keep anchor on human text, a commit suite and a line search over the scale a ∈ {1, ½, ¼}.
+  Habits are GGUF files ([`GGUF.md`](GGUF.md)); the store is a PBS1 file ([`STORE.md`](STORE.md)).
+- **The engine and the page.** A Rust engine, native and WebAssembly, held to PyTorch by the fixture
+  parity gates ([`PARITY.md`](PARITY.md), [`M0-engine.md`](M0-engine.md)); a browser page
+  ([`M6.md`](M6.md)) whose backbone runs in webslm and whose port, store and ledger run in the engine,
+  with the store kept in the browser (OPFS).
+
+## Results
+
+**Pre-registered** (tag `prereg-v1`, gates file sha256 `6c6bebd7…c2d2cf`; canonical base
+[`maxgfr/poucet`](https://huggingface.co/maxgfr/poucet), seed 0, step 6,000):
+
+| Result | Number | Doc | Run |
+|---|---|---|---|
+| **G0 passes**: open-book exact match on held-out question frames, store of 2,048 | **84.4%** (bound ≥ 70%); closed book 0.98% against a baseline of 1.17% | [`M2.md`](M2.md) | `6b0decd66c5d61fff192376f`, `runs/g0/seed0/` |
+| K0b, G0c, G0k pass | recall@4 100%; canon EM 93.2%; AUC 1.000 | [`M2.md`](M2.md) | same |
+| Q8_0 stays the canonical base (risk 11) | G0 84.4% against 84.4% | [`M2.md`](M2.md) | same |
+| **G0t fails**: store-off perplexity against a no-store twin at matched human tokens | ratio **2.43** (bound 1.05); BLiMP 1.5 points below (bound 2) | [`M2.md`](M2.md) | `6b0dedce6c5d61fff192390f`, `runs/twin/` |
+| **G1 fails as pre-registered**: one night folds facts but **erases canon** | up to 84.0% closed-book EM on 256 new facts, but each of the 24 configurations loses 8.5 to 70.5 points of canon EM (bound 3) | [`M3.md`](M3.md) | `6b0defec6c5d61fff1923c71`, `runs/g1/` |
+| Consequence of G1 | the registered pilot (M5) and experiment 1 (M7) were never run; the test world was never read | [`M3.md`](M3.md) | — |
+| M0 smoke K0c (before the hash) fails as written | pointer 86.7–89.3% open EM at Poucet-7 (bound 90%); the pointer stays the port (Amendment 5) | [`M0.md`](M0.md) | `k0c/` |
+
+**Exploratory, outside the pre-registration** (G1 stays failed whatever these show):
+
+| Result | Number | Doc | Run |
+|---|---|---|---|
+| **M3b: canon replay at a = ½ passes** issue #22's criterion | 55.1% closed-book EM, canon −1.5 points, BLiMP +0.3 (V 24, generative replay); nothing passes at a = 1, and no LoRA does | [`M3b.md`](M3b.md) | `6b0dfbdb54072e8b7173ace3`, `runs/m3b/` |
+| **M5a: confirmed on 2 seeds** on fresh facts | 8 of 8 nights keep a = ½: 54.3–60.9% closed EM, canon −2.5 to +1.5 points | [`M5a.md`](M5a.md) | `6b0e03756c5d61fff1925d74`, `runs/m5a/confirm/` |
+| **M5a: multi-night erosion** | canon 97.0% → 96.5, 94.5, 90.5% (**−6.5**) over five nights, nights 4 and 5 rejected; the night-1 facts are kept (84.4%) | [`M5a.md`](M5a.md) | `6b0e088b54072e8b7173c50d`, `runs/m5a/nights/` |
+| **G0t read with raw windows** (addendum; the registered fail stands) | ratio **1.11** instead of 2.43, still above 1.05; the twin's learning-rate schedule still confounds it | [`M2-addendum-g0t.md`](M2-addendum-g0t.md) | `6b0ebc016c5d61fff1931c31`, `runs/twin/g0t_raw/` |
+| **#36: the multi-night criteria are not met** (absolute guard, Fisher anchor, per-night modules) | best variant E30 after 8 nights: canon −6.5 points, own-night EM 10.2, 14.1, 17.2 and 5.1%, nights 5–8 rejected | [`NIGHTS.md`](NIGHTS.md) | `6b0ee43054072e8b7174c637`, `6b0eea9354072e8b7174d9f2`, `runs/nights/` |
+| **#37: against the hypothesis, then superseded** | recurrence ahead of earned relief: A − B′ = −6.1 and −7.0 points of RET closed-book EM; the one-sided τ_open (0.879) blocked the reads that earn A its credit | [`PILOT.md`](PILOT.md) | `runs/pilot-x/report.json` |
+| **#42: earned relief wins** under the two-sided τ_open (0.644), same rule | RET closed-book EM at night 8: A 16.2% and 13.4%, B′ 3.8% and 5.6%; A − B′ = +12.5 [9.8, 15.4] and +7.8 [5.2, 10.5]; A ahead of B, B′ and random on both seeds | [`PILOT.md`](PILOT.md) | `runs/pilot-x-tau/report.json` |
+| …and canon erodes in every arm | canon cost at night 8: 4.5 to 15.0 points; no lineage passes the keep check | [`PILOT.md`](PILOT.md) | same |
+
+**The demo** (exploratory; https://maxgfr.github.io/neoteny/ and
+https://huggingface.co/spaces/maxgfr/poucet):
+
+| Result | Number | Doc | Run |
+|---|---|---|---|
+| Browser gates W1, W3, W4, W5 pass; W2 deferred (no night on the page) | W4: 328–526 tokens/s on the CPU, 401–489 on WebGPU | [`M6.md`](M6.md) | `docs/m6/gates.json` |
+| The canonical base does not read visitor phrasing | 0.0% open-book EM on the 314-item visitor probe | [`M6.md`](M6.md) | `6b0df8ab6c5d61fff1924a91` |
+| The demo build [`maxgfr/poucet-demo`](https://huggingface.co/maxgfr/poucet-demo) | visitor test 41.8% (base 0.2%), probe 8.6%; G0 85.9%, canon 94.3%, BLiMP 70.5% | [`DEMO-BUILD.md`](DEMO-BUILD.md) §4 | `6b0e86106c5d61fff192ebf5` |
+| **`stream` is the page's default** (ring prior and preamble, issue #33) | visitor test 42.0%, a fact typed first read back 50.0% (0% before), probe 11.5% | [`DEMO-BUILD.md`](DEMO-BUILD.md) §8 | `6b0eb7476c5d61fff19316fe` |
+| **Chat mode stays behind `?mode=chat`: it fails the safety margins** (issue #38) | visitor test 55.3% (+13.3 points), but on never-stated questions "does not know yet" 78.8% against 81.2% and the memory readout 14.6% against 11.7%, both outside the 2-point margins | [`DEMO-BUILD.md`](DEMO-BUILD.md) §9 | `6b1003d42568543f63dcb63c` |
+| **The address by meaning fails** (`?mode=chat-meaning`) | visitor test 21.7% against 42.0%; failed W3 and the control on dev; only the probe gains (19.4% against 11.5%) | [`DEMO-BUILD.md`](DEMO-BUILD.md) §9 | same |
+| **The SmolLM2-135M host build does not ship** (issue #39) | visitor test 42.2%, probe 14.3%, but the memory readout on never-stated questions is 24.6% (+12.9 points) and G0 28.7%; published under `exploratory/host-smollm2/` of `maxgfr/poucet` only | [`HOST.md`](HOST.md) | `6b1030b62568543f63dd3288` |
+
+## What remains open
+
+- **Canon erosion in every arm.** No night configuration keeps canon over several nights: M5a −6.5
+  points after night 3, #36's best variant −6.5 after 8 nights, the #42 pilot 4.5 to 15.0 points in
+  every arm. One night at a = ½ with canon replay is the only setting that holds.
+- **The parent mode (M8) was not done**: no parent model, no restater, no weaning (issue #5).
+- The pre-registered pilot and experiment 1 (M5, M7) were never run, and there is one gestation
+  seed.
+
+## Future work
+
+- [#5](https://github.com/maxgfr/neoteny/issues/5), open: the M8 arm, parent-relative surprise as the
+  write gate.
+- [#12](https://github.com/maxgfr/neoteny/issues/12), open: the store as a credit-evicted KV memory;
+  attention mass against exact leave-one-out relief.
+- [maxgfr/webslm#45](https://github.com/maxgfr/webslm/issues/45) (a Q8_0 checkpoint downloaded at
+  Q8_0 size) was **closed as completed** on 2026-12-02 by webslm 0.5.0 (a GGUF reader and
+  pre-quantized Q8_0 checkpoints). The page still pins webslm 0.2.0 and downloads the f32 export
+  (119.6 MB, against 32.7 MB for the Q8_0 file); moving to 0.5.0 and reading gate PW again is not
+  done.
+- Not measured: Safari, a 2020-class x86 laptop, a night in the browser.
+
+## Transparency note
+
+- In an earlier commit a local temporary path appeared in `docs/demo/tau_choice.json`. It was fixed
+  by [PR #28](https://github.com/maxgfr/neoteny/pull/28). The git history was deliberately not
+  rewritten, so that the commit SHAs pinned by the jobs and the docs stay valid for reproducibility.
+- The dataset [`maxgfr/neoteny-world`](https://huggingface.co/datasets/maxgfr/neoteny-world) was
+  recreated on 2026-12-02 (revision `47c3508f6a1986857c3056fc747aad31641496da`) to drop raw error
+  text from the synthetic-data tooling that had leaked into an early commit of its history. Before the delete every file was
+  backed up to `hf://buckets/maxgfr/neoteny/backup/neoteny-world-2026-12-02/` and checked against
+  the Hub. The new revision holds the same 31 files; only provenance strings of the GLM caches and
+  the card were rewritten, and every file a job reads is byte-identical. The repository's pins moved
+  from `db04188c…`, `e6142169…` and `8b3291b5…` to the new revision
+  ([`REPRODUCE.md`](../REPRODUCE.md#the-dataset-revision)).
+
+## Spend
+
+HF Jobs spend was about **$15.4** of the $20 budget (billed). From `hf jobs ps -a` (161 jobs up to
+the close), running time × list price gives **$14.96**; the job list does not show the rest of the
+billed figure. GLM 5.3 flash ran on the owner's machine (no HF cost). List prices: l40sx1 $1.80/h,
+a10g-small $1.00/h, l4x1 $0.80/h, t4-small $0.40/h, cpu-upgrade $0.03/h, cpu-basic $0.01/h.
+
+| Milestone | Jobs | Cost (list) |
+|---|---:|---:|
+| M0: data, K0c, J0, G1-mini ([`M0.md`](M0.md)) | 26 | $1.78 |
+| M1: smoke runs ([`M1.md`](M1.md)) | 11 | $0.83 |
+| M2: gestation, G0, twin, export, and the G0t addendum ([`M2.md`](M2.md)) | 7 | $2.56 |
+| M3: thresholds and G1 ([`M3.md`](M3.md)) | 2 | $0.23 |
+| M3b ([`M3b.md`](M3b.md)) | 4 | $0.37 |
+| M5a ([`M5a.md`](M5a.md)) | 3 | $0.62 |
+| M6: the visitor probe ([`M6.md`](M6.md)) | 3 | < $0.01 |
+| Demo build, #31, #33, #38 ([`DEMO-BUILD.md`](DEMO-BUILD.md)) | 37 | $1.61 |
+| #36 nights ([`NIGHTS.md`](NIGHTS.md)) | 5 | $0.75 |
+| #37 pilot ([`PILOT.md`](PILOT.md)) | 25 | $2.53 |
+| #42 pilot rerun ([`PILOT.md`](PILOT.md)) | 22 | $2.34 |
+| #39 host build ([`HOST.md`](HOST.md)) | 12 | $1.33 |
+| cancelled, or empty (0 s) | 4 | $0.00 |
+| **Total** | **161** | **$14.96** |
+
+By flavor: a10g-small $6.96 (53 jobs), l40sx1 $4.55 (12), t4-small $1.77 (19), l4x1 $1.29 (3),
+cpu-upgrade $0.40 (62), cpu-basic $0.01 (12). The closure (issue #3) ran four cpu-basic jobs
+(backup, scan, dry run, recreation of the dataset) for less than $0.01.

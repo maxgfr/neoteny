@@ -74,7 +74,7 @@ resumable cache keyed by the prompt's sha256; at most 2 retries of a rejected re
 
 Eval visits: dev 30 visits, 695 lines; questions: 455 about stated facts, 120 about corrected facts, 240 about facts never stated; test 30 visits, 715 lines; questions: 475 about stated facts, 120 about corrected facts, 240 about facts never stated. Mean latency 33 s per reply.
 
-Published in `maxgfr/neoteny-world` under `visitor_world/` (revision `8b3291b57b374e900be1231a4a78f4cc1d7a8154`) with every prompt, every attempt and a section of the dataset card. GLM ran on the owner's Mac (no HF cost): 401 calls.
+Published in `maxgfr/neoteny-world` under `visitor_world/` (revision `47c3508f6a1986857c3056fc747aad31641496da`; the jobs below read the same bytes at the earlier revision `8b3291b5…`, and the dataset was recreated at the project's close with these files byte-identical; see `docs/REPORT.md`, transparency note) with every prompt, every attempt and a section of the dataset card. GLM ran on the owner's Mac (no HF cost): 401 calls.
 
 **Rendering.** A visitor binds each person once (`{kin}`, `{name}`: "my sister Amara") and each pet
 once (`{animal}`, `{pet}`), so all the facts of one visitor agree. A fact fills a fact frame; its
@@ -241,7 +241,7 @@ By typing style on the visitor test frames (day path): careful 39.3%, quick 43.9
   (day constants as the page applies them). The card leads with the table above and says
   "exploratory, not pre-registered".
 - Data: `visitor_world/` in [`maxgfr/neoteny-world`](https://huggingface.co/datasets/maxgfr/neoteny-world)
-  (revision `8b3291b5…`), with prompts, raw replies, frames, vocabularies, eval visits and a card
+  (revision `47c3508f…`), with prompts, raw replies, frames, vocabularies, eval visits and a card
   section.
 - Page (`web/`): the model source is a setting (`?model=demo|canonical`, Settings → Model, saved in
   `localStorage`); the default is the demo build, read from `web/public/manifest.json` with its day
@@ -292,7 +292,7 @@ the l40sx1 spent up to 9 minutes installing CUDA wheels before the first step; i
 ```sh
 uv run python scripts/glm_demo_world.py --out data/demo_world --stage relations   # then --stage frames, then --export
 uv run python scripts/demo_world.py --glm data/demo_world --probe visitor_probe.jsonl --out data/visitor_world
-REV=8b3291b57b374e900be1231a4a78f4cc1d7a8154
+REV=47c3508f6a1986857c3056fc747aad31641496da
 uv run scripts/launch.py jobs/demo_gestate.py --ref <commit> --mode image --timeout 80m -- --run demo --steps 3000 --ckpt-every 1000 --world-revision $REV
 uv run scripts/launch.py jobs/demo_eval.py --ref <commit> --mode image --flavor a10g-small -- --out /mnt/runs/demo/eval \
   --model s3000=/mnt/runs/demo/seed0/ckpt_3000.pt --parts world --gates /mnt/runs/thr/gates.derived.yaml --gates-sha256 d924134…

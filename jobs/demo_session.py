@@ -84,7 +84,7 @@ from neoteny.reading import Reader, StoreTensors
 from neoteny.store import Store
 
 VARIANTS = ("open", "open_no_conflict", "open_any", "closed")
-WORLD_REVISION = "8b3291b57b374e900be1231a4a78f4cc1d7a8154"
+WORLD_REVISION = "47c3508f6a1986857c3056fc747aad31641496da"
 ISSUE31 = [
     "btw my next trip is to mombasa",
     "My sister Ines lives in Lyon.",
