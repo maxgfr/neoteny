@@ -647,3 +647,52 @@ read, this rule decides whether `chat` becomes the page's default. `chat` become
 
 Otherwise the page keeps `stream` and `chat` stays behind `?mode=chat`. The three `emb`
 configurations stay behind the flag whatever test says, by the rule above.
+
+**Test, read once** (job `6b1003d42568543f63dcb63c`, cpu-upgrade, 751 s, launched at the commit of
+the dev choice with `--tau-emb 0.4977 --chosen chat+emb-nopre --w3-pass false`; outputs
+`runs/demo/issue38/test/`). `stream` gives back the page of section 8 exactly (visitor test 42.0%,
+line 1 50.0%, probe 11.5%).
+
+| | `stream` | `chat` | `stream+emb` | `chat+emb` | `chat+emb-nopre` |
+|---|---|---|---|---|---|
+| visitor test EM, day path (595) | 42.0% | **55.3%** | 17.3% | 22.4% | 21.7% |
+| M6 probe EM, day path (314) | 11.5% | 13.1% | 15.6% | 18.2% | 19.4% |
+| gold pebble in the read set by meaning (visitor test / probe) | | | 24.9% / 72.3% | 31.4% / 80.6% | 31.4% / 80.6% |
+| "does not know yet", never stated (240) | 81.2% | 78.8% | 84.2% | 82.9% | 83.3% |
+| memory readout, never stated (240) | 11.7% | 14.6% | 8.3% | 10.4% | 10.0% |
+| line 1 (26): written; EM | 92.3%; 50.0% | 100%; 53.8% | 92.3%; 7.7% | 100%; 7.7% | 100%; 11.5% |
+| lines 4 and later (521): written; EM | 79.1%; 42.0% | 100%; 56.2% | 79.1%; 17.1% | 100%; 22.5% | 100%; 21.3% |
+
+**What ships, by the rules as committed.**
+
+- `chat+emb-nopre` (the dev choice): not the default. Visitor test EM is 20.3 points lower than
+  `stream`'s and it failed W3 on dev; the probe is higher (19.4% against 11.5%), and the
+  never-stated numbers are within the margins. It is offered behind the flag, at `?mode=chat-meaning`.
+- `chat`: not the default. Visitor test EM (+13.3 points), control (73.8% against 70.0% on dev),
+  the probe (13.1% against 11.5%) and W3 pass. On the never-stated visitor test questions, though,
+  "does not know yet" is 2.5 points lower (78.8% against 81.2%) and the memory readout 2.9 points
+  higher (14.6% against 11.7%), both outside the 2-point margins. It is offered behind the flag,
+  at `?mode=chat`.
+- The page keeps `stream` as its default.
+
+The manifest carries the two flagged modes as `chat` and `chatMeaning`, neither the default (the
+dev rule above had `chat+emb-nopre` at `?mode=chat`; it moved to `?mode=chat-meaning` when `chat`
+was given that flag).
+
+**Read (test).** Writing every statement holds up on test: more of what a visitor typed is read
+back (55.3% against 42.0%, every line written), at the price of slightly more confident answers
+about facts never stated, which the rule does not let through. The address by meaning again
+halves visitor EM. On the probe, whose phrasings are freer, it is the better reader (19.4% against
+11.5%), the one place where meaning helps more than Poucet's own address. The embedding configurations
+are offered for that comparison only.
+
+**On the page and in CI.** `?mode=stream|chat|chat-meaning` (the manifest's `chat` and
+`chatMeaning` blocks; without `?mode=`, `stream`). The CI replay (`web/tests/session.node.ts`)
+holds the engine and webslm to the Python day path in all three modes, on the session of issue #31
+and the "Try these" session (fixture written by `jobs/demo_session.py --manifest`, job
+`6b1007cd2568543f63dcc0e3`), and checks the embedder's token ids. The eight suggested questions
+pass in `stream`, the default, the mode CI holds them to, and in `chat`. In `chat-meaning` four of
+eight pass.
+
+Jobs (cpu-upgrade, $0.03/h): the dev readings (568 s), the test reading (751 s) and the fixture
+replay (98 s); about $0.01 in all, against the $1.50 cap.

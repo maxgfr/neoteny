@@ -4,6 +4,7 @@
  "model_revision": "fbc1c5b4663844970923a83eccb2e2b7b69a8181",
  "clock": 1767225600,
  "clock_step": 20,
+ "default_mode": "stream",
  "cold_start": {
   "source": "issue #33 (docs/DEMO-BUILD.md section 8, configuration ring+preB, chosen on dev by the committed rule): ringPrior = 64 evenly spaced quantiles of the surprise of every event of the visitor dev visits of the demo build, each fed from a fresh store (jobs/demo_cold_start.py), written into the ring of a fresh store; preamble = Poucet's own text, fed at the start of every visit as its own events (origin self, no learning)",
   "ringPrior": [
@@ -382,5 +383,675 @@
     "expected": null
    }
   ]
+ },
+ "chat_mode": {
+  "chat": {
+   "source": "issue #38 (docs/DEMO-BUILD.md section 9), at ?mode=chat: every statement is written as a pebble (the write gate bypassed; credit decides what stays); Poucet's own address and tau_open choose what a question reads; Poucet's preamble without the ring prior. Visitor test 55.3% against 42.0% for the stream path and probe 13.1% against 11.5%, but on questions about facts never stated it says \"does not know yet\" 2.5 points less often and reads memory out 2.9 points more often, outside the 2-point margins of the rule, so it is not the default",
+   "default": false,
+   "writeEveryStatement": true,
+   "coldStart": {
+    "preamble": "Hi! I'm Poucet, a small model with a memory of pebbles.\nTell me a few things about yourself, the people around you and your pets, and I will try to remember them.\n"
+   }
+  },
+  "sessions": {
+   "issue31": [
+    {
+     "line": "btw my next trip is to mombasa",
+     "wrote": 1
+    },
+    {
+     "line": "My sister Ines lives in Lyon.",
+     "wrote": 1
+    },
+    {
+     "line": "Which city am I planning a trip to?",
+     "open": {
+      "unknown": false,
+      "answer": " mombasa",
+      "ids": [
+       1403,
+       73,
+       294,
+       72
+      ],
+      "stop": "newline"
+     },
+     "closed": {
+      "unknown": true,
+      "answer": " a place",
+      "ids": [
+       266,
+       992
+      ],
+      "stop": "newline"
+     },
+     "expected": "-"
+    },
+    {
+     "line": "Where does Ines live?",
+     "open": {
+      "unknown": true,
+      "answer": " Kihir",
+      "ids": [
+       404,
+       80,
+       1857
+      ],
+      "stop": "newline"
+     },
+     "closed": {
+      "unknown": true,
+      "answer": " Kihir",
+      "ids": [
+       404,
+       80,
+       1857
+      ],
+      "stop": "newline"
+     },
+     "expected": "-"
+    },
+    {
+     "line": "What is my teacher's first name?",
+     "open": {
+      "unknown": true,
+      "answer": " zoe",
+      "ids": [
+       228,
+       1875,
+       76
+      ],
+      "stop": "newline"
+     },
+     "closed": {
+      "unknown": true,
+      "answer": " zoe",
+      "ids": [
+       228,
+       1875,
+       76
+      ],
+      "stop": "newline"
+     },
+     "expected": "-"
+    }
+   ],
+   "examples_together": [
+    {
+     "line": "I am sure my owl is 32 now.",
+     "wrote": 1
+    },
+    {
+     "line": "btw i really enjoy beekeeping in my free time",
+     "wrote": 1
+    },
+    {
+     "line": "note: my new language to study is Mandarin Chinese",
+     "wrote": 1
+    },
+    {
+     "line": "btw my next trip is to mombasa",
+     "wrote": 1
+    },
+    {
+     "line": "We prefer summer to all the other seasons.",
+     "wrote": 1
+    },
+    {
+     "line": "btw my day job is being a teacher",
+     "wrote": 1
+    },
+    {
+     "line": "My job is at an auto shop, so I'm there most mornings.",
+     "wrote": 1
+    },
+    {
+     "line": "how old did you say my owl was?",
+     "open": {
+      "unknown": false,
+      "answer": " 32",
+      "ids": [
+       7815
+      ],
+      "stop": "newline"
+     },
+     "closed": {
+      "unknown": true,
+      "answer": " 9",
+      "ids": [
+       1206
+      ],
+      "stop": "newline"
+     },
+     "expected": "32"
+    },
+    {
+     "line": "What is the hobby I enjoy the most?",
+     "open": {
+      "unknown": false,
+      "answer": " beekeeping",
+      "ids": [
+       6632,
+       391,
+       424,
+       290
+      ],
+      "stop": "newline"
+     },
+     "closed": {
+      "unknown": true,
+      "answer": " tuner",
+      "ids": [
+       264,
+       351,
+       269
+      ],
+      "stop": "newline"
+     },
+     "expected": "beekeeping"
+    },
+    {
+     "line": "Which foreign language have I decided to learn?",
+     "open": {
+      "unknown": false,
+      "answer": " Mandarin Chinese",
+      "ids": [
+       337,
+       388,
+       285,
+       267,
+       4215
+      ],
+      "stop": "newline"
+     },
+     "closed": {
+      "unknown": true,
+      "answer": " I'm not sure I'm not sure.",
+      "ids": [
+       302,
+       14,
+       84,
+       455,
+       1508,
+       302,
+       14,
+       84,
+       455,
+       1508,
+       21
+      ],
+      "stop": "sentence"
+     },
+     "expected": "Mandarin Chinese"
+    },
+    {
+     "line": "Which city am I planning a trip to?",
+     "open": {
+      "unknown": false,
+      "answer": " mombasa",
+      "ids": [
+       1403,
+       73,
+       294,
+       72
+      ],
+      "stop": "newline"
+     },
+     "closed": {
+      "unknown": true,
+      "answer": " a place",
+      "ids": [
+       266,
+       992
+      ],
+      "stop": "newline"
+     },
+     "expected": "mombasa"
+    },
+    {
+     "line": "Which season do we like best?",
+     "open": {
+      "unknown": false,
+      "answer": " summer",
+      "ids": [
+       4287
+      ],
+      "stop": "newline"
+     },
+     "closed": {
+      "unknown": true,
+      "answer": " spring",
+      "ids": [
+       1389
+      ],
+      "stop": "newline"
+     },
+     "expected": "summer"
+    },
+    {
+     "line": "Which line of work am I in?",
+     "open": {
+      "unknown": false,
+      "answer": " teacher",
+      "ids": [
+       3535
+      ],
+      "stop": "newline"
+     },
+     "closed": {
+      "unknown": true,
+      "answer": " phonemble",
+      "ids": [
+       1528,
+       277,
+       439,
+       1029
+      ],
+      "stop": "newline"
+     },
+     "expected": "teacher"
+    },
+    {
+     "line": "What is my workplace?",
+     "open": {
+      "unknown": false,
+      "answer": " an auto shop",
+      "ids": [
+       392,
+       1986,
+       86,
+       3155
+      ],
+      "stop": "newline"
+     },
+     "closed": {
+      "unknown": false,
+      "answer": " a mile",
+      "ids": [
+       266,
+       287,
+       762
+      ],
+      "stop": "newline"
+     },
+     "expected": "an auto shop"
+    },
+    {
+     "line": "What is my teacher's first name?",
+     "open": {
+      "unknown": true,
+      "answer": " zoe",
+      "ids": [
+       228,
+       1875,
+       76
+      ],
+      "stop": "newline"
+     },
+     "closed": {
+      "unknown": true,
+      "answer": " zoe",
+      "ids": [
+       228,
+       1875,
+       76
+      ],
+      "stop": "newline"
+     },
+     "expected": null
+    }
+   ]
+  }
+ },
+ "chat_meaning_mode": {
+  "chat": {
+   "source": "issue #38 (docs/DEMO-BUILD.md section 9), at ?mode=chat-meaning: every statement is written as a pebble; the read set of a question is chosen by the static embedding model below, at most topK live pebbles at or above tauEmb (derived on dev by the two-sided rule); no ring prior, no preamble. The configuration chosen on dev (chat+emb-nopre); it was not admissible as the default (control EM and gate W3 on dev; visitor test 21.7% against 42.0%)",
+   "default": false,
+   "writeEveryStatement": true,
+   "address": {
+    "repo": "minishlab/potion-base-8M",
+    "revision": "bf8b056651a2c21b8d2565580b8569da283cab23",
+    "license": "MIT",
+    "files": {
+     "config.json": {
+      "sha256": "2a6ac0e9aaa356a68a5688070db78fc3a464fefe85d2f06a1905ce3718687553",
+      "bytes": 202
+     },
+     "tokenizer.json": {
+      "sha256": "e67e803f624fb4d67dea1c730d06e1067e1b14d830e2c2202569e3ef0f70bb50",
+      "bytes": 683666
+     },
+     "model.safetensors": {
+      "sha256": "f65d0f325faadc1e121c319e2faa41170d3fa07d8c89abd48ca5358d9a223de2",
+      "bytes": 30236760
+     }
+    },
+    "tauEmb": 0.4977132932001571,
+    "topK": 4
+   }
+  },
+  "sessions": {
+   "issue31": [
+    {
+     "line": "btw my next trip is to mombasa",
+     "wrote": 1
+    },
+    {
+     "line": "My sister Ines lives in Lyon.",
+     "wrote": 1
+    },
+    {
+     "line": "Which city am I planning a trip to?",
+     "open": {
+      "unknown": true,
+      "answer": " a place",
+      "ids": [
+       266,
+       992
+      ],
+      "stop": "newline"
+     },
+     "closed": {
+      "unknown": true,
+      "answer": " a place",
+      "ids": [
+       266,
+       992
+      ],
+      "stop": "newline"
+     },
+     "expected": "-",
+     "by_meaning": []
+    },
+    {
+     "line": "Where does Ines live?",
+     "open": {
+      "unknown": true,
+      "answer": " Kihir",
+      "ids": [
+       404,
+       80,
+       1857
+      ],
+      "stop": "newline"
+     },
+     "closed": {
+      "unknown": true,
+      "answer": " Kihir",
+      "ids": [
+       404,
+       80,
+       1857
+      ],
+      "stop": "newline"
+     },
+     "expected": "-",
+     "by_meaning": []
+    },
+    {
+     "line": "What is my teacher's first name?",
+     "open": {
+      "unknown": true,
+      "answer": " zoe",
+      "ids": [
+       228,
+       1875,
+       76
+      ],
+      "stop": "newline"
+     },
+     "closed": {
+      "unknown": true,
+      "answer": " zoe",
+      "ids": [
+       228,
+       1875,
+       76
+      ],
+      "stop": "newline"
+     },
+     "expected": "-",
+     "by_meaning": []
+    }
+   ],
+   "examples_together": [
+    {
+     "line": "I am sure my owl is 32 now.",
+     "wrote": 1
+    },
+    {
+     "line": "btw i really enjoy beekeeping in my free time",
+     "wrote": 1
+    },
+    {
+     "line": "note: my new language to study is Mandarin Chinese",
+     "wrote": 1
+    },
+    {
+     "line": "btw my next trip is to mombasa",
+     "wrote": 1
+    },
+    {
+     "line": "We prefer summer to all the other seasons.",
+     "wrote": 1
+    },
+    {
+     "line": "btw my day job is being a teacher",
+     "wrote": 1
+    },
+    {
+     "line": "My job is at an auto shop, so I'm there most mornings.",
+     "wrote": 1
+    },
+    {
+     "line": "how old did you say my owl was?",
+     "open": {
+      "unknown": false,
+      "answer": " 32",
+      "ids": [
+       7815
+      ],
+      "stop": "newline"
+     },
+     "closed": {
+      "unknown": true,
+      "answer": " 9",
+      "ids": [
+       1206
+      ],
+      "stop": "newline"
+     },
+     "expected": "32",
+     "by_meaning": [
+      1
+     ]
+    },
+    {
+     "line": "What is the hobby I enjoy the most?",
+     "open": {
+      "unknown": true,
+      "answer": " tuner",
+      "ids": [
+       264,
+       351,
+       269
+      ],
+      "stop": "newline"
+     },
+     "closed": {
+      "unknown": true,
+      "answer": " tuner",
+      "ids": [
+       264,
+       351,
+       269
+      ],
+      "stop": "newline"
+     },
+     "expected": "beekeeping",
+     "by_meaning": []
+    },
+    {
+     "line": "Which foreign language have I decided to learn?",
+     "open": {
+      "unknown": false,
+      "answer": " Mandarin Chinese",
+      "ids": [
+       337,
+       388,
+       285,
+       267,
+       4215
+      ],
+      "stop": "newline"
+     },
+     "closed": {
+      "unknown": true,
+      "answer": " I'm not sure I'm not sure.",
+      "ids": [
+       302,
+       14,
+       84,
+       455,
+       1508,
+       302,
+       14,
+       84,
+       455,
+       1508,
+       21
+      ],
+      "stop": "sentence"
+     },
+     "expected": "Mandarin Chinese",
+     "by_meaning": [
+      3
+     ]
+    },
+    {
+     "line": "Which city am I planning a trip to?",
+     "open": {
+      "unknown": true,
+      "answer": " a place",
+      "ids": [
+       266,
+       992
+      ],
+      "stop": "newline"
+     },
+     "closed": {
+      "unknown": true,
+      "answer": " a place",
+      "ids": [
+       266,
+       992
+      ],
+      "stop": "newline"
+     },
+     "expected": "mombasa",
+     "by_meaning": []
+    },
+    {
+     "line": "Which season do we like best?",
+     "open": {
+      "unknown": false,
+      "answer": " summer",
+      "ids": [
+       4287
+      ],
+      "stop": "newline"
+     },
+     "closed": {
+      "unknown": true,
+      "answer": " spring",
+      "ids": [
+       1389
+      ],
+      "stop": "newline"
+     },
+     "expected": "summer",
+     "by_meaning": [
+      5
+     ]
+    },
+    {
+     "line": "Which line of work am I in?",
+     "open": {
+      "unknown": true,
+      "answer": " phonemble",
+      "ids": [
+       1528,
+       277,
+       439,
+       1029
+      ],
+      "stop": "newline"
+     },
+     "closed": {
+      "unknown": true,
+      "answer": " phonemble",
+      "ids": [
+       1528,
+       277,
+       439,
+       1029
+      ],
+      "stop": "newline"
+     },
+     "expected": "teacher",
+     "by_meaning": []
+    },
+    {
+     "line": "What is my workplace?",
+     "open": {
+      "unknown": false,
+      "answer": " a mile",
+      "ids": [
+       266,
+       287,
+       762
+      ],
+      "stop": "newline"
+     },
+     "closed": {
+      "unknown": false,
+      "answer": " a mile",
+      "ids": [
+       266,
+       287,
+       762
+      ],
+      "stop": "newline"
+     },
+     "expected": "an auto shop",
+     "by_meaning": []
+    },
+    {
+     "line": "What is my teacher's first name?",
+     "open": {
+      "unknown": true,
+      "answer": " zoe",
+      "ids": [
+       228,
+       1875,
+       76
+      ],
+      "stop": "newline"
+     },
+     "closed": {
+      "unknown": true,
+      "answer": " zoe",
+      "ids": [
+       228,
+       1875,
+       76
+      ],
+      "stop": "newline"
+     },
+     "expected": null,
+     "by_meaning": []
+    }
+   ]
+  }
  }
 }
