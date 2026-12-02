@@ -6,7 +6,8 @@
 
 import type { Poucet } from "@poucet/web";
 import type { Backbone, Lane, PlannedSegment } from "./backbone";
-import type { Answer, EventReport, Readout, TokenTrace } from "./protocol";
+import type { StaticEmbedder } from "./embed";
+import type { Addressed, Answer, EventReport, Readout, TokenTrace } from "./protocol";
 
 // ------------------------------------------------------------------ where an answer ends
 
@@ -87,8 +88,19 @@ export interface ColdStart {
   preamble?: string;
 }
 
+/**
+ * The demo's chat mode (issue #38, docs/DEMO-BUILD.md section 9): every statement written as a
+ * pebble (the write gate bypassed; credit decides what stays), and, with `address`, the read set
+ * of a question chosen by a static embedding (at most `topK` live pebbles at or above `tau`).
+ */
+export interface ChatMode {
+  writeAll: boolean;
+  address?: { embedder: StaticEmbedder; tau: number; topK: number };
+}
+
 export class Session {
   readonly #text = new Map<string, string>();
+  readonly #emb = new Map<string, Float64Array>();
   readonly newlineId: number;
 
   constructor(
@@ -96,6 +108,8 @@ export class Session {
     readonly bb: Backbone,
     /** Called before each line: sets the engine's clock. */
     readonly tick: () => void = () => {},
+    /** Chat mode (issue #38); the stream path of section 8 without it. */
+    readonly mode?: ChatMode,
   ) {
     const nl = poucet.tokenize("\n");
     this.newlineId = nl.length === 1 ? nl[0]! : -1;
@@ -146,9 +160,30 @@ export class Session {
     const out: EventReport[] = [];
     for (const chunk of p.planFeed(text) as Uint32Array[]) {
       await this.run(p.planAppend(chunk) as PlannedSegment[], "main");
-      out.push(toEvent(p.feedEvent(chunk, { origin, learn: true }) as Record<string, unknown>));
+      out.push(toEvent(p.feedEvent(chunk, { origin, learn: true, write: !!this.mode?.writeAll }) as Record<string, unknown>));
     }
     return out;
+  }
+
+  /**
+   * The read set of a question by meaning (neoteny.demo.embed): the embedding cosine of the
+   * question to the text of every live pebble, then the at most K highest at or above τ_emb.
+   */
+  address(question: string): Addressed[] | undefined {
+    const a = this.mode?.address;
+    if (!a) return undefined;
+    const q = a.embedder.encode(question);
+    const scored: Addressed[] = [];
+    for (const x of this.poucet.pebbles({ liveOnly: true }) as Record<string, unknown>[]) {
+      const id = str(x.id);
+      let v = this.#emb.get(id);
+      if (!v) {
+        v = a.embedder.encode(String(x.text));
+        this.#emb.set(id, v);
+      }
+      scored.push({ pebble: id, cos: a.embedder.dot(q, v) });
+    }
+    return a.embedder.choose(scored, a.tau, a.topK);
   }
 
   #sourceText(id: string): string {
@@ -177,8 +212,8 @@ export class Session {
     };
   }
 
-  /** Greedy answer from the running context, cut by `decide`. */
-  async generate(lane: Lane, memory: boolean, max: number, onToken?: OnToken): Promise<Answer> {
+  /** Greedy answer from the running context, cut by `decide`; `readSet`: pebbles chosen by meaning. */
+  async generate(lane: Lane, memory: boolean, max: number, onToken?: OnToken, readSet?: string[]): Promise<Answer> {
     const p = this.poucet;
     p.genBegin();
     const tokens: TokenTrace[] = [];
@@ -187,7 +222,10 @@ export class Session {
     let n = 0;
     let stop: Stop = "max";
     for (let i = 0; i < max; i++) {
-      const raw = p.genNext({ memory, temperature: 0 }) as Record<string, unknown>;
+      const raw = p.genNext(readSet && memory ? { memory, temperature: 0, readSet } : { memory, temperature: 0 }) as Record<
+        string,
+        unknown
+      >;
       n++;
       const tr = this.#trace(raw);
       const d = decide(cut, { text: tr.text, readout: tr.readout, eos: !!raw.eos, newline: raw.id === this.newlineId }, max);
@@ -216,23 +254,29 @@ export class Session {
   /**
    * Answer a question in a fresh context (`<|bos|>` + question, as in every reading of the
    * project), with memory and, from the same prompt, with the port closed. The running context of
-   * the fed lines is kept aside and put back afterwards. Generation never touches the ledger.
+   * the fed lines is kept aside and put back afterwards. Generation never touches the ledger. In
+   * chat mode with an address by meaning, `address` is the read set chosen for the question.
    */
-  async ask(question: string, max = MAX_ANSWER_TOKENS, onToken?: OnToken): Promise<{ open: Answer; closed: Answer }> {
+  async ask(
+    question: string,
+    max = MAX_ANSWER_TOKENS,
+    onToken?: OnToken,
+  ): Promise<{ open: Answer; closed: Answer; address?: Addressed[] }> {
     const p = this.poucet;
     this.tick();
     this.#text.clear();
+    const address = this.address(question);
     const main = p.contextSave();
     try {
       await this.resetContext("qa");
       await this.append(p.tokenize(question), "qa");
       const prompt = p.contextSave();
       await this.bb.fork("qa", "twin");
-      const open = await this.generate("qa", true, max, onToken);
+      const open = await this.generate("qa", true, max, onToken, address?.map((x) => x.pebble));
       p.contextRestore(prompt);
       p.contextDrop(prompt);
       const closed = await this.generate("twin", false, max, onToken);
-      return { open, closed };
+      return address ? { open, closed, address } : { open, closed };
     } finally {
       p.contextRestore(main);
       p.contextDrop(main);

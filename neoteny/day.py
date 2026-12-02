@@ -185,8 +185,11 @@ class Day:
                     out.append(ids[k : k + self.cfg.max_span])
         return [e for e in out if e]
 
-    def feed(self, text: str, origin: str = "world", learn: bool = True) -> list[EventReport]:
-        return [self.feed_event(ids, origin, learn) for ids in self.events_of(text)]
+    def feed(self, text: str, origin: str = "world", learn: bool = True, force_write: bool = False) -> list[EventReport]:
+        """Feed text as events. `force_write` writes every learning event as a pebble whatever its
+        surprise (the demo's chat mode, issue #38: a visitor's statement is always written and
+        credit decides what stays); the ring, the reinstatement and everything else are unchanged."""
+        return [self.feed_event(ids, origin, learn, force_write) for ids in self.events_of(text)]
 
     def feed_tokens(self, ids: list[int], origin: str = "world", learn: bool = True) -> list[EventReport]:
         """Feed pre-tokenised text (e.g. a human chunk), cut every 32 tokens."""

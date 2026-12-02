@@ -1,0 +1,530 @@
+{
+ "about": "Token ids of the static embedding model (neoteny.demo.embed, HF tokenizers), the reference of web/src/embed.ts; written by scripts/embed_fixture.py",
+ "repo": "minishlab/potion-base-8M",
+ "revision": "bf8b056651a2c21b8d2565580b8569da283cab23",
+ "files": {
+  "config.json": "2a6ac0e9aaa356a68a5688070db78fc3a464fefe85d2f06a1905ce3718687553",
+  "tokenizer.json": "e67e803f624fb4d67dea1c730d06e1067e1b14d830e2c2202569e3ef0f70bb50",
+  "model.safetensors": "f65d0f325faadc1e121c319e2faa41170d3fa07d8c89abd48ca5358d9a223de2"
+ },
+ "cases": [
+  {
+   "text": "I am sure my owl is 32 now.",
+   "ids": [
+    51,
+    1578,
+    1475,
+    1032,
+    12553,
+    1009,
+    2596,
+    1091,
+    18
+   ]
+  },
+  {
+   "text": "btw i really enjoy beekeeping in my free time",
+   "ids": [
+    17417,
+    1866,
+    51,
+    1434,
+    4965,
+    9512,
+    17327,
+    1005,
+    1032,
+    1495,
+    1057
+   ]
+  },
+  {
+   "text": "note: my new language to study is Mandarin Chinese",
+   "ids": [
+    2608,
+    30,
+    1032,
+    1053,
+    1659,
+    1006,
+    1823,
+    1009,
+    14837,
+    1828
+   ]
+  },
+  {
+   "text": "btw my next trip is to mombasa",
+   "ids": [
+    17417,
+    1866,
+    1032,
+    1285,
+    3446,
+    1009,
+    1006,
+    2572,
+    21089,
+    1056
+   ]
+  },
+  {
+   "text": "We prefer summer to all the other seasons.",
+   "ids": [
+    1063,
+    8550,
+    1627,
+    1006,
+    1041,
+    1002,
+    1066,
+    2698,
+    18
+   ]
+  },
+  {
+   "text": "btw my day job is being a teacher",
+   "ids": [
+    17417,
+    1866,
+    1032,
+    1160,
+    2111,
+    1009,
+    1114,
+    43,
+    2842
+   ]
+  },
+  {
+   "text": "My job is at an auto shop, so I'm there most mornings.",
+   "ids": [
+    1032,
+    2111,
+    1009,
+    1018,
+    1025,
+    7291,
+    3503,
+    16,
+    1067,
+    51,
+    11,
+    55,
+    1051,
+    1093,
+    15962,
+    18
+   ]
+  },
+  {
+   "text": "how old did you say my owl was?",
+   "ids": [
+    1135,
+    1220,
+    1112,
+    1023,
+    1366,
+    1032,
+    12553,
+    1007,
+    35
+   ]
+  },
+  {
+   "text": "What is the hobby I enjoy the most?",
+   "ids": [
+    1060,
+    1009,
+    1002,
+    16798,
+    51,
+    4965,
+    1002,
+    1093,
+    35
+   ]
+  },
+  {
+   "text": "Which foreign language have I decided to learn?",
+   "ids": [
+    1035,
+    2103,
+    1659,
+    1037,
+    51,
+    1793,
+    1006,
+    3559,
+    35
+   ]
+  },
+  {
+   "text": "Which city am I planning a trip to?",
+   "ids": [
+    1035,
+    1109,
+    1578,
+    51,
+    3047,
+    43,
+    3446,
+    1006,
+    35
+   ]
+  },
+  {
+   "text": "Which season do we like best?",
+   "ids": [
+    1035,
+    1167,
+    1085,
+    1063,
+    1072,
+    1196,
+    35
+   ]
+  },
+  {
+   "text": "Which line of work am I in?",
+   "ids": [
+    1035,
+    1246,
+    1003,
+    1153,
+    1578,
+    51,
+    1005,
+    35
+   ]
+  },
+  {
+   "text": "What is my workplace?",
+   "ids": [
+    1060,
+    1009,
+    1032,
+    15171,
+    35
+   ]
+  },
+  {
+   "text": "What is my teacher's first name?",
+   "ids": [
+    1060,
+    1009,
+    1032,
+    2842,
+    11,
+    61,
+    1040,
+    1177,
+    35
+   ]
+  },
+  {
+   "text": "Hi! I'm Poucet, a small model with a memory of pebbles.",
+   "ids": [
+    6638,
+    5,
+    51,
+    11,
+    55,
+    12439,
+    17802,
+    1108,
+    16,
+    43,
+    1241,
+    1950,
+    1013,
+    43,
+    2644,
+    1003,
+    27968,
+    18
+   ]
+  },
+  {
+   "text": "Tell me a few things about yourself, the people around you and your pets, and I will try to remember them.",
+   "ids": [
+    1431,
+    1039,
+    43,
+    1267,
+    1483,
+    1061,
+    3432,
+    16,
+    1002,
+    1117,
+    1111,
+    1023,
+    1004,
+    1121,
+    17557,
+    16,
+    1004,
+    51,
+    1103,
+    2052,
+    1006,
+    2348,
+    1074,
+    18
+   ]
+  },
+  {
+   "text": "",
+   "ids": []
+  },
+  {
+   "text": "   ",
+   "ids": []
+  },
+  {
+   "text": "My sister Inès lives in Lyon.",
+   "ids": [
+    1032,
+    1911,
+    1005,
+    1235,
+    2274,
+    1005,
+    9247,
+    18
+   ]
+  },
+  {
+   "text": "Où est passée Zoë ? Ça va, Ünal!",
+   "ids": [
+    14074,
+    8771,
+    2419,
+    3408,
+    10205,
+    35,
+    5193,
+    11442,
+    16,
+    13483,
+    1146,
+    5
+   ]
+  },
+  {
+   "text": "naïve café résumé façade",
+   "ids": [
+    14749,
+    6674,
+    12752,
+    7514
+   ]
+  },
+  {
+   "text": "I'm 32 now; it's 7:45 p.m. (roughly) — ok?",
+   "ids": [
+    51,
+    11,
+    55,
+    2596,
+    1091,
+    31,
+    1015,
+    11,
+    61,
+    27,
+    30,
+    2435,
+    58,
+    18,
+    55,
+    18,
+    12,
+    4566,
+    13,
+    523,
+    6935,
+    35
+   ]
+  },
+  {
+   "text": "e-mail: a.b@c.de, $5 + 3 = 8 | x^2 ~ y`",
+   "ids": [
+    47,
+    17,
+    4659,
+    30,
+    43,
+    18,
+    44,
+    36,
+    45,
+    18,
+    1145,
+    16,
+    8,
+    25,
+    15,
+    23,
+    33,
+    28,
+    70,
+    66,
+    40,
+    22,
+    72,
+    67,
+    42
+   ]
+  },
+  {
+   "text": "tab\there\nnew line\r\n",
+   "ids": [
+    20634,
+    1188,
+    1053,
+    1246
+   ]
+  },
+  {
+   "text": "non breaking thin　ideo",
+   "ids": [
+    1518,
+    3917,
+    3863,
+    7915,
+    7786
+   ]
+  },
+  {
+   "text": "zero​width‍joiner﻿bom",
+   "ids": [
+    4723,
+    8154,
+    10933,
+    1238,
+    4564,
+    25461,
+    4098,
+    1219
+   ]
+  },
+  {
+   "text": "ctrl\u0000\u0007\u000b\f\u001fend",
+   "ids": [
+    13937,
+    19933,
+    3865
+   ]
+  },
+  {
+   "text": "�replacement",
+   "ids": [
+    5116
+   ]
+  },
+  {
+   "text": "東京に住んでいます 我住在北京",
+   "ids": [
+    885,
+    761,
+    674,
+    697,
+    29197,
+    29179,
+    29209,
+    29190,
+    861,
+    787,
+    761
+   ]
+  },
+  {
+   "text": "emoji 🐶🦉 and ½ ²",
+   "ids": [
+    6867,
+    28153,
+    1078,
+    1004,
+    98,
+    88
+   ]
+  },
+  {
+   "text": "ΣΊΣΥΦΟΣ İstanbul ǅemal",
+   "ids": [
+    179,
+    17205,
+    28739,
+    28741,
+    28742,
+    28736,
+    28739,
+    8966
+   ]
+  },
+  {
+   "text": "supercalifragilisticexpialidocioussupercalifragilisticexpialidocioussupercalifragilisticexpialidocioussupercalifragilisticexpialidocious",
+   "ids": []
+  },
+  {
+   "text": "zzzqqqxxx unbelievableness antidisestablishmentarianism",
+   "ids": [
+    68,
+    12219,
+    3166,
+    3166,
+    3166,
+    19354,
+    1601,
+    22659,
+    1797,
+    2430,
+    9527,
+    3361,
+    6881,
+    12608,
+    2678,
+    11205,
+    1970
+   ]
+  },
+  {
+   "text": "“quoted” ‘single’ «guillemets» … – —",
+   "ids": [
+    529,
+    8345,
+    530,
+    526,
+    1315,
+    527,
+    83,
+    25464,
+    5222,
+    10374,
+    1021,
+    96,
+    535,
+    522,
+    523
+   ]
+  },
+  {
+   "text": "#hashtag @mention under_score back\\slash",
+   "ids": [
+    7,
+    22331,
+    14906,
+    36,
+    4260,
+    1110,
+    41,
+    2562,
+    1073,
+    38,
+    17302
+   ]
+  }
+ ]
+}

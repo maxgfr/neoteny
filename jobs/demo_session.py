@@ -34,7 +34,8 @@ Sessions:
   passes if its answer is shown and matches the expected value exactly (the question about a fact
   never stated passes if the page says "does not know yet");
 - `--session NAME=FILE` (a JSON list of lines);
-- `--select`: choose the suggested pairs again, by the rule of docs/DEMO-BUILD.md (section 7).
+- `--select`: choose the suggested pairs again, by the rule of docs/DEMO-BUILD.md (section 7), in
+  the page's default mode (`--manifest`: a chat mode if its block's `default` is true).
   Candidates, in this order: the pairs of `--examples`, then pairs of the dev eval visits (dev
   frames only: a fact line holding one fact never corrected and its question, answered right on
   the dev day path in its own visit, `--dev-rows`; in visit and line order). The list is built
@@ -43,9 +44,16 @@ Sessions:
   appended, and the scan starts again from the top, until `--pairs` pairs or no candidate fits.
   Relations and named persons or pets are never repeated. Writes `<out>/examples.json`.
 
+Modes (issue #38): with `--manifest`, the sessions are replayed on the stream path (the manifest's
+`coldStart`, the write gate, Poucet's address) and in each chat mode the manifest has: `chat`
+(every statement written, its own start of a visit, Poucet's address) and `chatMeaning` (the
+same, the read set of a question chosen by the static embedding of its `address` at `tauEmb`,
+neoteny.demo.embed).
+
 Outputs: `<out>/sessions.json`, `<out>/reference.json` (the answers of every session, compact:
-the reference the page's replay in CI is held to) and one line per session in the log
-(`SESSION {...}`).
+the reference the page's replay in CI is held to; the chat modes under `chat_mode` and
+`chat_meaning_mode`) and one line per
+session in the log (`SESSION {...}`).
 
     uv run scripts/launch.py jobs/demo_session.py --ref <commit> -- --out /mnt/runs/demo/issue31 --issue31 \\
         --examples https://raw.githubusercontent.com/maxgfr/neoteny/<commit>/web/public/examples.json
@@ -69,6 +77,7 @@ from neoteny.data.episodes import normalise_answer
 from neoteny.day import Day
 from neoteny.demo.answer import MAX_ANSWER_TOKENS, cut, greedy_traces
 from neoteny.demo.cold_start import start_visit
+from neoteny.demo.embed import StaticEmbedder, choose, cosines
 from neoteny.jobsutil import day_constants, env_info, gates_for_job, sha256_file, write_json
 from neoteny.ledger import addr_cos, resolve
 from neoteny.reading import Reader, StoreTensors
@@ -93,9 +102,12 @@ def load_text(src: str) -> str:
 
 
 class Replay:
-    def __init__(self, model, tok, consts, readout_c, clock: int, cold: dict | None = None) -> None:
+    def __init__(self, model, tok, consts, readout_c, clock: int, cold: dict | None = None, write_all: bool = False,
+                 embedder: StaticEmbedder | None = None, tau_emb: float | None = None, top_k: int = 4) -> None:
+        """`write_all`, `embedder`, `tau_emb`, `top_k`: chat mode (issue #38)."""
         self.model, self.tok, self.c, self.readout_c, self.clock = model, tok, consts, readout_c, clock
         self.cold = cold
+        self.write_all, self.embedder, self.tau_emb, self.top_k = write_all, embedder, tau_emb, top_k
         nl = tok.encode("\n")
         assert len(nl) == 1
         self.nl = nl[0]
@@ -116,7 +128,7 @@ class Replay:
             clock += 20
             day.set_clock(clock)
             if not line.endswith("?"):
-                reps = day.feed(line + "\n", origin="user")
+                reps = day.feed(line + "\n", origin="user", force_write=self.write_all)
                 out.append({"line": line, "kind": "fed", "wrote": [r.wrote for r in reps if r.wrote is not None],
                             "events": [{"tokens": r.tokens, "surprise": r.surprise, "threshold": r.threshold, "wrote": r.wrote,
                                         "read_sets": r.read_sets, "credited": [cr.pebble for cr in r.credited],
@@ -139,6 +151,12 @@ class Replay:
         scores = (st.A @ a).numpy() if len(st) else np.zeros(0, np.float32)
         order = sorted(range(len(st)), key=lambda j: (-scores[j], st.ids[j]))
         cand = [st.pebbles[j] for j in order[: m.cfg.top_k] if scores[j] >= np.float32(c.tau_open)]
+        chosen = None
+        if self.embedder is not None:
+            ecos = cosines(self.embedder.encode([q]), self.embedder.encode([self.text(p.span) for p in st.pebbles]))[0]
+            chosen = choose(ecos, st.ids, self.tau_emb, self.top_k)
+            col = {pid: j for j, pid in enumerate(st.ids)}
+            cand = sorted((st.pebbles[col[i]] for i in chosen), key=lambda p: (-scores[col[p.id]], p.id))[: m.cfg.top_k]
         R, pairs = resolve(cand, c)
         row = {
             "line": q, "kind": "asked",
@@ -146,6 +164,9 @@ class Replay:
             "candidates": [p.id for p in cand], "read_set": [p.id for p in R],
             "conflicts": [{"winner": w.id, "loser": l.id} for w, l in pairs],
         }
+        if chosen is not None:
+            row["by_meaning"] = [{"id": i, "cos": float(ecos[col[i]])} for i in chosen]
+        read_ids = None if chosen is None else [chosen]
         readers = {
             "open": lambda: (Reader(m, store, c), "open"),
             "open_no_conflict": lambda: (Reader(m, store, c, conflict=False), "open"),
@@ -154,7 +175,8 @@ class Replay:
         }
         for name in variants:
             rd, mode = readers[name]()
-            tr = greedy_traces(rd, [prompt], [MAX_ANSWER_TOKENS], mode, self.tok, self.readout_c, self.nl)[0]
+            ids = read_ids if name in ("open", "open_no_conflict") else None
+            tr = greedy_traces(rd, [prompt], [MAX_ANSWER_TOKENS], mode, self.tok, self.readout_c, self.nl, read_ids=ids)[0]
             ans = cut(tr)
             unknown = len(tr["tokens"]) == 0 or tr["readout"][0] == "unknown"
             row[name] = {
@@ -257,7 +279,8 @@ def compact(session: dict) -> list[dict]:
             out.append({"line": x["line"], "wrote": len(x["wrote"])})
         else:
             out.append({"line": x["line"], **{lane: {k: x[lane][k] for k in ("unknown", "answer", "ids", "stop")}
-                                             for lane in ("open", "closed")}, "expected": x.get("expected", "-")})
+                                             for lane in ("open", "closed")}, "expected": x.get("expected", "-"),
+                        **({"by_meaning": [y["id"] for y in x["by_meaning"]]} if "by_meaning" in x else {})})
     return out
 
 
@@ -299,23 +322,32 @@ def main() -> None:
     consts = day_constants(g, live_cap=a.live_cap, reserve_cap=a.reserve_cap)
     readout_c = (float(g["need_temperature"]), float(g["theta_memory"]), float(g["theta_habit"]))
     b = load_gguf(base)
-    cold = json.loads(load_text(a.manifest)).get("coldStart") if a.manifest else None
-    rp = Replay(b.model.float().eval(), b.tokenizer, consts, readout_c, a.clock, cold)
+    manifest = json.loads(load_text(a.manifest)) if a.manifest else {}
+    model, tok = b.model.float().eval(), b.tokenizer
     out = Path(a.out)
-
-    sessions: dict[str, dict] = {}
-    if a.issue31:
-        sessions["issue31"] = rp.run(ISSUE31)
-    for spec in a.session:
-        name, path = spec.split("=", 1)
-        sessions[name] = rp.run(json.loads(load_text(path)))
+    modes: dict[str, Replay] = {"stream": Replay(model, tok, consts, readout_c, a.clock, manifest.get("coldStart"))}
+    # the chat modes (issue #38): manifest block, page mode, reference key
+    chat_blocks = {"chat": ("chat", "chat_mode"), "chat-meaning": ("chatMeaning", "chat_meaning_mode")}
+    default = "stream"
+    for mode, (key, _) in chat_blocks.items():
+        chat = manifest.get(key)
+        if not chat:
+            continue
+        ad = chat.get("address")
+        emb = None
+        if ad:
+            emb = StaticEmbedder.from_hub(ad["repo"], ad["revision"], {f: x["sha256"] for f, x in ad["files"].items()})
+        modes[mode] = Replay(model, tok, consts, readout_c, a.clock, chat.get("coldStart"), write_all=chat["writeEveryStatement"],
+                             embedder=emb, tau_emb=ad["tauEmb"] if ad else None, top_k=ad["topK"] if ad else 4)
+        if chat.get("default") and default == "stream":
+            default = mode
     examples = json.loads(load_text(a.examples)) if a.examples else None
     selection = None
     if examples is not None and a.select:
         pool = candidates(a.world_revision, a.dev_rows, a.dataset)
-        pairs, unknown, log = select(rp, examples, pool, a.pairs)
-        print("SELECTED", json.dumps([p["question"] for p in pairs]), f"(pool {len(pool)})", flush=True)
-        selection = {"pool": len(pool), "log": log}
+        pairs, unknown, log = select(modes[default], examples, pool, a.pairs)
+        print("SELECTED", default, json.dumps([p["question"] for p in pairs]), f"(pool {len(pool)})", flush=True)
+        selection = {"mode": default, "pool": len(pool), "log": log}
         examples = {
             "source": examples["source"],
             "facts": [p["fact"] for p in pairs],
@@ -324,36 +356,54 @@ def main() -> None:
             "frames": {p["question"]: p["frames"] for p in pairs} | {q: examples["frames"][q] for q in unknown},
         }
         write_json(out / "examples.json", examples, indent=2)
-    if examples is not None:
-        exp = examples["expected"]
-        sessions["examples_together"] = rp.run(examples["facts"] + examples["questions"], exp)
-        for i, q in enumerate(examples["questions"]):
-            f = pair_fact(examples, q)
-            sessions[f"examples_alone_{i}"] = rp.run(([f] if f else []) + [q], exp)
-    for name, s in sessions.items():
-        print("SESSION", name, json.dumps([
-            {"line": x["line"], "wrote": x["wrote"]} if x["kind"] == "fed" else
-            {"line": x["line"], "candidates": x["candidates"], "read_set": x["read_set"], "conflicts": x["conflicts"],
-             "address": [(y["id"], round(y["cos"], 3)) for y in x["address"]],
-             **{k: x[k]["shown"] for k in VARIANTS}, "open_raw": x["open"]["raw"], "pass": x.get("pass")}
-            for x in s["lines"]], ensure_ascii=False), flush=True)
-    together = sessions.get("examples_together")
+
+    by_mode: dict[str, dict[str, dict]] = {}
+    for mode, rp in modes.items():
+        sessions: dict[str, dict] = {}
+        if a.issue31:
+            sessions["issue31"] = rp.run(ISSUE31)
+        for spec in a.session:
+            name, path = spec.split("=", 1)
+            sessions[name] = rp.run(json.loads(load_text(path)))
+        if examples is not None:
+            exp = examples["expected"]
+            sessions["examples_together"] = rp.run(examples["facts"] + examples["questions"], exp)
+            for i, q in enumerate(examples["questions"]):
+                f = pair_fact(examples, q)
+                sessions[f"examples_alone_{i}"] = rp.run(([f] if f else []) + [q], exp)
+        for name, s_ in sessions.items():
+            print("SESSION", mode, name, json.dumps([
+                {"line": x["line"], "wrote": x["wrote"]} if x["kind"] == "fed" else
+                {"line": x["line"], "candidates": x["candidates"], "read_set": x["read_set"], "conflicts": x["conflicts"],
+                 "address": [(y["id"], round(y["cos"], 3)) for y in x["address"]],
+                 **({"by_meaning": [(y["id"], round(y["cos"], 3)) for y in x["by_meaning"]]} if "by_meaning" in x else {}),
+                 **{k: x[k]["shown"] for k in VARIANTS}, "open_raw": x["open"]["raw"], "pass": x.get("pass")}
+                for x in s_["lines"]], ensure_ascii=False), flush=True)
+        by_mode[mode] = sessions
+
+    def passes(sessions: dict) -> dict | None:
+        together = sessions.get("examples_together")
+        return None if together is None else {x["line"]: x["pass"] for x in together["lines"] if x["kind"] == "asked"}
+
+    def ref_of(sessions: dict) -> dict:
+        return {k: compact(v) for k, v in sessions.items() if k == "issue31" or k == "examples_together"}
+
     summary = {
         "env": env_info(), "model_repo": a.model_repo, "model_revision": a.model_revision, "base_sha256": a.base_sha256,
         "gates_sha256": a.gates_sha256, "consts": dataclasses.asdict(consts),
         "readout": dict(zip(("T_c", "theta_m", "theta_h"), readout_c)), "max_answer_tokens": MAX_ANSWER_TOKENS,
-        "clock": a.clock, "examples_together_pass": None if together is None else
-        {x["line"]: x["pass"] for x in together["lines"] if x["kind"] == "asked"},
-        "selection": selection, "sessions": sessions, "seconds": time.time() - t0,
+        "clock": a.clock, "default_mode": default, "examples_together_pass": {m: passes(v) for m, v in by_mode.items()},
+        "selection": selection, "sessions": by_mode, "seconds": time.time() - t0,
     }
     write_json(out / "sessions.json", summary)
     ref = {"about": "Reference answers of jobs/demo_session.py (the Python day path) for web/tests/session.node.ts",
            "model_repo": a.model_repo, "model_revision": a.model_revision, "clock": a.clock, "clock_step": 20,
-           "cold_start": cold,
-           "sessions": {k: compact(v) for k, v in sessions.items() if k == "issue31" or k == "examples_together"}}
+           "default_mode": default, "cold_start": manifest.get("coldStart"), "sessions": ref_of(by_mode["stream"])}
+    for mode, (key, ref_key) in chat_blocks.items():
+        if mode in by_mode:
+            ref[ref_key] = {"chat": manifest[key], "sessions": ref_of(by_mode[mode])}
     write_json(out / "reference.json", ref, indent=1)
     print("PASS", json.dumps(summary["examples_together_pass"]), flush=True)
-
 
 if __name__ == "__main__":
     main()

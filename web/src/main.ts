@@ -4,12 +4,14 @@
 import "./style.css";
 import { type Key, LANGUAGES, formatBytes, formatDuration, formatNumber, initialLanguage, setLanguage, t } from "./i18n";
 import type {
+  Addressed,
   Answer,
   Device,
   EventReport,
   InitOptions,
   PebbleView,
   Progress,
+  Mode,
   ReadyInfo,
   Request,
   Runtime,
@@ -74,14 +76,17 @@ const MODEL_KEY = "poucet.model";
 type ModelSource = "demo" | "canonical";
 const MANIFESTS: Record<ModelSource, string> = { demo: "manifest.json", canonical: "manifest-canonical.json" };
 
-function settings(): { runtime: Runtime; device: Device; model: ModelSource } {
+function settings(): { runtime: Runtime; device: Device; model: ModelSource; mode?: Mode } {
   const runtime = (params.get("runtime") ?? localStorage.getItem(RUNTIME_KEY) ?? "webslm") as Runtime;
   const device = (params.get("device") ?? localStorage.getItem(DEVICE_KEY) ?? "auto") as Device;
   const model = params.get("model") ?? localStorage.getItem(MODEL_KEY) ?? "demo";
+  // chat mode, chat mode by meaning or the stream path (issue #38): the manifest's default unless `?mode=` says otherwise
+  const mode = params.get("mode");
   return {
     runtime: runtime === "engine" ? "engine" : "webslm",
     device: device === "cpu" || device === "webgpu" ? device : "auto",
     model: model === "canonical" ? "canonical" : "demo",
+    mode: mode === "chat" || mode === "chat-meaning" || mode === "stream" ? mode : undefined,
   };
 }
 
@@ -226,7 +231,7 @@ async function askLine(q: string): Promise<{ open: Answer; closed: Answer }> {
   answers.append(open.box, closed.box);
   li.append(p, answers);
   addEntry(li);
-  const res = await request<{ open: Answer; closed: Answer }>(
+  const res = await request<{ open: Answer; closed: Answer; address?: Addressed[] }>(
     { type: "ask", question: q },
     {
       onToken: (lane, tr) => (lane === "open" ? open : closed).body.append(tokenSpan(tr)),
@@ -234,6 +239,7 @@ async function askLine(q: string): Promise<{ open: Answer; closed: Answer }> {
   );
   finishAnswer(open.box, open.body, res.open);
   finishAnswer(closed.box, closed.body, res.closed);
+  if (res.address) li.dataset.address = res.address.map((x) => x.pebble).join(",");
   li.dataset.done = "true";
   return res;
 }
@@ -400,6 +406,17 @@ function renderExploratory(info: ReadyInfo): void {
   document.body.dataset.exploratory = x.applied ? "applied" : x.available ? "available" : x.refused ? "refused" : "none";
 }
 
+/** Chat mode, chat mode by meaning or the stream path (issue #38), said under the Talk box. */
+function renderMode(info: ReadyInfo): void {
+  const p = $("talk-mode");
+  document.body.dataset.mode = info.mode;
+  if (info.mode === "chat-meaning" && info.address)
+    p.textContent = t("talk.mode.chatMeaning", { repo: info.address.repo, license: info.address.license });
+  else if (info.mode === "chat") p.textContent = t("talk.mode.chat");
+  else if (info.chatAvailable) p.textContent = t("talk.mode.stream");
+  p.hidden = !(info.mode !== "stream" || info.chatAvailable);
+}
+
 function renderFooter(info: ReadyInfo): void {
   const m = $("foot-model");
   const sha = info.baseSha256.slice(0, 12);
@@ -407,6 +424,9 @@ function renderFooter(info: ReadyInfo): void {
     info.filesVerified ? t("footer.verified") : ""
   }`;
   $("foot-runtime").textContent = `${t("footer.runtime")}: ${info.backend}`;
+  const a = info.address;
+  $("foot-address").textContent = a ? `${t("footer.address")}: ${a.repo} @ ${a.revision.slice(0, 8)} (${a.license}), τ = ${formatNumber(a.tau, 3)}` : "";
+  $("foot-address").hidden = !a;
   document.body.dataset.runtime = info.runtime;
   document.body.dataset.backend = info.backend;
 }
@@ -419,6 +439,7 @@ const PHASES: Record<Progress["phase"], Key> = {
   engine: "load.engine",
   store: "load.store",
   habit: "load.habit",
+  embedder: "load.embedder",
 };
 
 async function start(): Promise<void> {
@@ -436,6 +457,7 @@ async function start(): Promise<void> {
     clockOffset: Number(params.get("clockOffset") ?? 0),
     exploratory: s.model === "canonical" ? (localStorage.getItem(EXPLORATORY_KEY) ?? undefined) : undefined,
     lookForHabit: s.model === "canonical",
+    mode: s.mode,
   };
   try {
     ready = await request<ReadyInfo>(
@@ -472,6 +494,7 @@ async function start(): Promise<void> {
   $("intro").classList.add("compact");
   renderVisit(ready);
   renderFooter(ready);
+  renderMode(ready);
   renderExploratory(ready);
   renderPreamble(ready.preamble);
   void renderExamples();
@@ -497,6 +520,7 @@ function wire(): void {
     if (ready) {
       renderVisit(ready);
       renderFooter(ready);
+      renderMode(ready);
       renderExploratory(ready);
       void refresh();
     }

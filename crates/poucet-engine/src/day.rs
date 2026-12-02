@@ -128,6 +128,20 @@ impl Engine {
 
     /// Process one event of at most `max_span` tokens.
     pub fn event(&mut self, toks: &[u32], origin: Origin, learn: bool) -> EventReport {
+        self.event_with(toks, origin, learn, false)
+    }
+
+    /// [`Engine::event`], with `force_write` writing the event as a pebble whatever its surprise
+    /// when it learns (the demo's chat mode, issue #38: a visitor's statement is always written and
+    /// credit decides what stays). The ring, the reinstatement (on the gate's own decision) and the
+    /// rest of the event are unchanged.
+    pub fn event_with(
+        &mut self,
+        toks: &[u32],
+        origin: Origin,
+        learn: bool,
+        force_write: bool,
+    ) -> EventReport {
         assert!(!toks.is_empty() && toks.len() <= self.model.cfg.max_span);
         let forced = self.forcing.as_mut().and_then(|f| {
             let i = f.next_event;
@@ -356,7 +370,7 @@ impl Engine {
                 f.changed += 1;
             }
         }
-        if open {
+        if open || force_write {
             let (addr, keys) = self.model.port.pebble_keys(&pass.rho, pass.n);
             if self.duplicate(&toks16, &addr).is_none() {
                 let id = self.store.push(Pebble {

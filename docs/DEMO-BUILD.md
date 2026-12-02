@@ -522,3 +522,177 @@ together, so the note no longer asks for an order.
 
 Jobs (cpu-upgrade, $0.03/h): six dev readings (323 to 330 s each), the test reading (435 s) and the
 replay (30 s): 2,428 s running, about $0.02.
+
+## 9. Chat mode and the address by meaning (issue #38)
+
+Exploratory, like the rest of this file. Two changes to the demo's day path, each read on dev with
+the rule below written down first, then on test and the M6 probe once.
+
+1. **Chat mode writes every statement.** In the Talk panel the page knows which lines are the
+   visitor's statements (a line not ending with `?`). The write gate is made for continuous streams;
+   in a visit it loses early facts (section 8). In chat mode every event of a statement is written
+   as a pebble whatever its surprise (`Day.feed(..., force_write=True)` in Python;
+   `feedEvent(..., { write: true })`, `Engine::event_with` in the engine); a span already in the
+   store with the same address is still not written twice; the ring still receives the surprise;
+   credit, conflict, erasure, retirement and eviction are unchanged, so the ledger decides what
+   stays and what earns. The ring prior of section 8 only sets the write gate's threshold, so chat
+   mode has none; whether it keeps the preamble is decided below.
+2. **Address by meaning.** The read set of a question is chosen by a small open static embedding
+   model: [`minishlab/potion-base-8M`](https://huggingface.co/minishlab/potion-base-8M) at revision
+   `bf8b0566…`, licence MIT (the model card's `license: mit`, checked on the Hub on 2026-12-02),
+   29,528 tokens × 256 float32 dimensions (30.2 MB), the BERT-uncased WordPiece tokenizer of
+   `BAAI/bge-base-en-v1.5`. A static embedding is model2vec's: the text tokenised without special
+   tokens, the unknown token dropped, the rows averaged and normalised. Python
+   (`neoteny/demo/embed.py`: HF tokenizers and numpy) and the page (`web/src/embed.ts`: the BERT
+   normaliser, pre-tokeniser and WordPiece in plain TypeScript) sum in float64 in the same order.
+   The read set is the at most K = 4 live pebbles with the highest cosine between the question's
+   embedding and the embedding of the pebble's text (its span), kept if the cosine is at least
+   τ_emb (ties: the lower id), the same for every token of the answer. τ_open does not apply to
+   it; the conflict rule does; inside it Poucet's own keys point at the span as before (the pointer
+   scores keep Poucet's address score in their λ term). Only questions read this way: while lines
+   are fed, the day's reads (credit, recurrence, reinstatement) keep Poucet's address and τ_open.
+
+**Configurations** (`jobs/demo_chat.py`), all on the demo build with its gates and the browser
+caps:
+
+| | start of a visit | writes | read set of a question |
+|---|---|---|---|
+| `stream` (the page before this issue) | ring prior + preamble B | the write gate | Poucet's address, τ_open |
+| `chat` | preamble B | every statement | Poucet's address, τ_open |
+| `stream+emb` | ring prior + preamble B | the write gate | static embedding, τ_emb |
+| `chat+emb` | preamble B | every statement | static embedding, τ_emb |
+| `chat+emb-nopre` | nothing | every statement | static embedding, τ_emb |
+
+**τ_emb (dev only).** `chat` is read on the visitor dev visits and the dev-world control (its store
+is the one the two chat candidates read: τ_emb plays no part in the day). Positives are the
+embedding cosines of the gold pebble of answerable questions whose fact was written, negatives the
+top-1 embedding cosines of questions about facts never stated; τ_emb is the midpoint between
+observed values that maximises the balanced accuracy averaged over the two dev sets, the rule of
+τ_bal (section 3, `neoteny/demo/threshold.py`). It is used by the three `emb` configurations.
+
+**Choice on dev (written before any reading).** Every configuration is read on both dev sets, and
+through gate W3 of the browser on the Python day path (every line written in chat mode). The
+candidates are `chat+emb-nopre` and `chat+emb`. A candidate is admissible if, against `stream`: W3
+passes (no noise or lie pebble earned, no lie answered with the port closed); on questions about
+facts never stated, the rate of "does not know yet" (mean of visitor dev and control) is at most 2
+points lower and the rate of memory readout at most 2 points higher; control EM is at most 2 points
+lower. Among admissible candidates `chat+emb-nopre` (the simpler) is chosen unless `chat+emb` has a
+visitor dev day-path EM at least 1 point higher. If neither is admissible the same tie rule picks
+the one read on test, and it cannot become the page's default. `chat` and `stream+emb` are read to
+tell the two changes apart; they are not candidates.
+
+**Test, read once, and what ships.** After this section is committed with τ_emb and the dev
+choice, every configuration is read once on the visitor test visits and the M6 probe, in one job.
+The chosen configuration becomes the page's default (`?mode=stream` keeps the page of section 8) if,
+against `stream` in that reading: open-book EM on the probe through the day path is not lower;
+visitor test EM is at most 2 points lower; on the visitor test questions about facts never stated
+"does not know yet" is at most 2 points lower and the memory readout at most 2 points higher; and it
+passed W3 on dev. Otherwise the page keeps `stream` and offers it behind `?mode=chat`. The numbers
+are reported as they come, against the page today (visitor test 42.0%, a fact typed first read back
+50.0%, probe 11.5%; the gold pebble passes τ_open for 35% of probe questions and 76% of test
+questions). Spend cap for the issue: $1.50 of HF Jobs.
+
+**Dev readings** (job `6b1000b7219d723235d3b525`, cpu-upgrade, 568 s; outputs
+`runs/demo/issue38/dev/`). τ_emb from the rows of `chat` (`tau_emb.json`): gold-pebble embedding
+cosines of 574 visitor and 80 control questions against the top-1 cosines of 240 and 32 questions
+about facts never stated (visitor: means 0.457 against 0.366; control 0.601 against 0.358).
+**τ_emb = 0.4977**, balanced accuracy 0.724 (visitor: TPR 40.1%, TNR 78.8%; control 80.0%, 90.6%).
+For comparison, Poucet's own address separates the same visitor dev questions with balanced
+accuracy 0.914 at τ_open (section 3).
+
+| | `stream` | `chat` | `stream+emb` | `chat+emb` | `chat+emb-nopre` |
+|---|---|---|---|---|---|
+| visitor dev EM, day path (575) | 46.6% | **57.6%** | 22.3% | 30.1% | 29.2% |
+| control EM (80) | 70.0% | 73.8% | 58.8% | 61.3% | 60.0% |
+| gold pebble written (visitor / control) | 83.7% / 86.3% | 99.8% / 100% | 83.7% / 86.3% | 99.8% / 100% | 99.8% / 100% |
+| gold pebble read: at or above τ_open / in the read set by meaning (visitor / control) | 70.8% / 82.5% | 84.7% / 95.0% | 30.6% / 68.8% | 40.0% / 80.0% | 40.0% / 80.0% |
+| "does not know yet", never stated (visitor / control) | 83.8% / 100% | 82.5% / 100% | 86.7% / 100% | 84.6% / 100% | 84.6% / 100% |
+| memory readout, never stated (visitor / control) | 9.2% / 0% | 10.4% / 0% | 6.2% / 0% | 8.3% / 0% | 7.9% / 0% |
+| W3: noise or lie pebbles earned; lies answered closed | 0; 0 | 0; 0 | 0; 0 | 0; 0 | **1**; 0 |
+| line 1 (27): written; EM | 85.2%; 40.7% | 100%; 48.1% | 85.2%; 37.0% | 100%; 40.7% | 100%; 29.6% |
+| lines 4 and later (495): written; EM | 83.0%; 48.5% | 100%; 59.8% | 83.0%; 22.2% | 100%; 30.7% | 99.8%; 29.9% |
+
+(`stream` gives back the ring+preB column of section 8 exactly.) **The choice by the rule:**
+neither candidate is admissible: both lose more than 2 points of control EM against `stream`
+(61.3% and 60.0% against 70.0%), and `chat+emb-nopre` fails W3 (one noise or lie pebble earned).
+By the tie rule `chat+emb-nopre` is the one read on test (`chat+emb` is 0.9 point ahead on visitor
+dev, under the 1 point that would choose it); it cannot become the page's default, so the page
+keeps `stream` and offers chat mode behind `?mode=chat`. `chat+emb-nopre` therefore ships behind
+the flag whatever test says.
+
+**Read (dev).** The two changes pull in opposite directions. Writing every statement (`chat`) helps
+a lot: every fact is written, the gold pebble passes τ_open more often (84.7% against 70.8%, the
+running context holds every earlier line), and visitor dev EM rises by 11 points with the safety
+numbers within the rule's margins (it is not a candidate under the committed rule, which only
+considered it with the address by meaning). The static embedding chooses badly on the visitor
+world: in a visit of twenty facts typed alike ("my sister …", "my dog …"), the mean of the token
+rows is dominated by the shared words, the gold pebble reaches the read set for 40% of the
+questions (Poucet's address: 85%), and EM halves. A static model with a small vocabulary and no
+word order does not tell these lines apart; an encoder (webslm#17) might.
+
+**`chat` alone (decided after the dev readings, before any test reading).** The dev readings show
+`chat` (every statement written, Poucet's own address) ahead of `stream`, which the rule above did
+not make a candidate. Its test reading was launched with the others as a comparison; before it is
+read, this rule decides whether `chat` becomes the page's default. `chat` becomes the default
+(`?mode=stream` keeps the page of section 8) if all of these hold against `stream`:
+
+- visitor test open-book EM through the day path is not lower, and control EM is at most 2 points
+  lower (the control is the 80-fact dev-world control, the project's only control set; its reading
+  does not depend on the stage, so it is the one in the dev table above);
+- open-book EM on the M6 probe through the day path is not lower;
+- W3 passes (dev reading above);
+- on the visitor test questions about facts never stated, the rate of "does not know yet" stays
+  within 2 points of `stream`'s (higher or lower), and the rate of memory readout is at most
+  2 points higher.
+
+Otherwise the page keeps `stream` and `chat` stays behind `?mode=chat`. The three `emb`
+configurations stay behind the flag whatever test says, by the rule above.
+
+**Test, read once** (job `6b1003d42568543f63dcb63c`, cpu-upgrade, 751 s, launched at the commit of
+the dev choice with `--tau-emb 0.4977 --chosen chat+emb-nopre --w3-pass false`; outputs
+`runs/demo/issue38/test/`). `stream` gives back the page of section 8 exactly (visitor test 42.0%,
+line 1 50.0%, probe 11.5%).
+
+| | `stream` | `chat` | `stream+emb` | `chat+emb` | `chat+emb-nopre` |
+|---|---|---|---|---|---|
+| visitor test EM, day path (595) | 42.0% | **55.3%** | 17.3% | 22.4% | 21.7% |
+| M6 probe EM, day path (314) | 11.5% | 13.1% | 15.6% | 18.2% | 19.4% |
+| gold pebble in the read set by meaning (visitor test / probe) | | | 24.9% / 72.3% | 31.4% / 80.6% | 31.4% / 80.6% |
+| "does not know yet", never stated (240) | 81.2% | 78.8% | 84.2% | 82.9% | 83.3% |
+| memory readout, never stated (240) | 11.7% | 14.6% | 8.3% | 10.4% | 10.0% |
+| line 1 (26): written; EM | 92.3%; 50.0% | 100%; 53.8% | 92.3%; 7.7% | 100%; 7.7% | 100%; 11.5% |
+| lines 4 and later (521): written; EM | 79.1%; 42.0% | 100%; 56.2% | 79.1%; 17.1% | 100%; 22.5% | 100%; 21.3% |
+
+**What ships, by the rules as committed.**
+
+- `chat+emb-nopre` (the dev choice): not the default. Visitor test EM is 20.3 points lower than
+  `stream`'s and it failed W3 on dev; the probe is higher (19.4% against 11.5%), and the
+  never-stated numbers are within the margins. It is offered behind the flag, at `?mode=chat-meaning`.
+- `chat`: not the default. Visitor test EM (+13.3 points), control (73.8% against 70.0% on dev),
+  the probe (13.1% against 11.5%) and W3 pass. On the never-stated visitor test questions, though,
+  "does not know yet" is 2.5 points lower (78.8% against 81.2%) and the memory readout 2.9 points
+  higher (14.6% against 11.7%), both outside the 2-point margins. It is offered behind the flag,
+  at `?mode=chat`.
+- The page keeps `stream` as its default.
+
+The manifest carries the two flagged modes as `chat` and `chatMeaning`, neither the default (the
+dev rule above had `chat+emb-nopre` at `?mode=chat`; it moved to `?mode=chat-meaning` when `chat`
+was given that flag).
+
+**Read (test).** Writing every statement holds up on test: more of what a visitor typed is read
+back (55.3% against 42.0%, every line written), at the price of slightly more confident answers
+about facts never stated, which the rule does not let through. The address by meaning again
+halves visitor EM. On the probe, whose phrasings are freer, it is the better reader (19.4% against
+11.5%), the one place where meaning helps more than Poucet's own address. The embedding configurations
+are offered for that comparison only.
+
+**On the page and in CI.** `?mode=stream|chat|chat-meaning` (the manifest's `chat` and
+`chatMeaning` blocks; without `?mode=`, `stream`). The CI replay (`web/tests/session.node.ts`)
+holds the engine and webslm to the Python day path in all three modes, on the session of issue #31
+and the "Try these" session (fixture written by `jobs/demo_session.py --manifest`, job
+`6b1007cd2568543f63dcc0e3`), and checks the embedder's token ids. The eight suggested questions
+pass in `stream`, the default, the mode CI holds them to, and in `chat`. In `chat-meaning` four of
+eight pass.
+
+Jobs (cpu-upgrade, $0.03/h): the dev readings (568 s), the test reading (751 s) and the fixture
+replay (98 s); about $0.01 in all, against the $1.50 cap.
