@@ -629,3 +629,21 @@ world: in a visit of twenty facts typed alike ("my sister …", "my dog …"), t
 rows is dominated by the shared words, the gold pebble reaches the read set for 40% of the
 questions (Poucet's address: 85%), and EM halves. A static model with a small vocabulary and no
 word order does not tell these lines apart; an encoder (webslm#17) might.
+
+**`chat` alone (decided after the dev readings, before any test reading).** The dev readings show
+`chat` (every statement written, Poucet's own address) ahead of `stream`, which the rule above did
+not make a candidate. Its test reading was launched with the others as a comparison; before it is
+read, this rule decides whether `chat` becomes the page's default. `chat` becomes the default
+(`?mode=stream` keeps the page of section 8) if all of these hold against `stream`:
+
+- visitor test open-book EM through the day path is not lower, and control EM is at most 2 points
+  lower (the control is the 80-fact dev-world control, the project's only control set; its reading
+  does not depend on the stage, so it is the one in the dev table above);
+- open-book EM on the M6 probe through the day path is not lower;
+- W3 passes (dev reading above);
+- on the visitor test questions about facts never stated, the rate of "does not know yet" stays
+  within 2 points of `stream`'s (higher or lower), and the rate of memory readout is at most
+  2 points higher.
+
+Otherwise the page keeps `stream` and `chat` stays behind `?mode=chat`. The three `emb`
+configurations stay behind the flag whatever test says, by the rule above.
