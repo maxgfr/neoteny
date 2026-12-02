@@ -139,7 +139,8 @@ L="uv run scripts/launch.py"                                              # in z
 | 20 | pilot, two-sided τ_open (#42) | `pilot.py`, `pilot_x_report.py` | `5190333` (τ), `20a8aff` | cpu-upgrade + 16 a10g-small night jobs | 1.9 h | $2.34 | `runs/pilot-tau/`, `runs/pilot-x-tau/` |
 | 21 | chat mode, address by meaning (#38) | `demo_chat.py`, `demo_session.py` | `7196bc5`, `68be8f1`, `431afa0` | cpu-upgrade | 24 min | $0.01 | `runs/demo/issue38/` |
 | 22 | SmolLM2 host (#39) | `host_prep.py`, `demo_gestate.py`, `demo_eval.py`, `thresholds.py`, `demo_cold_start.py`, `host_export.py` | `b03227a`, `910d45a`, `f06b6b4`, `2206abd` | l4x1, cpu-upgrade | 96 min on l4x1 | $1.33 | `runs/host*/`; `poucet` `exploratory/host-smollm2/` |
-| 23 | dataset backup and recreation (#3) | `world_recreate.py` | this closure | cpu-basic | < 1 min | < $0.01 | `backup/`; `maxgfr/neoteny-world` @ `47c3508f` |
+| 23 | dataset backup and recreation (#3) | `world_recreate.py` | this closure | cpu-basic | < 1 min | < $0.01 | a private backup (the maintainer's); `maxgfr/neoteny-world` @ `47c3508f` |
+| 24 | three bugs (#47): τ_open and the day constants on a clean null (canonical base, demo build), G0 through the day path | `thresholds.py`, `g0_day.py` | `068ceeb` | cpu-upgrade | 441 s, 440 s, 118 s | < $0.01 | `runs/thr-47/` (= `prereg/gates.rederived-47.yaml`), `runs/demo-thr-47/`, `runs/g0-day-47/` |
 
 Commands. Steps 1–9 as run (full commits):
 
@@ -216,6 +217,14 @@ $L jobs/demo_chat.py --ref <closure commit> --mode image -- --stage test --out /
   --tau-emb 0.4977132932001571 --chosen chat+emb-nopre --w3-pass false
 # 22. issue #39: the commands of docs/HOST.md section 6, at the commits of the table above
 # 23. issue #3: back up, scan, recreate (section 7)
+# 24. issue #47
+$L jobs/thresholds.py --ref 068ceeb1996e880e8ffb7915f67c1b62b73edd16 --timeout 45m --detach -- --run thr-47 \
+  --ckpt /mnt/runs/g0/seed0/base.q8_0.gguf --gates-sha256 $SHA
+$L jobs/thresholds.py --ref 068ceeb1996e880e8ffb7915f67c1b62b73edd16 --timeout 45m --detach -- --run demo-thr-47 \
+  --ckpt /mnt/runs/demo/seed0/ckpt_3000.pt --gates-sha256 unregistered
+$L jobs/g0_day.py --ref 068ceeb1996e880e8ffb7915f67c1b62b73edd16 --detach -- --gates /mnt/runs/thr-47/gates.derived.yaml \
+  --gates-sha256 9a30b4dedebaaa65a2d894e48b5baaa86cc4c926405253771316bfaaef49a371 \
+  --tau-open derived 0.6441469490528107 0.878724992275238 -1 --out /mnt/runs/g0-day-47
 ```
 
 `<closure commit>`: the merge of issue #3 into `main`. The jobs of steps 10–22 read the dataset at a
@@ -245,10 +254,7 @@ longer resolve; every pin of this repository names the new one.
   `glm/t2_dev.jsonl` each reply envelope keeps only `type`, `is_error` and `result`, and the 48
   rate-limit errors that quoted the client read `rate limit (HTTP 429)`. Prompts, replies, parsed
   values, validation errors and timings are unchanged, and the caches still replay.
-- **Backup** of the earlier revision, every file checked against the Hub's sizes and hashes:
-  `hf://buckets/maxgfr/neoteny/backup/neoteny-world-2026-12-02/` (31 files, 11,404,975 bytes), with
-  `backup/neoteny-world-2026-12-02.manifest.json` (sha256 of every file, and the files of the three
-  earlier revisions) and `backup/neoteny-world-2026-12-02.recreate.json` (the new revision's files).
+- **Backup.** A backup of the pre-recreation dataset is kept privately by the maintainer.
 - The scan searched every file, case ignored, for the names of the synthetic-data tooling and of
   its vendors (`WORDS` of the job and `--words`), `login`, `Launching` and local paths; it found the
   model's provider prefix, the client's name in 48 error strings and its invocation, all cleaned,
@@ -256,12 +262,13 @@ longer resolve; every pin of this repository names the new one.
   visitor-probe items, 16 hits); there is no local path.
 
 ```sh
-$L jobs/world_recreate.py -- --mode backup --revision 8b3291b57b374e900be1231a4a78f4cc1d7a8154 --backup /mnt/backup/neoteny-world-2026-12-02 \
+B="<backup directory>"                                       # the backup is kept privately by the maintainer
+$L jobs/world_recreate.py -- --mode backup --revision 8b3291b57b374e900be1231a4a78f4cc1d7a8154 --backup $B \
   --old-revisions db04188cb9c20a26d20b77d4a74c2590fe519958 e61421693da02c318934cea1b47ae9b5bebc4b44 8b3291b57b374e900be1231a4a78f4cc1d7a8154
 W="--words <vendor names>"                                   # when the jobs ran, these words were in the script itself
-$L jobs/world_recreate.py -- --mode scan --backup /mnt/backup/neoteny-world-2026-12-02 $W
-$L jobs/world_recreate.py -- --mode recreate --revision 8b3291b57b374e900be1231a4a78f4cc1d7a8154 --backup /mnt/backup/neoteny-world-2026-12-02 $W   # dry run
-$L jobs/world_recreate.py -- --mode recreate --revision 8b3291b57b374e900be1231a4a78f4cc1d7a8154 --backup /mnt/backup/neoteny-world-2026-12-02 $W --confirm-delete
+$L jobs/world_recreate.py -- --mode scan --backup $B $W
+$L jobs/world_recreate.py -- --mode recreate --revision 8b3291b57b374e900be1231a4a78f4cc1d7a8154 --backup $B $W   # dry run
+$L jobs/world_recreate.py -- --mode recreate --revision 8b3291b57b374e900be1231a4a78f4cc1d7a8154 --backup $B $W --confirm-delete
 ```
 
 Jobs (cpu-basic): `6b1038ed2568543f63dd3c2a` (backup, 9 s), `6b1039082568543f63dd3c36` (scan),

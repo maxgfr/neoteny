@@ -543,6 +543,8 @@ class Night:
                 ok_suite, fails = ok_suite and ok_guard, fails + gfails
             ok_need = (not na) or mean_na < need_before
             tries.append({"a": a, "suite": sa, "need": mean_na, "suite_ok": ok_suite, "fails": fails, "need_ok": ok_need})
+            if habit.kind == "lora" and habit.interp_residual > 0:  # a later LoRA night not exact at rank r (issue #47)
+                tries[-1]["interp_residual"] = habit.interp_residual
             if "blimp_bits" in sa and "blimp_bits" in (suite_before or {}):
                 tries[-1]["blimp_paired"] = paired_change(suite_before["blimp_bits"], sa["blimp_bits"])
             if on_scale is not None:

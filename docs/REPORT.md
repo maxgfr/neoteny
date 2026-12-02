@@ -75,6 +75,24 @@ https://huggingface.co/spaces/maxgfr/poucet):
 - The pre-registered pilot and experiment 1 (M5, M7) were never run, and there is one gestation
   seed.
 
+## Addendum (issue #47): three bugs found after the report
+
+Found in a code review after this report was written. None of the rows above is rewritten. Each is
+corrected in its own file:
+- **τ_open's null sample was contaminated.** 95 of its 1,024 questions read a store holding a
+  pebble of their own fact. On a clean null the registered rule gives 0.694 on the canonical base,
+  not 0.879; ε, E_cap and θ_h move with it (`prereg/gates.rederived-47.yaml`, [`M3.md`](M3.md)).
+  G0 read through the day path at 0.694 is 82.8% (0.879: 8.0%; [`M2.md`](M2.md)). So the #37 row
+  above was confounded by the contaminated sample, not by "the one-sided rule"
+  ([`PILOT.md`](PILOT.md), [`M6.md`](M6.md)). The demo build's τ_one is 0.681 on a clean null, not
+  0.870 ([`DEMO-BUILD.md`](DEMO-BUILD.md)).
+- **The LoRA commit did not scale the function by a.** So "no LoRA does" in the M3b row is not
+  supported: the LoRA was never read at an effective a = ½ or ¼. The full-block results stand
+  ([`M3b.md`](M3b.md)).
+- **The pilots' days read the dev text their perplexity and cloze are read on.** The preservation
+  readings of arms that fold human text (B′ and C in #42) are optimistic. RET closed-book EM, canon
+  and BLiMP are not affected ([`PILOT.md`](PILOT.md)).
+
 ## Future work
 
 - [#5](https://github.com/maxgfr/neoteny/issues/5), open: the M8 arm, parent-relative surprise as the
@@ -95,9 +113,8 @@ https://huggingface.co/spaces/maxgfr/poucet):
   rewritten, so that the commit SHAs pinned by the jobs and the docs stay valid for reproducibility.
 - The dataset [`maxgfr/neoteny-world`](https://huggingface.co/datasets/maxgfr/neoteny-world) was
   recreated on 2026-12-02 (revision `47c3508f6a1986857c3056fc747aad31641496da`) to drop raw error
-  text from the synthetic-data tooling that had leaked into an early commit of its history. Before the delete every file was
-  backed up to `hf://buckets/maxgfr/neoteny/backup/neoteny-world-2026-12-02/` and checked against
-  the Hub. The new revision holds the same 31 files; only provenance strings of the GLM caches and
+  text from the synthetic-data tooling that had leaked into an early commit of its history. A
+  backup of the pre-recreation dataset is kept privately by the maintainer. The new revision holds the same 31 files; only provenance strings of the GLM caches and
   the card were rewritten, and every file a job reads is byte-identical. The repository's pins moved
   from `db04188c…`, `e6142169…` and `8b3291b5…` to the new revision
   ([`REPRODUCE.md`](../REPRODUCE.md#the-dataset-revision)).

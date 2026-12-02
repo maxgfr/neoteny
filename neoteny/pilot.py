@@ -104,6 +104,11 @@ class PilotArgs:
     per_night: bool = False
     module_norm: float | None = None
     tau_open: float | None = None  # exploratory (issue #42): replaces the gates file's τ_open for the day, night and evaluation
+    # the text of the stream's HUMAN events (issue #47): "dev_disjoint", dev chunks outside every
+    # slice the suite and the evaluation read (perplexity tokens, cloze documents, both recipes);
+    # "dev", the first dev chunks, as the pilots of #37 and #42 read them (they overlap those
+    # slices); "train", chunks of the train split
+    day_human: str = "dev_disjoint"
     x_suite_sizes: tuple[int, int, int, int, int] = (200, 40, 1000, 500, 4096)  # folded, canon facts, BLiMP, cloze, ppl
     x_eval_sizes: tuple[int, int, int, int] = (200, 1000, 500, 16384)  # canon facts, BLiMP, cloze, ppl tokens
 
@@ -175,12 +180,13 @@ def context(a: PilotArgs) -> dict:
     ev = {"canon": canon_items(data, e_canon, a.seed + 1), "blimp": sample_pairs(blimp_all, e_blimp, a.seed + 1),
           "cloze": cloze_all[n_cloze:], "ppl": dev_toks[n_ppl : n_ppl + e_ppl]}
     calib = (g.get("need_temperature", 1.0), g.get("theta_memory", 0.5), g.get("theta_habit", 0.5))
+    day_human = day_human_source(a, data, events)
     hb = Habit(bare_copy(base), ncfg.capacity, ncfg.alpha).nbytes()
     ctx = dict(a=a, data=data, base=base, ckpt_sha=base_sha, gates=g, consts=consts, ncfg=ncfg, V=int(V),
                by_day=by_day, items=items, views=views, suite=suite, ppl_gest=ppl_gest, probes=probes, never=never,
                noise=noise, eval=ev, calib=calib, adapter_bytes=hb, R=int(g.get("returns_required", 2)),
                E_cap=float(g.get("relief_cap", 0.0)), world=probe_world, keep_canon=None, suite_base=None, fisher=None,
-               ppl_raw=False)
+               ppl_raw=False, day_human=day_human)
     if a.recipe == "x":
         # built on first use by a night or an evaluation (`with_recipe`): the day passes do not need it
         ctx["x_args"] = (gm, blimp_all, dev_docs, dev_toks)
@@ -188,6 +194,33 @@ def context(a: PilotArgs) -> dict:
         raise ValueError(f"unknown recipe {a.recipe!r} (registered | x)")
     _CTX[key] = ctx
     return ctx
+
+
+def day_human_source(a: PilotArgs, data, events: list[dict]) -> tuple[str, list[int] | None]:
+    """(split, chunk starts) of the HUMAN events of the days (`PilotArgs.day_human`, issue #47).
+
+    "dev_disjoint" keeps the days off every dev token the suite and the evaluation read, in both
+    recipes: the perplexity slices (from token 0 to the end of the longer of the two recipes'
+    suite + evaluation slices) and every document a cloze item of either recipe comes from (the
+    larger of the two cloze draws, which holds the smaller: same documents, same seed)."""
+    if a.day_human in ("dev", "train"):
+        return a.day_human, None
+    if a.day_human != "dev_disjoint":
+        raise ValueError(f"unknown day_human {a.day_human!r} (dev_disjoint | dev | train)")
+    from neoteny.jobsutil import disjoint_chunk_starts
+    from neoteny.world.stream import HUMAN_CHUNK_TOKENS
+
+    n_ppl = max(a.suite_sizes[4] + a.eval_sizes[3], a.x_suite_sizes[4] + a.x_eval_sizes[3])
+    n_cloze = max(a.suite_sizes[3] + a.eval_sizes[2], a.x_suite_sizes[3] + a.x_eval_sizes[2])
+    spans = data.human_doc_spans("dev", 4000)
+    docs = {it["doc"] for it in cloze_items(data.tok, data.human_docs("dev", 4000), n_cloze, seed=a.seed)}
+    excluded = [(0, n_ppl)] + [spans[d] for d in sorted(docs)]
+    starts = disjoint_chunk_starts(len(data.human_tokens("dev")), excluded, HUMAN_CHUNK_TOKENS)
+    need = 1 + max((int(e["human_index"]) for e in events if e.get("human_index") is not None), default=-1)
+    if need > len(starts):
+        raise SystemExit(f"day_human=dev_disjoint: the stream reads {need} human chunks, only {len(starts)} dev chunks lie "
+                         f"outside the evaluation slices")
+    return "dev", starts
 
 
 def with_recipe(ctx: dict) -> dict:
@@ -264,8 +297,9 @@ def day_task(a: PilotArgs, arm: str, n_prev: int, d: int, out: str) -> dict:
     ctx = context(a)
     lin = load_lineage(a, arm, n_prev)
     lin.credit, lin.days = CreditTracker(), []
+    split, starts = ctx["day_human"]
     log = A.run_day(lin, d, ctx["by_day"].get(d, []), ctx["items"], ctx["views"], ctx["data"], ctx["base"], ctx["consts"],
-                    ctx["ncfg"].capacity, ctx["ncfg"].alpha, ctx["adapter_bytes"])
+                    ctx["ncfg"].capacity, ctx["ncfg"].alpha, ctx["adapter_bytes"], human_split=split, human_starts=starts)
     save_pickle(out, {"store": lin.store, "meta": lin.meta, "credit": lin.credit, "log": log})
     return log
 
@@ -273,7 +307,9 @@ def day_task(a: PilotArgs, arm: str, n_prev: int, d: int, out: str) -> dict:
 def _views_for(ctx, lin: A.Lineage, spec: A.ArmSpec, S: list[tuple[int, float]], d: int) -> list[View]:
     data, cfg = ctx["data"], ctx["base"].cfg
     if spec.views == "stream":
-        return A.day_stream_views(ctx["by_day"].get(d, []), data, ctx["ncfg"].human_len)
+        split, starts = ctx["day_human"]
+        return A.day_stream_views(ctx["by_day"].get(d, []), data, ctx["ncfg"].human_len, human_split=split,
+                                  human_starts=starts)
     out: list[View] = []
     for pid, w in S:
         if spec.views == "returns":

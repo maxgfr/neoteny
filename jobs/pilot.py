@@ -25,6 +25,8 @@ evaluation on nights {1, 2, 4, 8, 10}. Resumes after the last completed night wh
     # exploratory night (canon replay, fixed suite, absolute guard, raw-window perplexity)
     uv run scripts/launch.py jobs/pilot.py --ref <commit> -- --run pilot-x/seed0 --recipe x --arms "A,B,B',C" \
         --nights 8 --eval-nights 1,2,4,8 --views 24 --steps 400 --capacity full --seed 0 ... (gates.derived.yaml)
+    # the days' HUMAN events read dev chunks outside the evaluation slices (--day-human dev_disjoint,
+    # issue #47); the pilots of #37 and #42 read the first dev chunks, which --day-human dev reproduces
     # fixture dry run (plumbing: thresholds overridden so that pebbles can earn on an untrained model):
     uv run python jobs/pilot.py --data runs/j0/data --tokenizer-name tokenizer-fixture --out-root runs/j0/out --gates-sha256 unregistered --run pilot \\
         --ckpt runs/j0/out/gest/seed0/ckpt_8.pt --gates runs/j0/out/g1/gates.final.yaml --nights 2 --procs 2 --M 4 \\
@@ -106,6 +108,9 @@ def main() -> None:
     ap.add_argument("--module-norm", type=float, default=None)
     ap.add_argument("--tau-open", type=float, default=None,
                     help="exploratory (issue #42): τ_open of the day, the night's teacher and the evaluation, instead of the gates file's")
+    ap.add_argument("--day-human", default="dev_disjoint", choices=["dev_disjoint", "dev", "train"],
+                    help="text of the HUMAN events (issue #47): dev chunks outside the evaluation slices (default), "
+                         "the first dev chunks as the pilots of #37 and #42 read them, or train chunks")
     a = ap.parse_args()
     import torch
 
@@ -129,7 +134,7 @@ def main() -> None:
     pa = PilotArgs(data=a.data, ckpt=a.ckpt, out=str(out), gates=gates, gates_sha256=UNREGISTERED if a.override else a.gates_sha256,
                    tokenizer_name=a.tokenizer_name, stream=a.stream, nights=a.nights, arms=A.parse_arms(a.arms),
                    procs=a.procs, device=dev, eval_nights=[int(x) for x in a.eval_nights.split(",") if x], M=a.M,
-                   seed=a.seed, base_quant=a.base_quant, **kw)
+                   seed=a.seed, base_quant=a.base_quant, day_human=a.day_human, **kw)
     write_json(out / "job.json", {**env_info(), "args": vars(a)})
     if a.night_runner:
         s = drive(a, pa, out)

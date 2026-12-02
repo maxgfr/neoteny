@@ -166,10 +166,11 @@ def test_canon_replay_defaults_keep_the_registered_night(fixture_model):
 
 def test_line_search_reads_every_scale_and_commits_the_largest_that_passes(fixture_model):
     m = loud(fixture_model)
-    seen = []
+    seen, states = [], {}
 
     def on_scale(a, model, habit):
         seen.append(a)
+        states[a] = habit.state()
         return {"a": a, "n": habit.n_numbers()}
 
     cfg = NightConfig(steps=40, capacity="rank8", lr=5e-3, batch=(4, 0, 2), human_len=16, teacher_topk=0, commit=True,
@@ -182,11 +183,13 @@ def test_line_search_reads_every_scale_and_commits_the_largest_that_passes(fixtu
         assert res.scale == max(ok)
         night = Night(bare_copy(m), None, cfg, consts(), "cpu", NL)
         _, h = night.model_with(None)
-        prev = h.state()
-        # the final state is prev + a (cand - prev) at the committed scale, whatever scale was read last
-        cand = {k: prev[k] + (final[k] - prev[k]) / res.scale for k in prev}
-        h.load_interp(prev, cand, res.scale)
-        assert all(torch.allclose(h.state()[k], final[k], atol=1e-6) for k in final)
+        # the final state is the one read at the committed scale, whatever scale was read last, and
+        # its adapter is a times the candidate's (a first night; issue #47)
+        assert all(torch.equal(states[res.scale][k], final[k]) for k in final)
+        h.load_state(states[1.0])
+        cand = {(i, t): h.delta(i, t).detach().clone() for i in h.blocks for t in h.targets}
+        h.load_state(final)
+        assert all(torch.allclose(h.delta(i, t), res.scale * d, atol=1e-6) for (i, t), d in cand.items())
     # without probe_all_scales the search stops at the first scale that passes (registered behaviour)
     seen.clear()
     res1, _ = _night(m, NightConfig(**{**cfg.__dict__, "probe_all_scales": False}), on_scale=on_scale)

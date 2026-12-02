@@ -118,3 +118,14 @@ def test_day_key_shares_identical_states():
     assert A.day_key(a) == A.day_key(b)
     assert A.day_key(a) != A.day_key(A.Lineage("mass", Store()))
     assert A.day_key(a) != A.day_key(A.Lineage("F-lex", Store()))
+
+
+def test_day_human_chunks_avoid_the_evaluation_slices():
+    """Issue #47: the days' human chunks skip every excluded span, in order, without wrapping."""
+    from neoteny.jobsutil import disjoint_chunk_starts
+
+    starts = disjoint_chunk_starts(1000, [(0, 100), (300, 350), (340, 400), (990, 1200)], 64)
+    assert starts == [100, 164, 228, 400, 464, 528, 592, 656, 720, 784, 848, 912]
+    for s in starts:
+        assert all(s + 64 <= a or s >= b for a, b in [(0, 100), (300, 400), (990, 1200)])
+    assert disjoint_chunk_starts(200, [], 64) == [0, 64, 128]

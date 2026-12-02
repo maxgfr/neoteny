@@ -11,6 +11,11 @@ whichever way it goes.
 > **Superseded by the rerun of issue #42 below**: this first pilot read the store through the one-sided
 > τ_open (0.879), which blocks almost every read and so starves arm A of credit. With the two-sided
 > τ_open, under the same rule, A is ahead of B, B′ and random on both seeds.
+>
+> **Addendum (issue #47), at the end of this file**: the 0.879 came from a contaminated null
+> sample, not from the one-sided rule (clean: 0.694). In both runs the days fed the dev text that
+> perplexity and cloze are read on, so the preservation readings of arms that fold human text are
+> optimistic.
 
 **Against the hypothesis, in this pilot: recurrence (B′) is ahead of earned relief (A).** Under the
 rule written before the jobs, B′ leads A on closed-book EM on RET at night 8 by 6.1 and 7.0 points
@@ -334,3 +339,57 @@ and a README) and `runs/pilot-tau/tau_bal_base.json`.
 | night and evaluation jobs, 8 per seed | a10g-small | 16 jobs named `pilot-night-N` | 8,046 s in all (7.6–9.4 min each) | $2.24 |
 | report | cpu-basic | `6b0ffc112568543f63dca263` | 48 s | $0.00 |
 | **issue #42** | | | | **about $2.35** (cap $3.00) |
+
+## Addendum (issue #47): the threshold's null sample, and the text the days read
+
+Written after both pilots, which are not rerun. No verdict above is rewritten; these are readings
+of what the two runs above can and cannot support.
+
+### The one-sided τ_open: the sample was contaminated, not the rule
+
+The rerun section above reads #37 as "confounded by the threshold" and replaces "the one-sided
+rule" by a two-sided one. That reading was incomplete. `jobs/thresholds.py` drew the "other"
+store's sibling distractors over every dev fact, so 95 of the 1,024 questions of the τ_open null
+(9.3%) were read against a store holding a pebble of their own fact, and the registered 0.879 is
+one of them (docs/M3.md, addendum). On a clean null the registered one-sided rule gives **0.6944**
+on the canonical base, close to τ_bal = 0.6441. The confound of #37 is therefore the contaminated
+sample, and the rule itself was not the problem.
+
+Re-derived on a clean null, the day constants other than τ_open also move. These are the
+constants both pilots took from `runs/thr/gates.derived.yaml`: ε 2.14 → 0.21 nats, E_cap 32.3 → 54.0,
+write percentile 0.11 → 0.12, live cap 994 → 978; R stays 1 (`prereg/gates.rederived-47.yaml`).
+The rerun of #42 used τ_bal for its reads but these constants for everything else, including A's
+cap on the dose (E_cap) and the eligibility noise floor (ε). Neither pilot is rerun here. Their
+verdicts stand as written: #37 was read through a threshold that blocked the store, and #42
+through a threshold near the clean one with constants derived while reads were blocked.
+
+### The days read the text that perplexity and cloze are read on
+
+The stream's HUMAN events are 64-token chunks of the **dev** split: event k reads tokens
+[64k, 64k + 64) (`neoteny/arms.py`, `Data.human_chunk("dev", k)`), 60 a day, 480 over days 0–7,
+which is the first 30,720 dev tokens. The suite and the evaluation read the same split
+(`neoteny/pilot.py`). Suite perplexity reads dev tokens [0, 4,096), which are chunks 0–63, fed on
+day 0 and at the start of day 1. Evaluation perplexity reads [4,096, 20,480), chunks 64–319, fed on
+days 1–5. Cloze items come from a seeded draw over the first 4,000 dev documents, and some of those
+documents are among the ones the days read (the overlap was not counted). An arm that writes
+human-text pebbles and folds them trains, through their cut views, on the text its evaluation
+perplexity and cloze are read on. Through the commit suite's perplexity it also trains on the
+text that decides its commits.
+
+Human-text pebbles folded over 8 nights:
+- #37: A 0 and 0, B 30 and 29, B′ 14 and 14, C 106 and 118.
+- #42: A 0 and 0, B 13 and 13, B′ 180 and 177, C 111 and 106.
+
+So in #42 the preservation readings (perplexity, cloze, and the commit suite's perplexity check)
+of B′ and C, and to a small degree B, are optimistic next to A's, which folds no human text. The
+primary reading (closed-book EM on RET), canon EM and BLiMP do not read dev text and are not
+affected. The keep anchor reads train windows and is clean.
+
+**Fix, for the next pilot** (`--day-human`, `PilotArgs.day_human`). The default is now
+`dev_disjoint`: the HUMAN events read dev chunks that overlap none of the slices the suite and the
+evaluation read, in both recipes. Those slices are the perplexity tokens from 0 to the end of the
+longer recipe's suite + evaluation slices, and every document a cloze item of either recipe comes
+from. The chunks are taken in order, without wrapping, and the job stops if there are too few.
+`--day-human dev` reproduces the two runs above; `--day-human train` reads train chunks instead.
+`tests/test_arms.py` checks the chunk choice. `jobs/thresholds.py` still feeds its day passes from
+the first dev chunks. Those passes derive constants and evaluate nothing.

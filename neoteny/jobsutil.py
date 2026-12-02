@@ -274,11 +274,43 @@ class Data:
             return [np.asarray(toks[i : i + 256], dtype=np.int64) for i in range(0, min(len(toks), 256 * n), 256)]
         return [np.asarray(toks[idx[i] : idx[i + 1]], dtype=np.int64) for i in range(min(n, len(idx) - 1))]
 
-    def human_chunk(self, split: str, k: int, n: int = 64) -> list[int]:
+    def human_doc_spans(self, split: str, n: int) -> list[tuple[int, int]]:
+        """Token spans [start, end) of the documents `human_docs(split, n)` returns."""
         toks = self.human_tokens(split)
+        idx = self.human_idx.get(split)
+        if idx is None or len(idx) < 2:
+            return [(i, min(i + 256, len(toks))) for i in range(0, min(len(toks), 256 * n), 256)]
+        return [(int(idx[i]), int(idx[i + 1])) for i in range(min(n, len(idx) - 1))]
+
+    def human_chunk(self, split: str, k: int, n: int = 64, starts: list[int] | None = None) -> list[int]:
+        """Human chunk k of a split: the k-th run of n tokens (wrapping), or with `starts` the n
+        tokens at starts[k] (chunks chosen outside the evaluation slices, `disjoint_chunk_starts`)."""
+        toks = self.human_tokens(split)
+        if starts is not None:
+            if k >= len(starts):
+                raise IndexError(f"human chunk {k}: only {len(starts)} chunks of {split} are outside the evaluation slices")
+            s = int(starts[k])
+            return [int(t) for t in toks[s : s + n]]
         n_chunks = max(1, len(toks) // n)
         s = (k % n_chunks) * n
         return [int(t) for t in toks[s : s + n]]
+
+
+def disjoint_chunk_starts(n_tokens: int, excluded: list[tuple[int, int]], n: int = 64) -> list[int]:
+    """Starts of consecutive n-token chunks of a split of `n_tokens` tokens, in order, none of which
+    overlaps an excluded span [start, end) (issue #47: the day's human text kept out of the text its
+    evaluation reads)."""
+    spans = sorted((max(0, int(a)), int(b)) for a, b in excluded if int(b) > int(a))
+    out, s, j = [], 0, 0
+    while s + n <= n_tokens:
+        while j < len(spans) and spans[j][1] <= s:
+            j += 1
+        if j < len(spans) and spans[j][0] < s + n:  # overlaps: restart after the excluded span
+            s = spans[j][1]
+            continue
+        out.append(s)
+        s += n
+    return out
 
 
 def control_views(data: Data, items: dict[str, dict], world_name: str) -> dict[str, dict]:

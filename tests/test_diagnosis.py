@@ -8,7 +8,8 @@ import torch
 
 from neoteny.config import FIXTURE
 from neoteny.data.diagnosis import CATEGORIES, diagnose_reading
-from neoteny.data.episodes import EpisodeBuilder, HumanText, build_eval_set, evaluate_reading, gestation_losses
+from neoteny.data.episodes import (EpisodeBuilder, HumanText, build_eval_set, evaluate_reading, gestation_losses,
+                                   own_fact_in_store)
 from neoteny.model import Poucet
 from neoteny.tokenizer import PoucetTokenizer, train_tokenizer
 from neoteny.world.frames import load_frames, render
@@ -89,3 +90,29 @@ def test_diagnosis_runs_with_the_cross_attention_port(builder):
     res = diagnose_reading(model, builder, n_facts=8, store_size=8, per_group=4)
     gate = evaluate_reading(model, builder, n_facts=8, store_size=8, per_group=4)
     assert abs(res["summary"]["greedy_em"] - gate["em_open"]) < 1e-9
+
+
+def test_tau_open_null_store_holds_no_pebble_of_the_queried_fact(builder):
+    """Issue #47: the null of τ_open reads the questions of group k against the store of group
+    k + 1. Built as jobs/thresholds.py builds it (half the world queried, as dev_builder), no
+    pebble of that store is of a queried fact; the distractors are drawn as before otherwise."""
+    half = EpisodeBuilder(builder.tok, builder.schema, builder.bank, builder.train, builder.canon, builder.human,
+                          seq_len=64, seed=0, heldout_fraction=0.5)
+    n_facts, store_size = 128, 128
+    per = max(1, min(n_facts // 2, store_size // 4))
+    es = build_eval_set(half, n_facts, store_size, per, seed=11, exclude_queried=True)
+    ng = max(es["groups"]) + 1
+    assert ng > 1
+    nxt = [(g + 1) % ng for g in es["groups"]]
+    assert not own_fact_in_store(half, es, nxt).any()
+    queried = {half.fact_index[f.id] for f in es["facts"]}
+    gold = set(es["gold_peb"])
+    assert not any(k in queried for i, k in enumerate(es["peb"].fact_key) if i not in gold)
+    assert sum(k >= 0 and i not in gold for i, k in enumerate(es["peb"].fact_key)) > 0  # siblings are still drawn
+    # the same sizes without the exclusion draw siblings among the queried facts: the contamination
+    legacy = build_eval_set(half, n_facts, store_size, per, seed=11)
+    assert [f.id for f in legacy["facts"]] == [f.id for f in es["facts"]]
+    assert any(k in queried for i, k in enumerate(legacy["peb"].fact_key) if i not in set(legacy["gold_peb"]))
+    # one group: every pebble but the question's own gold one
+    one = build_eval_set(half, 8, 64, 8, seed=11, exclude_queried=True)
+    assert max(one["groups"]) == 0 and not own_fact_in_store(half, one, [None] * 8).any()

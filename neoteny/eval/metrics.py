@@ -74,7 +74,8 @@ _WORD = re.compile(r"^[A-Za-z]{4,}$")
 
 def cloze_items(tok, docs: list[np.ndarray], n: int, seed: int = 0, max_prompt_tokens: int = 48) -> list[dict]:
     """Human cloze (SPEC §5.3): held-out sentences, predict the last content word (alphabetic,
-    at least 4 letters, right before the final full stop). Deterministic in `seed`."""
+    at least 4 letters, right before the final full stop). Deterministic in `seed`. Each item names
+    the index of its document in `docs` (`doc`)."""
     rng = np.random.default_rng(seed)
     items, seen = [], set()
     order = rng.permutation(len(docs))
@@ -93,7 +94,7 @@ def cloze_items(tok, docs: list[np.ndarray], n: int, seed: int = 0, max_prompt_t
                 continue
             seen.add(prompt)
             items.append({"prompt": prompt, "answer": word, "prompt_ids": [BOS] + ids,
-                          "max_new": len(tok.encode(" " + word)) + 1})
+                          "max_new": len(tok.encode(" " + word)) + 1, "doc": int(i)})
             if len(items) >= n:
                 return items
     return items

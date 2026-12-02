@@ -44,7 +44,7 @@ import torch
 
 from neoteny import arms as A
 from neoteny.config import GATES_PATH, DayConstants
-from neoteny.data.episodes import build_eval_set, encode_eval_store
+from neoteny.data.episodes import build_eval_set, encode_eval_store, own_fact_in_store
 from neoteny.eval import calibration as cal
 from neoteny.eval.probes import answer_probes, item_probes, never_stated_probes
 from neoteny.eval.reading_gates import address_pairs, dev_builder, g0k
@@ -88,6 +88,28 @@ def eval_store_pebbles(model, builder, es) -> tuple[dict, list[Pebble]]:
     return st, pebs
 
 
+@torch.no_grad()
+def tau_open_null(model, builder, es, st, dev) -> tuple[list[float], np.ndarray]:
+    """Top-1 address cosine of every question of `es` against the store of the next group (one
+    group: the whole store without the question's gold pebble), and whether that store holds a
+    pebble of the question's own fact."""
+    A_q = q8(st["A"])
+    groups = np.array(es["groups"])
+    ng = int(groups.max()) + 1
+    top1, allowed_groups = [], []
+    for i, prompt in enumerate(es["prompts"]):
+        av = model(torch.tensor([prompt], device=dev))["a"][0, -1]
+        other = (int(groups[i]) + 1) % ng if ng > 1 else None
+        allowed_groups.append(other)
+        if other is not None:
+            allowed = st["group"] == other
+        else:
+            allowed = torch.ones_like(st["group"], dtype=torch.bool)
+            allowed[es["gold_peb"][i]] = False
+        top1.append(float((A_q[allowed] @ av).max()))
+    return top1, own_fact_in_store(builder, es, allowed_groups)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", default="/mnt/k0c/data-a3")
@@ -118,25 +140,33 @@ def main() -> None:
     builder = dev_builder(data, cfg.context, seed=a.seed)
     rep: dict = {"env": env_info(), "ckpt": a.ckpt, "base": str(base_file), "base_sha256": base_sha, "gates_sha256": g.sha256, "gates_registered": g.registered}
 
-    # τ_open: queries of group k read against the store of group k+1, which holds none of their facts
+    # τ_open: queries of group k read against the store of group k+1, which holds none of their
+    # facts. The set keeps every queried fact out of the distractors (issue #47): the sibling draws
+    # range over the whole world, so without the exclusion a group's store can hold a pebble of a
+    # queried fact of another group, and its top-1 cosine is then not a null reading.
     per = max(1, min(a.n_facts // 2, a.store_size // 4))
-    es = build_eval_set(builder, a.n_facts, a.store_size, per, seed=a.seed + 11)
+    es = build_eval_set(builder, a.n_facts, a.store_size, per, seed=a.seed + 11, exclude_queried=True)
     st, pebs = eval_store_pebbles(model, builder, es)
-    A_q = q8(st["A"])
-    groups = np.array(es["groups"])
-    ng = int(groups.max()) + 1
-    top1, a_last = [], []
-    for i, prompt in enumerate(es["prompts"]):
-        o = model(torch.tensor([prompt], device=dev))
-        av = o["a"][0, -1]
-        a_last.append(av)
-        other = (groups[i] + 1) % ng if ng > 1 else None
-        allowed = (st["group"] == other) if other is not None else torch.ones_like(st["group"], dtype=torch.bool)
-        if ng == 1:  # one group: drop the queried fact's own gold pebble
-            allowed = allowed.clone()
-            allowed[es["gold_peb"][i]] = False
-        top1.append(float((A_q[allowed] @ av).max()))
+    top1, own = tau_open_null(model, builder, es, st, dev)
+    if own.any():
+        raise SystemExit(f"τ_open null: {int(own.sum())} of {len(own)} questions read a store holding their own fact")
     tau_open = pct(top1, 0.99)
+    # the same reading on the set as drawn before issue #47 (siblings over every fact), for the record
+    es_legacy = build_eval_set(builder, a.n_facts, a.store_size, per, seed=a.seed + 11)
+    st_legacy = encode_eval_store(model, builder, es_legacy["peb"])
+    top1_legacy, own_legacy = tau_open_null(model, builder, es_legacy, st_legacy, dev)
+    tau_open_null_rep = {
+        "rule": "99th percentile of the top-1 address cosine when the store holds no pebble of the queried fact",
+        "n": len(top1), "contaminated": int(own.sum()), "contaminated_share": float(own.mean()), "tau_open": tau_open,
+        "legacy": {"note": "the set as drawn before issue #47: sibling distractors over every fact, queried ones included",
+                   "n": len(top1_legacy), "contaminated": int(own_legacy.sum()),
+                   "contaminated_share": float(own_legacy.mean()), "tau_open": pct(top1_legacy, 0.99),
+                   "tau_open_clean_part": pct(np.asarray(top1_legacy)[~own_legacy], 0.99) if (~own_legacy).any() else None,
+                   "top1": top1_legacy, "contaminated_mask": own_legacy.tolist()},
+    }
+    print("TAU_OPEN", json.dumps({k: v for k, v in tau_open_null_rep.items() if k != "legacy"}),
+          json.dumps({k: v for k, v in tau_open_null_rep["legacy"].items() if k not in ("top1", "contaminated_mask")}),
+          flush=True)
 
     # τ_same and G0k from sibling / same-fact address pairs
     pairs = address_pairs(model, builder, a.pairs, seed=a.seed)
@@ -250,7 +280,7 @@ def main() -> None:
     src = Path(g.path)
     out.mkdir(parents=True, exist_ok=True)
     fill_derived(src if src.exists() else GATES_PATH, out / "gates.derived.yaml", derived)
-    rep.update(derived=derived, g0k_auc=auc, readout_macro_f1=f1, mean_daily_admissions=adm, seconds=t(),
+    rep.update(derived=derived, tau_open_null=tau_open_null_rep, g0k_auc=auc, readout_macro_f1=f1, mean_daily_admissions=adm, seconds=t(),
                distributions={"top1_no_pebble": top1, "sibling_cos": pairs["sibling"], "same_cos": pairs["same"],
                               "jaccard": jac, "null_relief": null, "g_all": g_all, "g_first": g_first, "E": Es},
                derived_sha256=__import__("hashlib").sha256((out / "gates.derived.yaml").read_bytes()).hexdigest())
