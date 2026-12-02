@@ -104,6 +104,8 @@ def main() -> None:
     ap.add_argument("--fisher", default="")
     ap.add_argument("--per-night", action="store_true")
     ap.add_argument("--module-norm", type=float, default=None)
+    ap.add_argument("--tau-open", type=float, default=None,
+                    help="exploratory (issue #42): τ_open of the day, the night's teacher and the evaluation, instead of the gates file's")
     a = ap.parse_args()
     import torch
 
@@ -116,6 +118,8 @@ def main() -> None:
     if a.fixture:
         kw = dict(suite_sizes=(8, 8, 16, 8, 512), eval_sizes=(16, 32, 16, 1024), n_never=16, probes_per_class=4,
                   batch=(4, 2, 2), x_suite_sizes=(8, 4, 16, 8, 512), x_eval_sizes=(8, 32, 16, 1024), canon_seqs=8)
+    if a.tau_open is not None:
+        kw["tau_open"] = a.tau_open
     if a.recipe == "x":
         kw.update(recipe="x", views=a.views, steps=a.steps, capacity=a.capacity, canon_kind=a.canon_kind,
                   guard_em=a.guard_em, guard_blimp=a.guard_blimp, ewc_lambda=a.ewc_lambda, fisher=a.fisher,

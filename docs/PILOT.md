@@ -202,3 +202,49 @@ pickles, `night_NNNN.json`, `habit-NNNN.gguf`, `eval_NNNN.json` and its rows; `p
 | night and evaluation jobs, 8 per seed | a10g-small | 16 jobs named `pilot-night-N` | 8,597 s in all (7.5–9.3 min each; one 19.9 min) | $2.39 |
 | report | cpu-basic | `6b0fde656c5d61fff195b758` | 58 s | $0.00 |
 | **issue #37** | | | | **about $2.60** (cap $3.50) |
+
+## Rerun with the two-sided threshold (issue #42, written before the rerun's jobs)
+
+**Exploratory, outside prereg-v1, like everything above.** The pilot above read through the
+one-sided derived τ_open = 0.879 (99th percentile of the top-1 address cosine with no pebble of
+the queried fact). M6 showed it blocks almost every read even in distribution (docs/M6.md §4), and
+here too open-book EM on RET is no higher than closed-book. Arm A's credit is relief earned on
+reads, so with reads blocked A had almost nothing to earn (1 and 21 eligible pebbles on nights 1
+and 2). The rerun removes that confound and changes nothing else.
+
+**τ_open, re-derived on the canonical base with the two-sided rule** of docs/DEMO-BUILD.md (the
+rule the demo build and issue #33 use; `scripts/demo_threshold.py derive`), dev only: positives are
+the address cosines of the gold pebble of answerable questions whose fact was written, negatives
+the top-1 cosines of questions about facts never stated, both read on the day path without τ_open
+(`runs/demo/eval/base/day_-1_{visitor_dev,control}.rows.jsonl`, the canonical base with its derived
+day constants); τ is the midpoint between observed values that maximises the balanced accuracy
+(TPR + TNR) / 2 averaged over the two dev sets. Job `6b0fe0b4ae6e90e29ff9f2c7`
+(`runs/pilot-tau/tau_bal_base.json`):
+
+| | τ_open | balanced accuracy | visitor dev: TPR / TNR (463 / 240) | dev-world control: TPR / TNR (70 / 32) |
+|---|---|---|---|---|
+| one-sided (the pilot above) | 0.879 | — | — | — |
+| **two-sided (this rerun)** | **0.6441** | 0.703 | 1.3% / 90.0% | 90.0% / 100.0% |
+
+- The value is taken as the rule gives it (0.6441469…), not tuned. On the dev-world control set, in
+  the gestation frames the pilot's stream uses, it reads the gold pebble of 90% of written facts and
+  no never-stated question passes it (TNR 100%). The visitor set is out of distribution for the
+  canonical base (its gold cosines average 0.24, below the never-stated 0.44), so it pulls the
+  average but does not decide the value on the control set's side.
+- The rule's second step in DEMO-BUILD (the admissibility check against τ_one on day-path
+  readings of never-stated questions) needs day-path readings at τ_bal that do not exist for the
+  canonical base; it is not run. The control set's TNR of 100% at τ_bal is the safety reading.
+- Applied everywhere the pilot reads the store: the day passes (credit, writes, reinstatement), the
+  night's teacher, and the evaluation (`jobs/pilot.py --tau-open`). Every other constant comes from
+  `runs/thr/gates.derived.yaml` as before.
+
+**Unchanged**: the stream (dev, days 0–7), seeds 0 and 1, M5a's night (`--recipe x`, guard and
+Fisher anchor off), the fold budget (M = 48, V = 24, 400 steps), arms A, B, B′ and C, evaluation on
+nights 1, 2, 4 and 8, the readings, and the **comparison rule** above, word for word (RET closed EM
+at night 8; ahead = at least 3 points with the 95% paired-bootstrap interval above 0 on both seeds;
+the same verdict wording and secondary checks). Two readings are added, for the report only: the
+**canon cost** per arm (canon EM of the gestation model minus the arm's, same 200 facts, night 8),
+and **RET gained per pebble folded** (RET probes answered closed-book at night 8 minus by the
+gestation model, over the pebbles folded in 8 nights). The worker threads come from the container's
+CPU quota from the start (commit `4351727`). Outputs: `runs/pilot-x-tau/seed{0,1}/` and
+`runs/pilot-x-tau/report.json`. Spend cap $3.00.

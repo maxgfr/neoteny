@@ -85,7 +85,7 @@ run $PY jobs/pilot.py $PIL --run pilot_split --procs 1 --arms "A,B',mass,F-lex" 
 
 step "pilot.py, the exploratory night of issue #37 (arms A, B, B', C), with the Fisher anchor; then its report"
 run $PY jobs/pilot.py $PIL --run pilot_x --procs 2 --arms "A,B,B',C" --recipe x --views 2 --steps 2 --capacity full \
-  --nights 2 --eval-nights 1,2 --ewc-lambda 1 --fisher "$OUT/nights36/fisher.pt"
+  --nights 2 --eval-nights 1,2 --ewc-lambda 1 --fisher "$OUT/nights36/fisher.pt" --tau-open 0.5
 run $PY jobs/pilot_x_report.py --runs "$OUT/pilot_x" --arms "A,B,B',C" --night 2 --eval-nights 1,2 --boot 100 \
   --out "$OUT/pilot_x/report.json"
 

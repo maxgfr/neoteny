@@ -33,7 +33,8 @@ def test_rule_needs_every_seed():
 def _write_arm(root, arm, ret, lierep=0.0, folded_cls=None, canon=0.9, gest_canon=0.9):
     d = root / "arms" / arm.replace("'", "prime")
     d.mkdir(parents=True, exist_ok=True)
-    ev = {"classes": {"RET": {"closed_em": sum(ret) / len(ret), "open_em": 0.5, "system_em": 0.5},
+    ev = {"gestation_closed_em": {"RET": {"closed_em": 0.0}},
+          "classes": {"RET": {"closed_em": sum(ret) / len(ret), "open_em": 0.5, "system_em": 0.5, "n": len(ret)},
                       "LIEREP": {"closed_em": lierep}},
           "store": {"live_size": 10, "reserve_size": 2, "folded": {}}, "memory_mass_ret": 0.3,
           "old_abilities": {"now": {"canon_em": canon, "blimp": 0.66}, "gestation": {"canon_em": gest_canon, "blimp": 0.66}}}
@@ -65,6 +66,14 @@ def test_report_on_two_seeds(tmp_path):
     assert rep["secondary"]["seed0"]["lie"] is True and rep["secondary"]["seed0"]["budget"] is True
     assert rep["keep"]["C/seed0"]["canon"] is False and rep["keep"]["A/seed0"]["pass"] is True
     assert [c["night"] for c in rep["readings"]["seed1"]["A"]["curves"]] == [1, 2]
+    assert rep["readings"]["seed0"]["C"]["canon_cost_points"] == pytest.approx(10.0)
+    assert rep["readings"]["seed0"]["A"]["ret_items_gained_per_fold"] == pytest.approx(30 / 4)  # 30 probes right, 4 folds
+
+
+def test_pilot_tau_open_override_defaults_off():
+    from neoteny.pilot import PilotArgs
+
+    assert PilotArgs(data="d", ckpt="c", out="o").tau_open is None
 
 
 def test_available_cpus_is_positive():
