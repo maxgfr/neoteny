@@ -47,18 +47,22 @@ class Attention(nn.Module):
     def __init__(self, cfg: ModelConfig) -> None:
         super().__init__()
         self.n_heads = cfg.n_heads
+        self.n_kv = cfg.kv_heads
         self.d_head = cfg.d_head
         self.q = nn.Linear(cfg.d, cfg.d, bias=False)
-        self.k = nn.Linear(cfg.d, cfg.d, bias=False)
-        self.v = nn.Linear(cfg.d, cfg.d, bias=False)
+        self.k = nn.Linear(cfg.d, self.n_kv * cfg.d_head, bias=False)
+        self.v = nn.Linear(cfg.d, self.n_kv * cfg.d_head, bias=False)
         self.o = nn.Linear(cfg.d, cfg.d, bias=False)
 
     def forward(self, x: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor) -> torch.Tensor:
         B, T, D = x.shape
         q = self.q(x).view(B, T, self.n_heads, self.d_head).transpose(1, 2)
-        k = self.k(x).view(B, T, self.n_heads, self.d_head).transpose(1, 2)
-        v = self.v(x).view(B, T, self.n_heads, self.d_head).transpose(1, 2)
+        k = self.k(x).view(B, T, self.n_kv, self.d_head).transpose(1, 2)
+        v = self.v(x).view(B, T, self.n_kv, self.d_head).transpose(1, 2)
         q, k = apply_rope(q, cos, sin), apply_rope(k, cos, sin)
+        if self.n_kv != self.n_heads:  # grouped-query attention: key/value head j serves query heads j*r .. j*r+r-1
+            r = self.n_heads // self.n_kv
+            k, v = k.repeat_interleave(r, dim=1), v.repeat_interleave(r, dim=1)
         y = F.scaled_dot_product_attention(q, k, v, is_causal=True)
         return self.o(y.transpose(1, 2).reshape(B, T, D))
 
@@ -116,11 +120,14 @@ class Backbone(nn.Module):
             self._rope[key] = rope_tables(T, self.cfg.d_head, self.cfg.rope_base, device)
         return self._rope[key]
 
-    def forward(self, ids: torch.Tensor, reader_only: bool = False, keep: int | None = None) -> dict[str, torch.Tensor]:
+    def forward(self, ids: torch.Tensor, reader_only: bool = False, keep: int | None = None,
+                logits: bool = True) -> dict[str, torch.Tensor]:
         """ids [B, T] -> {"h_reader": [B,T,d], and unless reader_only: "logits": [B,T,V]}.
 
         keep = b also returns "h_keep", the residual after the first b blocks (the input of the
-        cross-attention read of Amendment 4)."""
+        cross-attention read of Amendment 4). logits = False returns "h_out", the output norm's
+        states [B,T,d], instead of the logits (`head` maps rows of it to logits; a host's
+        vocabulary is too large for every position of a training batch)."""
         T = ids.shape[1]
         cos, sin = self.rope(T, ids.device)
         x = self.tok_emb(ids)
@@ -134,8 +141,15 @@ class Backbone(nn.Module):
             if keep is not None and i == keep - 1:
                 out["h_keep"] = x
         h = self.out_norm(x)
-        out["logits"] = h @ self.tok_emb.weight.t()
+        if logits:
+            out["logits"] = h @ self.tok_emb.weight.t()
+        else:
+            out["h_out"] = h
         return out
+
+    def head(self, h: torch.Tensor) -> torch.Tensor:
+        """Logits of output-norm states h [..., d] (the tied head)."""
+        return h @ self.tok_emb.weight.t()
 
     def tail(self, x: torch.Tensor, start: int) -> torch.Tensor:
         """Logits of blocks start+1..N, the output norm and the tied head on a residual x [B, T, d]."""
@@ -170,9 +184,10 @@ class Poucet(nn.Module):
         elif cfg.port_kind != "pointer":
             raise ValueError(f"unknown port kind {cfg.port_kind!r}")
 
-    def forward(self, ids: torch.Tensor, reader_only: bool = False, exact_pool: bool = False) -> dict[str, torch.Tensor]:
+    def forward(self, ids: torch.Tensor, reader_only: bool = False, exact_pool: bool = False,
+                logits: bool = True) -> dict[str, torch.Tensor]:
         keep = self.cfg.xattn_after if self.cfg.port_kind == "xattn" else None
-        out = self.backbone(ids, reader_only=reader_only, keep=keep)
+        out = self.backbone(ids, reader_only=reader_only, keep=keep, logits=logits)
         rho = self.port.states(out["h_reader"])
         out["rho"] = rho
         if not reader_only:

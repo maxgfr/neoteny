@@ -219,12 +219,13 @@ class Data:
     human_idx: dict = field(default_factory=dict)
     local: Path | None = None  # local copy of the memmaps (see `load_data`)
     copy_seconds: dict = field(default_factory=dict)
+    memmap_root: Path | None = None  # the memmaps of a host data directory (neoteny.host), else <root>/memmap
 
     def _memmap_file(self, name: str) -> Path:
         """`memmap/<name>`, copied once to local disk when `local` is set: gestation reads random
         windows of human_train.bin (465 MB), and on the bucket mount each cold read is a network
         round trip (M1 measured 10-40 s per batch of 256 sequences before the copy)."""
-        src = self.root / "memmap" / name
+        src = (self.memmap_root or self.root / "memmap") / name
         if self.local is None or not src.exists():
             return src
         dst = self.local / name
@@ -300,12 +301,16 @@ def load_data(root: str | Path, tokenizer: str = "tokenizer", world_seed: int = 
     from neoteny.world.schema import load_world_schema
 
     root = Path(root)
-    tok = PoucetTokenizer.from_file(root / tokenizer / "tokenizer.json")
+    tdir = root / tokenizer  # an absolute `tokenizer` names a host data directory (neoteny.host)
+    tok = PoucetTokenizer.from_file(tdir / "tokenizer.json")
+    mroot = tdir / "memmap" if (tdir / "memmap").is_dir() else None
     env = os.environ.get(LOCAL_DATA_ENV)
     local = None
     if env != "off" and (env or str(root.resolve()).startswith("/mnt/")):
-        local = Path(env or "/tmp/neoteny-data") / hashlib.sha256(str(root.resolve()).encode()).hexdigest()[:12]
-    return Data(root, tok, tok.encode("\n")[0], load_world_schema(root / "world"), load_frames(seed=world_seed), local=local)
+        key = str(root.resolve()) + (f"|{mroot.resolve()}" if mroot else "")
+        local = Path(env or "/tmp/neoteny-data") / hashlib.sha256(key.encode()).hexdigest()[:12]
+    return Data(root, tok, tok.encode("\n")[0], load_world_schema(root / "world"), load_frames(seed=world_seed), local=local,
+                memmap_root=mroot)
 
 
 def model_config(size: str):
@@ -326,6 +331,13 @@ def load_base(path: str | Path, data: Data | None = None, gates: Gates | None = 
     model, _ = load_model_ckpt(p, "cpu")
     if quant == "none":
         return model, sha256_file(p), p
+    if model.cfg.host:  # a port on a pretrained host (neoteny.host): the weights as the page runs them
+        if quant != "q8_0":
+            raise SystemExit(f"a host checkpoint is read as q8_0 or none, not {quant}")
+        from neoteny.host import quantise_as_shipped
+
+        quantise_as_shipped(model)
+        return model.eval(), sha256_file(p), p
     from neoteny.export.gguf import TokenizerData, canonical_base, values_from_gates
 
     dst = Path(out_dir or p.parent) / f"base.{quant}.gguf"

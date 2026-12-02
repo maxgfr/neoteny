@@ -55,7 +55,7 @@ def hf_config(cfg: ModelConfig) -> dict:
         "intermediate_size": cfg.d_mlp,
         "num_hidden_layers": cfg.n_blocks,
         "num_attention_heads": cfg.n_heads,
-        "num_key_value_heads": cfg.n_heads,
+        "num_key_value_heads": cfg.kv_heads,
         "head_dim": cfg.d_head,
         "vocab_size": cfg.vocab,
         "max_position_embeddings": cfg.context,

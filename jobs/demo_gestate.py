@@ -23,6 +23,13 @@ kept; a relaunch resumes from the latest.
     uv run scripts/launch.py jobs/demo_gestate.py --ref <commit> -- --run demo --steps 3000 --world-revision <rev>
     # sanity run (a few minutes):
     uv run scripts/launch.py jobs/demo_gestate.py --ref <commit> --timeout 15m -- --run demo-sanity --steps 150 --ckpt-every 150
+
+`--host NAME` (issue #39, docs/HOST.md) grafts a fresh port on a frozen pretrained host of
+neoteny.host instead (data-dependent initialisation of the port, the host's weights frozen; pass
+the host data directory as `--tokenizer-name`):
+
+    uv run scripts/launch.py jobs/demo_gestate.py --ref <commit> --mode image --flavor a10g-small -- --run host-smol \
+        --host smollm2-135m --tokenizer-name /mnt/runs/host/smollm2-135m/data --n-human 0 --steps 1500 --world-revision <rev>
 """
 
 from __future__ import annotations
@@ -34,6 +41,8 @@ os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 import argparse
 import json
 from pathlib import Path
+
+import torch
 
 from neoteny.config import MODEL_CONFIGS
 from neoteny.data.episodes import HumanText, LossWeights
@@ -62,6 +71,8 @@ def main() -> None:
     ap.add_argument("--out-root", default="/mnt/runs")
     ap.add_argument("--run", required=True)
     ap.add_argument("--init", default="/mnt/runs/g0/seed0/ckpt_6000.pt", help="checkpoint of the canonical base")
+    ap.add_argument("--host", default=None, help="a pretrained host of neoteny.host (issue #39): its port trains, its weights stay frozen")
+    ap.add_argument("--n-reader", type=int, default=None, help="with --host: the port reads hidden_states[n_reader] (default: the host's)")
     ap.add_argument("--dataset", default="maxgfr/neoteny-world")
     ap.add_argument("--world-revision", default=None)
     ap.add_argument("--world-dir", default=None, help="a local visitor_world/ instead of the dataset's")
@@ -99,17 +110,29 @@ def main() -> None:
     builder = DemoEpisodeBuilder(data.tok, data.schema, data.bank, data.world("train"), data.world("canon"), human,
                                  seq_len=256, seed=a.seed, world=world, n_visitor=a.n_visitor, visitor_store=a.visitor_store,
                                  visitor_seqs_per_group=a.visitor_seqs_per_group, visitor_facts=a.visitor_facts)
-    ck = load_torch(a.init)
-    cfg = MODEL_CONFIGS["poucet-30"]
-    if ck.get("cfg"):
-        from neoteny.config import ModelConfig
+    if a.host:
+        from neoteny.host import host_model
 
-        cfg = ModelConfig(**ck["cfg"])
-    model = Poucet(cfg)
+        torch.manual_seed(a.seed)
+        model = host_model(a.host, a.n_reader)
+        if model.cfg.vocab != data.tok.vocab_size:
+            raise SystemExit(f"--tokenizer-name holds {data.tok.vocab_size} tokens, the host {model.cfg.vocab}")
+        ck = {"model": None, "step": None}
+        init = model.cfg.host
+    else:
+        ck = load_torch(a.init)
+        cfg = MODEL_CONFIGS["poucet-30"]
+        if ck.get("cfg"):
+            from neoteny.config import ModelConfig
+
+            cfg = ModelConfig(**ck["cfg"])
+        model = Poucet(cfg)
+        init = a.init
     out = Path(a.out_root) / a.run / f"seed{a.seed}"
-    info = {**env_info(), "exploratory": True, "prereg": "outside prereg-v1 (issue #24)", "init": a.init,
+    info = {**env_info(), "exploratory": True, "prereg": f"outside prereg-v1 (issue {'#39' if a.host else '#24'})", "init": init,
             "init_step": ck.get("step"), "world_revision": a.world_revision, "args": vars(a),
-            "relations": len(world.relations), "frames": len(world.frames)}
+            "relations": len(world.relations), "frames": len(world.frames),
+            "trainable_parameters": sum(p.numel() for p in model.parameters() if p.requires_grad)}
     write_json(out / "job.json", info)
     print(json.dumps(info), flush=True)
     s = gestate(model, data, ga, out, dev, resume=True, builder=builder, init_state=ck["model"],
