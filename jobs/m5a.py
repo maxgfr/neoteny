@@ -54,6 +54,13 @@ whose defaults keep M5a's job:
   ``E30:ewc=30`` or ``P05:pn,mn=0.05``. A variant run again with more nights resumes after its last
   night.
 
+Issue #48 (docs/LR.md, exploratory, outside prereg-v1): the night's learning rate over several
+nights. Behind options whose defaults keep the jobs above:
+- the variant key ``lr``: the night's learning rate (default: the gates file's ``fold_lr``),
+  e.g. ``LR1e-4:lr=1e-4``;
+- ``--commit-scales``: the scales of the commit line search, tried from the largest (default: the
+  gates file's ``commit_scales``), e.g. ``--commit-scales 1 0.75 0.5 0.375 0.25``.
+
     uv run scripts/launch.py jobs/m5a.py --ref <commit> -- --run m5a/confirm --mode confirm \\
         --ckpt /mnt/runs/g0/seed0/base.q8_0.gguf --gates /mnt/runs/thr/gates.derived.yaml --gates-sha256 <sha> \\
         --configs V24_s400_full_generative_b0.5_sh0.25 V8_s400_full_stored_b0.5_sh0.25 --seeds 0 1
@@ -98,7 +105,9 @@ EXPLORATORY = ("exploratory: issue #26 (M5a), outside the pre-registration prere
                "(docs/M3.md, failed) is unchanged")
 EXPLORATORY_36 = ("exploratory: issue #36 (nights without erosion, docs/NIGHTS.md), outside the pre-registration "
                   "prereg-v1; the registered G1 verdict (docs/M3.md, failed) is unchanged")
-VARIANT_KEYS = {"ewc": float, "pn": bool, "mn": float}
+EXPLORATORY_48 = ("exploratory: issue #48 (the night's learning rate over several nights, docs/LR.md), outside the "
+                  "pre-registration prereg-v1; the registered G1 verdict (docs/M3.md, failed) is unchanged")
+VARIANT_KEYS = {"ewc": float, "pn": bool, "mn": float, "lr": float}
 CONFIG_RE = re.compile(r"V(\d+)_s(\d+)_(full|rank\d+)_(none|stored|generative|sampled)(?:_b([0-9.]+)_sh([0-9.]+))?")
 N_VIEWS = 24  # pool views rendered per fact (V ≤ 24)
 
@@ -157,11 +166,11 @@ def fact_material(f, bank, draw: int) -> dict:
 
 
 def parse_variant(spec: str) -> dict:
-    """``name:key=value,...`` (keys of VARIANT_KEYS; a bare key is a flag) -> {name, ewc, pn, mn}."""
+    """``name:key=value,...`` (keys of VARIANT_KEYS; a bare key is a flag) -> {name, ewc, pn, mn, lr}."""
     name, _, body = spec.partition(":")
     if not re.fullmatch(r"[A-Za-z0-9_.-]+", name):
         raise SystemExit(f"variant name {name!r}: letters, digits, '_', '.', '-'")
-    v = {"name": name, "ewc": 0.0, "pn": False, "mn": None}
+    v = {"name": name, "ewc": 0.0, "pn": False, "mn": None, "lr": None}
     for part in filter(None, body.split(",")):
         k, eq, val = part.partition("=")
         if k not in VARIANT_KEYS:
@@ -169,7 +178,25 @@ def parse_variant(spec: str) -> dict:
         v[k] = True if VARIANT_KEYS[k] is bool and not eq else VARIANT_KEYS[k](val)
     if v["mn"] is not None and not v["pn"]:
         raise SystemExit(f"variant {spec!r}: mn bounds the per-night module, it needs pn")
+    if v["lr"] is not None and not v["lr"] > 0:
+        raise SystemExit(f"variant {spec!r}: lr must be positive")
     return v
+
+
+def commit_scales(spec: list[float] | None, default) -> tuple[float, ...]:
+    """The line search's scales, largest first (the night commits the first that passes)."""
+    scales = tuple(float(x) for x in (spec if spec else default))
+    if not scales or any(not 0 < x <= 1 for x in scales) or len(set(scales)) != len(scales):
+        raise SystemExit(f"commit scales {scales}: distinct values in (0, 1]")
+    return tuple(sorted(scales, reverse=True))
+
+
+def tag_of(a, v: dict | None) -> str:
+    """The exploratory tag of a nights run: issue #48 when it changes the learning rate or the
+    scales, issue #36 for its other variants, M5a otherwise."""
+    if getattr(a, "commit_scales", None) or (v is not None and v.get("lr") is not None):
+        return EXPLORATORY_48
+    return EXPLORATORY_36 if v is not None else EXPLORATORY
 
 
 def suite_item(tok, prompt: str, answer: str) -> dict:
@@ -319,9 +346,11 @@ class Setup:
     def night_config(self, c: dict, seed: int, v: dict | None = None) -> NightConfig:
         g = self.g
         v = v or {}
-        return NightConfig(steps=c["steps"], capacity=c["capacity"], lr=g["fold_lr"], beta=g["beta_keep"],
+        lr = v.get("lr") if v.get("lr") is not None else g["fold_lr"]
+        return NightConfig(steps=c["steps"], capacity=c["capacity"], lr=float(lr), beta=g["beta_keep"],
                            kl_ce=g["kl_to_ce"], norm_anchor=g["norm_anchor"], batch=tuple(g["fold_batch"]),
-                           scales=tuple(g["commit_scales"]), human_len=self.ctx, teacher_topk=self.a.teacher_topk,
+                           scales=commit_scales(self.a.commit_scales, g["commit_scales"]), human_len=self.ctx,
+                           teacher_topk=self.a.teacher_topk,
                            seed=seed, commit=True, release_mode="none", canon_beta=c["beta_canon"],
                            canon_share=c["canon_share"], probe_all_scales=True,
                            guard_em_points=self.a.guard_em / 100, guard_blimp_points=self.a.guard_blimp / 100,
@@ -467,7 +496,7 @@ def run_nights(S: Setup, c: dict, seed: int, v: dict | None = None, nd: Path | N
     a, out = S.a, S.out
     nd = nd or out
     tok, nl = S.data.tok, S.data.newline
-    tag = EXPLORATORY_36 if v is not None else EXPLORATORY
+    tag = tag_of(a, v)
     fisher = S.fisher(Path(a.fisher), c["replay"], seed)[0] if v is not None and (v["ewc"] > 0 or a.fisher) else None
     suite_base = S.suite_base() if (a.guard_em > 0 or a.guard_blimp > 0) else None
     batches: dict[str, list[dict]] = {}
@@ -505,6 +534,8 @@ def run_nights(S: Setup, c: dict, seed: int, v: dict | None = None, nd: Path | N
         if v is not None:
             setup.update(exploratory=tag, variant=v, guard_points={"em": a.guard_em, "blimp": a.guard_blimp},
                          suite_base=strip_bits(suite_base) if suite_base else None)
+        ncfg = S.night_config(c, seed, v)
+        setup.update(fold_lr=ncfg.lr, commit_scales=list(ncfg.scales))
         write_json(setup_p, setup)
     print("M5A NIGHTS SETUP", json.dumps({k: v for k, v in setup.items() if k not in ("batches", "env", "before")}), flush=True)
     prev, folded_labels, rows = None, [], []
@@ -620,7 +651,10 @@ def run_grid(S: Setup, c: dict, seed: int, variants: list[dict]) -> None:
     for v in variants:
         print(f"== variant {v['name']}", json.dumps(v), flush=True)
         out[v["name"]] = run_nights(S, c, seed, v, S.out / v["name"])
-    write_json(S.out / "grid.json", {"exploratory": EXPLORATORY_36, "config": c, "seed": seed, "nights": S.a.nights,
+    issue48 = bool(S.a.commit_scales) or any(x.get("lr") is not None for x in variants)
+    write_json(S.out / "grid.json", {"exploratory": EXPLORATORY_48 if issue48 else EXPLORATORY_36, "config": c, "seed": seed,
+                                     "nights": S.a.nights,
+                                     "commit_scales": list(commit_scales(S.a.commit_scales, S.g["commit_scales"])),
                                      "guard_points": {"em": S.a.guard_em, "blimp": S.a.guard_blimp},
                                      "ppl_raw": S.a.ppl_raw, "variants": out})
     print("GRID DONE", flush=True)
@@ -685,6 +719,8 @@ def main() -> None:
     ap.add_argument("--fisher-canon", type=int, default=256, help="canon replay sequences of the Fisher")
     ap.add_argument("--fisher-human", type=int, default=256, help="raw human windows of the Fisher")
     ap.add_argument("--fisher-seed", type=int, default=0)
+    ap.add_argument("--commit-scales", type=float, nargs="+", default=None,
+                    help="scales of the commit line search, largest first (issue #48; default: the gates file's)")
     ap.add_argument("--configs", nargs="+", default=["V24_s400_full_generative_b0.5_sh0.25"])
     ap.add_argument("--seeds", type=int, nargs="+", default=[0])
     ap.add_argument("--draw", type=int, default=1, help="the dev-fact and canon draw (M3b's facts are excluded)")
