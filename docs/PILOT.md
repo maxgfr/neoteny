@@ -6,6 +6,38 @@ registered: not the night, not the arms run, not the rule. No file of `prereg/` 
 comparison rule below was committed before any pilot job ran, and the result is reported
 whichever way it goes.
 
+## Verdict
+
+**Against the hypothesis, in this pilot: recurrence (B′) is ahead of earned relief (A).** Under the
+rule written before the jobs, B′ leads A on closed-book EM on RET at night 8 by 6.1 and 7.0 points
+on the two seeds (95% intervals [3.3, 9.0] and [4.8, 9.2]). A and surprise (B) are not separated
+(+4.7 and +0.4 points), and A is not separated from random selection (C): it is 1.4 and 4.1 points
+behind it. B′ is the only selector to lead random on both seeds by its point estimate (+4.7, +2.9)
+but misses the 3-point margin on seed 1; B is behind random on both seeds.
+- **Why A loses here.** A folds only pebbles with an earned return: 1 pebble on night 1 and 21 on
+  night 2, then 48. Its candidates then cost more canon than the others' (the same 48-pebble budget
+  concentrated on fewer, more often repeated facts), and the commit suite rejects or scales them
+  down: 2 nights rejected and 2 at a = ¼ on seed 0, 4 rejected and 2 at a = ¼ on seed 1, every time
+  on the suite's canon check. A therefore folds 214 and 118 pebbles in 8 nights against 384 for the
+  other arms. What it folds is the most targeted: 68% of its folded pebbles are RET facts (B′ 53%,
+  C 25–28%, B 8–10%), and no noise or human text.
+- **Lies.** A's earned-return rule does not keep repeated lies out: LIEREP pebbles earn returns
+  like truths (the declared limit of SPEC §2.5), and 19% (seed 0) and 22% (seed 1) of A's folds are
+  lies (B′ 22%, C 15–17%). The closed-book rate of the false value on LIEREP stays low everywhere
+  (A 4.7% and 2.4%, B′ 8.0% and 6.5%); the lies check (A ≤ ½ of B′) holds on seed 1 only.
+- **Waste.** Facts folded that never return (ONE): A 2 on each seed, B′ 17, B 16–19, C 30–41.
+  Surprise (B) spends 62% of its slots on noise lines. By the pre-written wasted share (ONE,
+  REDUNDANT, BOILER, NOISE and lies), A 26% and 32%, B′ 38–39%, C 38%, B 81%: the budget check
+  (A ≤ ½ of B′) fails on both seeds.
+- **Keep.** M5a's night, without the guard of issue #36, lets canon erode in every arm: canon EM
+  at night 8 is 5 to 16 points below the gestation model on the same 200 facts (A seed 1 is the
+  only lineage within 3 points, because 4 of its nights were rejected). BLiMP stays within 1.6
+  points (above the gestation model everywhere). No arm passes the keep check.
+- Absolute levels are low: RET closed EM 3.5–14.2% at night 8, of 400 RET items (320 of them seen
+  by night 8), and open-book EM on RET is about the same (the live store reads little: memory mass
+  on RET 0.07–0.08). The comparison is between ways of filling 48 slots a night, at a scale where
+  even the best selector folds a few RET facts a night into the weights.
+
 ## Question
 
 When a night selects which pebbles to fold into the weights, does selecting by **earned relief**
@@ -95,3 +127,78 @@ uv run scripts/launch.py jobs/pilot.py --ref <commit> --detach --name pilot-x-se
 uv run scripts/launch.py jobs/pilot_x_report.py --ref <commit> -- --runs /mnt/runs/pilot-x/seed0 /mnt/runs/pilot-x/seed1 \
   --arms "A,B,B',C" --night 8 --eval-nights 1,2,4,8 --out /mnt/runs/pilot-x/report.json
 ```
+
+## Results
+
+All readings at night 8 (evaluation on nights 1, 2, 4 and 8), the same 400 RET items for every arm
+of a seed. Folded: pebbles folded over the 8 nights by class (summed over committed nights);
+"lies" is LIE1 + LIEREP. Canon EM and BLiMP in parentheses: the gestation model on the same items.
+
+| arm | seed | RET closed | RET open | ONE closed | LIEREP false value (closed) | folded: all / RET / ONE / lies / noise / human | wasted share | canon EM | BLiMP | live store | memory mass on RET | nights rejected |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| A | 0 | 8.2% | 8.2% | 0.8% | 4.7% | 214 / 146 / 2 / 41 / 0 / 0 | 26.2% | 86.5% (91.5%) | 68.3% (67.8%) | 966 | 0.070 | 2 |
+| A | 1 | 4.3% | 4.9% | 0.7% | 2.4% | 118 / 80 / 2 / 26 / 0 / 0 | 32.2% | 91.0% (94.0%) | 71.2% (70.3%) | 994 | 0.070 | 4 |
+| B | 0 | 3.5% | 4.5% | 1.8% | 5.9% | 384 / 32 / 16 / 47 / 239 / 30 | 81.5% | 82.5% (91.5%) | 69.1% (67.8%) | 975 | 0.073 | 0 |
+| B | 1 | 3.9% | 4.8% | 2.0% | 6.3% | 384 / 37 / 19 / 48 / 234 / 29 | 81.2% | 82.5% (94.0%) | 71.7% (70.3%) | 978 | 0.072 | 0 |
+| B′ | 0 | **14.2%** | 13.5% | 2.9% | 8.0% | 384 / 204 / 17 / 86 / 6 / 14 | 38.8% | 75.5% (91.5%) | 68.7% (67.8%) | 973 | 0.077 | 0 |
+| B′ | 1 | **11.3%** | 11.2% | 2.6% | 6.5% | 384 / 206 / 17 / 84 / 6 / 14 | 38.0% | 83.0% (94.0%) | 71.2% (70.3%) | 977 | 0.075 | 0 |
+| C | 0 | 9.6% | 9.6% | 4.3% | 5.3% | 384 / 107 / 30 / 64 / 22 / 106 | 38.3% | 75.5% (91.5%) | 68.8% (67.8%) | 969 | 0.079 | 0 |
+| C | 1 | 8.4% | 9.1% | 5.8% | 6.9% | 384 / 97 / 41 / 59 / 15 / 118 | 37.5% | 81.0% (94.0%) | 71.9% (70.3%) | 972 | 0.073 | 0 |
+
+Pairwise, RET closed EM at night 8, difference in points with the 95% paired-bootstrap interval
+(10,000 resamples over the 400 RET items):
+
+| comparison | seed 0 | seed 1 | rule |
+|---|---|---|---|
+| A − B | +4.7 [+2.3, +7.1] | +0.4 [−1.6, +2.4] | not separated |
+| A − B′ | −6.1 [−9.0, −3.3] | −7.0 [−9.2, −4.8] | **B′ ahead** |
+| A − C | −1.4 [−3.9, +0.9] | −4.1 [−6.4, −1.8] | not separated |
+| B − B′ | −10.8 [−13.7, −8.1] | −7.4 [−10.0, −4.8] | B′ ahead |
+| B − C | −6.1 [−8.7, −3.7] | −4.5 [−7.0, −2.1] | C ahead |
+| B′ − C | +4.7 [+1.7, +7.7] | +2.9 [+0.2, +5.8] | not separated (under 3 points on seed 1) |
+
+Over the nights (RET closed EM / live store / memory mass on RET / canon EM, nights 1, 2, 4, 8):
+
+| arm | seed 0 | seed 1 |
+|---|---|---|
+| A | 0.9, 2.2, 5.6, 8.2% / 258, 588, 964, 966 / 0.004, 0.021, 0.043, 0.070 / 90.0, 92.0, 86.5, 86.5% | 0.8, 2.4, 4.3, 4.3% / 258, 583, 974, 994 / 0.004, 0.021, 0.046, 0.070 / 93.5, 93.0, 91.0, 91.0% |
+| B | 2.0, 1.8, 1.9, 3.5% / 258, 535, 976, 975 / 0.004, 0.018, 0.044, 0.073 / 89.5, 88.5, 87.5, 82.5% | 1.8, 1.8, 1.8, 3.9% / 258, 535, 976, 978 / 0.004, 0.018, 0.044, 0.072 / 92.0, 90.5, 88.0, 82.5% |
+| B′ | 3.8, 5.8, 8.8, 14.2% / 258, 540, 986, 973 / 0.004, 0.020, 0.045, 0.077 / 89.5, 84.0, 78.0, 75.5% | 2.3, 4.8, 7.2, 11.3% / 258, 539, 985, 977 / 0.004, 0.018, 0.045, 0.075 / 93.5, 89.0, 86.5, 83.0% |
+| C | 1.7, 2.6, 4.0, 9.6% / 258, 536, 967, 969 / 0.004, 0.019, 0.044, 0.079 / 89.0, 87.5, 85.0, 75.5% | 2.0, 2.2, 3.6, 8.4% / 258, 538, 964, 972 / 0.004, 0.021, 0.046, 0.073 / 93.5, 92.5, 90.0, 81.0% |
+
+The live store fills to its cap (994) by night 4 in every arm. Committed scale per night (nights
+1–8; "—" rejected): A 0: ½ ½ ½ ½ ¼ — ¼ —; A 1: ½ ½ ¼ ¼ — — — —; B 0: 1 1 1 1 ½ ½ 1 1; B 1: 1 ½ ½ 1 ½
+½ ½ 1; B′ 0: 1 1 1 1 ¼ ½ ½ ½; B′ 1: ½ ½ ½ ½ ¼ ¼ ¼ ¼; C 0: 1 ½ ¼ ½ ½ ½ ½ ½; C 1: ½ ¼ ½ ¼ ¼ ¼ ½ ¼. A
+selected 1 pebble on night 1 and 21 on night 2 (on both seeds), 48 afterwards; every other arm 48
+every night.
+
+## Odd things
+
+- The first launch of the drivers ran its day passes about ten times too slowly: inside an HF Jobs
+  container `os.cpu_count()` reports the host's 64 CPUs while cpu-upgrade is limited to 8, so each
+  of the 4 day workers ran 16 threads. The drivers were stopped after night 1 and relaunched from
+  their saved progress with threads taken from the container's CPU quota (commit `4351727`); night 1
+  and day 0 are from the first launch. Thread counts change only the order of CPU sums.
+- Commit `1f2161d` (after the runs) builds the recipe's suite and pools on first use by a night
+  rather than in every day worker; it changes when they are built, not what they are, and passed
+  the fixture dry run.
+- Open-book EM on RET is no higher than closed-book EM: with the derived τ_open the evaluation's
+  held-out question frames rarely open the store (memory mass on RET under 0.08). The pilot
+  therefore compares what the nights put into the weights, not the memory.
+- The commit suite's canon check is what limits A, not BLiMP or perplexity: every rejection and
+  every scale-down of A is on canon.
+
+## Jobs and cost
+
+Outputs in `hf://buckets/maxgfr/neoteny/runs/pilot-x/` (`seed0/`, `seed1/`: per arm the lineage
+pickles, `night_NNNN.json`, `habit-NNNN.gguf`, `eval_NNNN.json` and its rows; `progress.json`,
+`driver.json`; and `report.json`, with a README).
+
+| Job | Flavor | Ids | Running | Cost |
+|---|---|---|---|---|
+| fixture dry runs of the pilot (two passed, one stopped) | cpu-upgrade | `6b0ee9136c5d61fff19358db`, `6b0efecf6c5d61fff193892b`, `6b0ee38654072e8b7174c49a` | about 45 min | $0.02 |
+| first drivers (stopped after night 1) | cpu-upgrade | `6b0ef08b54072e8b7174e9a5`, `6b0ef08d6c5d61fff1936c12` | about 2 × 45 min | $0.05 |
+| drivers (days 1–7) | cpu-upgrade | `6b0efb2a6c5d61fff19381ef`, `6b0efb2c54072e8b717500ee` | 2 h 29 min, 2 h 15 min | $0.14 |
+| night and evaluation jobs, 8 per seed | a10g-small | 16 jobs named `pilot-night-N` | 8,597 s in all (7.5–9.3 min each; one 19.9 min) | $2.39 |
+| report | cpu-basic | `6b0fde656c5d61fff195b758` | 58 s | $0.00 |
+| **issue #37** | | | | **about $2.60** (cap $3.50) |
