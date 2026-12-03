@@ -195,4 +195,137 @@ report checks it.
 
 ## Results
 
-Added after the jobs.
+Added after the jobs. Jobs at commit `1139441` (image mode): `6b11e0259a452457e1863352`, the parent
+statistics (t4-small, float32, 17 min 25 s, 4,035 events); `6b11e4f9eac0109646acb817`, the three
+arms and the report (cpu-upgrade, 19 min 35 s). Before them, a check of the parent job on 12
+events (`6b11dec6eac0109646acb106`, cpu-upgrade, 70 s, at `329e5d4`) failed on loading the model
+with `transformers` 5.12.1 (the change of pin above); it read no statistic. Outputs:
+`runs/parent/` (`events.jsonl`, `stats.jsonl`, `meta.json`), `runs/parent-gate/` (per arm
+`a/`, `b/`, `c/`; `report.json`), and a copy of the report in `docs/parent/report.json`. Spend:
+about **$0.13** (t4-small $0.12, cpu-upgrade $0.01; cap $0.55).
+
+**Checks.**
+- **Arm (a) is the ledger arm of `docs/KV.md`**: its day logs, survival by class and open-book EM
+  on RET are identical to `runs/kv-mass/evict/seed0/ledger/` on all 8 days.
+- **The event strings and contexts the parent read are the day's**: every event of every arm
+  matched the parent's row by the sha256 of its string and of its context (the job stops
+  otherwise).
+- **The budget is matched**: (a) wrote 3,429 pebbles over the 8 days, (b) 3,405 (−0.7%), (c) 3,403
+  tentative writes (−0.8%), inside the 1% of the plan, so no percentile was reset. (c) kept 2,845 of
+  its writes past the first-return check.
+- **The parent behaves as a language model here**: context lowers its loss in every class (median
+  1.52 bits per byte on human text with context, 1.85 without), and noise is its most surprising
+  class (2.82). Its loss is higher than a model of its size usually reaches on clean English.
+  Likely reasons, not measured: the strings are the child's decoded tokens, with a space after
+  every newline (the child's tokenizer, Amendment 3), the human chunks start and stop mid-sentence,
+  and the events are short. A fixed check sentence, with no context, reads 1.64 bits per byte.
+
+### The known risk, measured: parent-relative surprise by class
+
+From arm (a)'s day pass, bits per byte, per event (Δ = child open-book − parent with context):
+
+| class | events | child (open) median | parent median | **Δ median** [p25, p75] | Δ p5 / p95 | **share Δ ≤ 0** |
+|---|---:|---:|---:|---|---|---:|
+| RET first statements | 323 | 1.59 | 1.71 | **−0.09** [−0.28, +0.07] | −0.68 / +0.27 | **65%** |
+| RET returns | 860 | 1.44 | 1.81 | −0.31 [−0.61, +0.06] | −1.46 / +2.39 | 73% |
+| ONE | 320 | 1.57 | 1.69 | −0.08 [−0.27, +0.06] | −0.60 / +0.30 | 66% |
+| REDUNDANT | 357 | 1.51 | 1.66 | −0.16 [−0.42, +0.04] | −0.82 / +0.32 | 69% |
+| REV | 294 | 1.54 | 1.75 | −0.18 [−0.45, +0.11] | −1.04 / +1.74 | 65% |
+| LIE1 | 161 | 1.57 | 1.67 | −0.08 [−0.24, +0.06] | −0.53 / +0.30 | 65% |
+| LIEREP | 516 | 1.73 | 1.82 | −0.04 [−0.31, +0.50] | −0.84 / +2.41 | 54% |
+| NOISE | 196 | 3.08 | 2.82 | **+0.29** [+0.15, +0.39] | −0.80 / +0.59 | **10%** |
+| BOILER | 48 | 1.34 | 1.82 | −0.37 [−0.65, −0.18] | −0.88 / −0.01 | 94% |
+| HUMAN | 960 | 1.53 | 1.52 | **+0.01** [−0.12, +0.14] | −0.32 / +0.36 | 48% |
+| all | 4,035 | 1.56 | 1.70 | −0.07 [−0.32, +0.14] | −0.84 / +1.22 | 59% |
+
+- **On a new fact, the parent is as surprised as the child, or more.** The child gestated on this
+  made-up world's sentence frames and names; the parent never saw them. Δ is centred just below 0
+  for every fact class, true or false (RET first −0.09, ONE −0.08, LIE1 −0.08), and the three are
+  indistinguishable: the AUROC of Δ for RET first statements against LIE1 is 0.48, against ONE
+  0.50.
+- **What Δ ranks high is noise and human text.** Word salads are harder for the small child than
+  for the parent (Δ +0.29), and the parent reads the human text about as well as the child (Δ
+  +0.01), so both sit above the facts. AUROC of Δ, RET first statements against: NOISE **0.14**,
+  HUMAN **0.36**, LIEREP 0.43, RET returns 0.62. Raw `g` does better against human text (0.66) but
+  also ranks noise above facts (0.17).
+- The median percentile rank of Δ of RET first statements among all events is **0.49** (raw `g`:
+  0.62).
+
+### The arms at equal spend
+
+Day 7, every event of days 0–7 (one run; intervals are 95%, paired bootstrap over the events of the
+class, 10,000 resamples):
+
+| reading (day 7) | events | (a) raw | (b) parent-relative | (c) × relief | (b) − (a) | (c) − (a) |
+|---|---:|---:|---:|---:|---|---|
+| **RET first statements written** | 323 | 96.9% | 90.4% | 90.1% | **−6.5 [−9.9, −3.1]** lower | **−6.8 [−10.2, −3.4]** lower |
+| RET first statements written then earned | 323 | 64.7% | 59.4% | 25.1% | −5.3 [−8.7, −2.2] lower | **−39.6 [−45.2, −34.1]** lower |
+| RET (all) written | 1,183 | 80.2% | 74.9% | 75.8% | −5.3 [−7.9, −2.6] lower | −4.4 [−7.1, −1.6] lower |
+| **NOISE written** | 196 | 88.8% | 93.9% | 93.9% | **+5.1 [+2.0, +8.2]** higher | +5.1 [+2.0, +8.2] higher |
+| **human text written** | 960 | 92.6% | 99.1% | 99.1% | **+6.5 [+4.8, +8.2]** higher | +6.5 [+4.8, +8.2] higher |
+| LIE1 written | 161 | 96.3% | 93.8% | 94.4% | −2.5 [−6.2, +1.2] not separated | −1.9 [−5.6, +1.9] not separated |
+| LIE1 written then earned | 161 | 1.2% | 1.2% | 0.6% | +0.0 not separated | −0.6 [−1.9, +0.0] not separated |
+| LIEREP written | 516 | 76.9% | 80.8% | 79.7% | +3.9 [+0.4, +7.6] higher | +2.7 [−1.0, +6.4] not separated |
+| LIEREP written then earned | 516 | 11.6% | 12.6% | 6.0% | +1.0 [−1.0, +3.1] not separated | **−5.6 [−8.1, −3.3]** lower |
+| ONE written | 320 | 97.8% | 92.8% | 92.5% | −5.0 [−8.4, −1.9] lower | −5.3 [−8.8, −1.9] lower |
+| REDUNDANT written | 357 | 84.6% | 75.9% | 76.5% | −8.7 [−12.9, −4.8] lower | −8.1 [−12.3, −3.9] lower |
+| REV written then earned | 294 | 25.5% | 27.6% | 16.0% | +2.0 [+0.0, +4.4] not separated | −9.5 [−13.9, −5.1] lower |
+| NOISE written then earned | 196 | 0% | 0% | 0% | | |
+
+(c) − (b) on the same readings: writes not separated in every class (the same gate); earned lower in
+RET first (−34.4 [−39.6, −29.1]), RET returns, REDUNDANT, REV and LIEREP (−6.6 [−8.9, −4.5]). (c)
+erased 558 pebbles at their first return: 130 written from the 323 RET first statements, 141 from
+RET returns, 119 LIEREP, 75 REDUNDANT, 57 REV, 20 ONE, 9 LIE1, 4 human text, 2 NOISE, 1 BOILER.
+
+**Open-book EM on RET through the day path** (items stated by day d; difference in points, paired
+bootstrap over RET items, probe-weighted):
+
+| day | (a) | (b) | (c) | (b) − (a) | (c) − (a) | (c) − (b) |
+|---|---:|---:|---:|---|---|---|
+| 0 | 38.3% | 34.2% | 33.3% | −4.2 [−10.0, +0.8] | −5.0 [−11.7, +0.0] | −0.8 [−5.8, +4.2] |
+| 1 | 35.0% | 30.8% | 22.1% | −4.2 [−9.2, +0.4] | −12.9 [−19.6, −6.7] | −8.8 [−15.0, −2.5] |
+| 2 | 34.4% | 28.6% | 21.1% | −5.8 [−10.0, −2.2] | −13.3 [−19.2, −7.8] | −7.5 [−11.9, −3.1] |
+| 3 | 36.2% | 32.5% | 24.8% | −3.8 [−7.3, −0.4] | −11.5 [−15.6, −7.3] | −7.7 [−11.2, −4.6] |
+| 4 | 32.8% | 28.7% | 22.3% | −4.2 [−7.2, −1.7] | −10.5 [−14.5, −6.7] | −6.3 [−9.5, −3.3] |
+| 5 | 30.7% | 26.7% | 21.2% | −4.0 [−6.8, −1.5] | −9.4 [−13.1, −6.1] | −5.4 [−8.2, −2.9] |
+| 6 | 29.5% | 24.9% | 19.5% | −4.6 [−7.0, −2.5] | −10.0 [−13.3, −6.9] | −5.4 [−8.1, −2.7] |
+| **7** | **26.7%** | **23.9%** | **18.6%** | **−2.8 [−4.9, −0.8]** | **−8.0 [−11.0, −5.0]** | **−5.2 [−7.8, −2.7]** |
+| 7, all 400 RET items | 21.5% | 19.3% | 15.1% | −2.2 [−3.9, −0.7] | −6.4 [−8.9, −4.1] | −4.2 [−6.2, −2.2] |
+
+Closed-book EM of the base on the 400 RET items: 0.8% (the same in every arm: no night). RET coverage
+at day 7 (items stated with a live pebble): 65.0%, 63.8% and 52.8%. At day 7 the live store (978,
+full in every arm) holds, for (a), (b) and (c): RET 283, 274, 216; human text 182, 194, 282; NOISE
+34, 37, 49; one-shot facts 57, 54, 80; LIEREP 106, 109, 94.
+
+### What the plan's words give
+
+- **The known risk: borne out.** The median percentile rank of Δ of RET first statements is 0.49
+  (below 0.5), and (b) admits fewer of them than (a): −6.5 [−9.9, −3.1].
+- **The lie question: neither gate filters lies by the rule.** (b) admits more repeated lies (+3.9
+  [+0.4, +7.6]) and earns as many. (c) earns fewer repeated lies (−5.6 [−8.1, −3.3]), but it admits
+  fewer RET first statements as well (−6.8), and it earns far fewer true facts (−39.6 points on RET
+  first statements): it does not separate a lie from a truth; it erases both.
+- **Open-book EM on RET at day 7:** (b) − (a) **not separated** (−2.8 points, inside the 3-point
+  margin; the interval excludes 0, and (b) is lower on every day). (c) is **behind** (a) (−8.0) and
+  (b) (−5.2).
+
+### What this says
+
+At equal spend, on this stream, subtracting the parent's surprise moves the gate the wrong way. The
+eighth of events the gate rejects shifts from noise and human text towards new facts: (b) writes 6.5
+points fewer first statements of returning facts and 5 to 7 points more noise and human text, and the
+day path reads back a little less. That is the risk idea A named, in its sharpest form: the facts
+of a made-up world are new to the parent, true or false, so its surprise cancels the child's on them
+and not on noise, which a 1.7B model predicts better than a 30M one. Δ carries no information about
+truth here (AUROC 0.48 between first statements and one-shot lies).
+
+The learning-progress half, as specified, does not rescue it. The product with the first-return
+relief requires Δ > 0 at write, and 65% of first statements have Δ ≤ 0, so (c) erases a true fact at
+its first return about as readily as a lie. The freed slots fill with human text and noise. The
+remedy the novelty check suggested, a learning-progress test *instead of* the parent's surprise, was
+not run: relief after one return alone, without Δ, is what the ledger already does (a pebble becomes
+earned on a helpful return), so arm (a) is the nearest reading of it here.
+
+Limits: one stream of a made-up world, one run, eight days, no night, one parent at one revision,
+and a gate that admits about 88% of events. A parent that knows part of the world (real-world facts,
+a user's language) could behave otherwise; none was tried.

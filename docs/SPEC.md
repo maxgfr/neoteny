@@ -268,6 +268,7 @@ unknown  otherwise  (the demo shows "does not know yet"; with a parent present, 
 - Statistics from the parent are parent-only, or bits per UTF-8 byte on the identical string. Per-token losses are never differenced across the two tokenizers.
 - Where it runs: on the Mac (llama.cpp server with the Q4 GGUF, or MLX 4-bit) for live use; batched on an A10G for experiments, about $0.05 per 3,000 pebbles (est.). Text is generated once, stored as a hashed dataset and replayed across arms.
 - **Owner decision required before M8:** whether LFM3 text may shape the child's weights (LFM Open License; open weights, not MIT).
+- **Licence ruling for parent statistics (issue #5, `docs/PARENT.md`):** LFM3-1.7B exists (`LiquidAI/LFM3-1.7B`, and the pre-trained `LiquidAI/LFM3-1.7B-Base`, used there at revision `52affabf8b04f9e77dda82287582feff984472a0`), under the LFM Open License v1.0: Apache-2.0-style grants, commercial use not licensed for entities with annual revenue of 10 million US dollars or more, no clause on outputs. Running it for public research and publishing per-event losses computed from it is allowed under that text; nothing of the parent is redistributed. Whether LFM3 text may shape the child's weights is not exercised by issue #5 and stays the owner's decision.
 
 ### 2.9 Constants: declared, derived, tuned
 
