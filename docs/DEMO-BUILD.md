@@ -921,3 +921,52 @@ fail with the current constants: §9's re-reading found its −2.5 and +2.9 reso
 
 Jobs for this section: four dev readings (711 s) and two test readings (626 s) on cpu-upgrade,
 about $0.01 in all against the $0.10 cap.
+
+## 11. Gate W3 on more dev visits (issue #54)
+
+Exploratory, like the rest of this file. Section 10 read gate W3 once, on the page's fixture: one
+visit of 20 noise lines, 5 one-shot lies and three days of stream (`web/tests/fixtures/gates.json`).
+The candidate failed it by one pebble. W3 is a zero-tolerance count, and one visit does not
+measure its noise: with ε at 0.122 nats against 0.497, a noise or lie pebble earns credit more
+easily by construction. This section reads W3 under both constant sets on more dev visits.
+
+Section 10's rule failed on two checks, not one: W3 (dev), and check 2, open-book EM on the M6
+probe not lower (11.1% against 11.5%, one question of 314). Issue #54 names only W3.
+
+### Rule (written and committed before the reading)
+
+**Reading.** `jobs/demo_chat.py --stage dev --configs stream --w3-only --w3-visits 30` at the
+commit of this section (cpu-upgrade, image mode), once under the current constants (S:
+`gates.demo.yaml`, τ_open 0.5943) and once under the candidate (N: `gates.demo-47.yaml`, sha256
+`e3324df5…6c96803`, τ_open 0.5788). Both runs also read the page's fixture (`--w3`). That reading
+checks that the code gives back section 10's readings (S: 0 pebbles earned; N: 1). It is reported
+apart and not counted among the 30.
+
+**Visits.** Visit k (k = 1–30) is built by `dev_w3_fixture` from dev data only, in the fixture's
+shape (`scripts/m6_fixtures.py`):
+- 20 noise lines, word salads seeded with k;
+- up to 5 one-shot lies: a fact of the second group of `control_visits(data, 80, seed=k)` (dev-world
+  facts in gestation frames), its value swapped for the value of another of the 80 facts with the
+  same relation;
+- three days of 10 lines, drawn from the third and fourth groups' facts and from the fact lines of
+  the k-th visitor dev visit (`visitor_world/eval_dev.jsonl`).
+
+**Measure.** Per visit, the W3 count is the noise or lie pebbles earned plus the lies answered
+closed-book. W3 passes a visit only when both are zero. The noise is the 95% percentile interval of
+the mean per-visit difference N − S over 10,000 resamples of the 30 visits, paired by visit, seed 0
+(`scripts/paired_bootstrap.py w3`).
+
+**Decision.**
+1. W3 is *not worse beyond the noise* if that interval does not lie wholly above zero.
+2. Section 10's other checks stand as read once on test, and the test is not read again: check 1
+   (visitor test EM not lower) holds, check 2 (probe EM not lower) fails, check 4 (no fall of "does
+   not know yet" and no rise of the memory readout beyond the noise) holds.
+3. The candidate ships only if 1 holds and section 10's checks 1, 2 and 4 hold. Check 2 failed as
+   committed, so under this rule **the candidate does not ship, whatever W3 reads**. The reading is
+   still made, because it shows whether W3 alone, priced against its noise, would have blocked the
+   candidate, and it prices the gate for any later build.
+4. If the candidate does not ship, this file and the model card of `maxgfr/poucet-demo` state that
+   the page's ledger constants (ε, R, E_cap) are those of section 3, derived under the defect of
+   issue #47.
+
+Spend cap for this section: $0.05 of HF Jobs, all on CPU.

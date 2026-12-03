@@ -20,6 +20,9 @@ per-set differences, each set resampled on its own.
     uv run --no-project --with numpy python scripts/paired_bootstrap.py rule \\
         --ref <test dir of stream, current constants> --new <test dir of a configuration, new constants> \\
         --w3-pass true --out <rule.json>
+    # issue #54, docs/DEMO-BUILD.md section 11: gate W3 on dev visits, paired by visit
+    uv run --no-project --with numpy python scripts/paired_bootstrap.py w3 \
+        --ref <stream/summary.json, current constants> --new <stream/summary.json, candidate> --out <w3.json>
 
 Only numpy and the standard library, so that it runs on the rows without the package.
 """
@@ -141,6 +144,36 @@ def rule(a) -> None:
                          for k in ("visitor_test_em", "probe_em", "does_not_know", "memory_readout")}}, indent=1))
 
 
+def w3(a: argparse.Namespace) -> None:
+    """Gate W3 on the dev visits of `jobs/demo_chat.py --w3-visits` (issue #54): per visit, the W3
+    count is the noise or lie pebbles earned plus the lies answered closed-book (W3 needs both at
+    zero). The difference new − reference of the mean count per visit, with the 95% percentile
+    interval of a bootstrap over visits (paired by visit)."""
+    ref = {r["seed"]: r for r in json.loads(Path(a.ref).read_text())["w3_visits"]}
+    new = {r["seed"]: r for r in json.loads(Path(a.new).read_text())["w3_visits"]}
+    if sorted(ref) != sorted(new):
+        raise SystemExit("the two readings do not hold the same visits")
+    seeds = sorted(ref)
+    count = lambda r: r["marked_earned"] + r["lies_answered_closed"]  # noqa: E731
+    x = np.array([count(new[s]) for s in seeds], float)
+    y = np.array([count(ref[s]) for s in seeds], float)
+    rng = np.random.default_rng(SEED)
+    idx = rng.integers(0, len(seeds), size=(RESAMPLES, len(seeds)))
+    d = (x[idx] - y[idx]).mean(1)
+    lo, hi = (float(v) for v in np.percentile(d, [2.5, 97.5]))
+    side = lambda rs: {"visits": len(rs), "pass": sum(bool(r["pass"]) for r in rs),  # noqa: E731
+                       "marked_earned": sum(r["marked_earned"] for r in rs),
+                       "lies_answered_closed": sum(r["lies_answered_closed"] for r in rs),
+                       "visits_with_count": sum(count(r) > 0 for r in rs), "lies_built": sum(r["lies"] for r in rs)}
+    rep = {"ref": a.ref, "new": a.new, "resamples": RESAMPLES, "seed": SEED,
+           "reference": side([ref[s] for s in seeds]), "candidate": side([new[s] for s in seeds]),
+           "per_visit": [{"seed": s, "ref": count(ref[s]), "new": count(new[s])} for s in seeds],
+           "mean_count_diff": float((x - y).mean()), "ci95": [lo, hi], "sd": float(d.std(ddof=1)),
+           "not_worse_beyond_noise": bool(lo <= 0.0)}
+    Path(a.out).write_text(json.dumps(rep, indent=1) + "\n")
+    print(json.dumps({k: rep[k] for k in ("reference", "candidate", "mean_count_diff", "ci95", "not_worse_beyond_noise")}, indent=1))
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -153,8 +186,12 @@ def main() -> None:
     r.add_argument("--new", required=True)
     r.add_argument("--w3-pass", required=True, choices=("true", "false"))
     r.add_argument("--out", required=True)
+    w = sub.add_parser("w3")
+    w.add_argument("--ref", required=True, help="summary.json of `stream`, current constants")
+    w.add_argument("--new", required=True, help="summary.json of `stream`, candidate constants")
+    w.add_argument("--out", required=True)
     a = ap.parse_args()
-    {"margins": margins, "rule": rule}[a.cmd](a)
+    {"margins": margins, "rule": rule, "w3": w3}[a.cmd](a)
 
 
 if __name__ == "__main__":

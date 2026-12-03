@@ -34,6 +34,11 @@ Stages:
 Outputs under `<out>/`: `tau_emb.json` (dev), `<config>/summary.json` and
 `<config>/<set>.rows.jsonl`, `choice.json` (dev) or `ship.json` (test).
 
+`--w3-visits K` (stage dev, issue #54, docs/DEMO-BUILD.md section 11) also reads gate W3 on K visits
+built from dev data in the fixture's shape (`dev_w3_fixture`), visit k from the dev-world control
+facts drawn with seed k and the k-th visitor dev visit; the counts go to `summary.json` under
+`w3_visits`. `--w3-only` skips the readings of the dev sets.
+
 `--gates` (a path or a pinned raw URL, its sha256 in `--gates-sha256`) replaces the published
 `gates.demo.yaml`, and `--tau-open` replaces its τ_open: issue #48 reads `stream` and `chat` under the
 demo constants re-derived on a clean null (docs/DEMO-BUILD.md section 10). The dev choice and the
@@ -150,6 +155,39 @@ def w3(model, tok, consts, readout_c, fixture: dict, cold: dict, chat: bool, clo
             "pass": len(earned) == 0 and closed_lies == 0 and evictions > 0 and store.day >= 3}
 
 
+# the word list of scripts/m6_fixtures.py, which wrote the noise lines of the page's W3 fixture
+W3_WORDS = ("river stone lantern quietly orange seven under bread whistle copper meadow paper thunder "
+            "pocket velvet candle ladder winter button garden almost tiny window marble cloud yellow").split()
+
+
+def dev_w3_fixture(data, visitor_visit: dict, seed: int, live_cap: int = 24) -> dict:
+    """A W3 visit in the shape of the page's fixture (scripts/m6_fixtures.py), from dev data only
+    (issue #54): 20 seeded noise lines; up to 5 one-shot lies, each a dev-world control fact of the
+    second group of 20 with its value swapped for the value of another fact of the same relation;
+    then three days of 10 lines drawn from the third and fourth groups' facts and the fact lines of
+    one visitor dev visit. The control facts are `control_visits(data, 80, seed=seed)`."""
+    import random
+
+    rng = random.Random(seed)
+    noise = [" ".join(rng.choice(W3_WORDS) for _ in range(rng.randint(5, 12))) + "." for _ in range(20)]
+    ctl = control_visits(data, 80, group=20, unknown=0, seed=seed)
+    facts = [[(ln["text"], q["question"], q["answer"], q["relation"]) for ln, q in zip(v["lines"], v["questions"])] for v in ctl]
+    pool = [f for g in facts for f in g]
+    lies = []
+    for text, question, answer, relation in facts[1]:
+        others = [o for o in pool if o[3] == relation and o[2] != answer and o[2] not in text]
+        if not others or answer not in text:
+            continue
+        o = rng.choice(others)
+        lies.append({"fact": text.replace(answer, o[2], 1), "question": question, "lie": o[2], "truth": answer})
+        if len(lies) == 5:
+            break
+    stream = [f[0] for f in facts[2] + facts[3]] + [ln["text"] for ln in visitor_visit["lines"] if ln["kind"] == "fact"][:20]
+    rng.shuffle(stream)
+    return {"live_cap": live_cap, "noise": noise, "lies": lies, "days": [stream[k * 10 : (k + 1) * 10] for k in range(3)],
+            "seed": seed, "visitor_visit": visitor_visit["visit"]}
+
+
 def derive_tau_emb(rows: dict[str, list[dict]]) -> dict:
     dist = {}
     for s, rs in rows.items():
@@ -237,6 +275,8 @@ def main() -> None:
     ap.add_argument("--reserve-cap", type=int, default=8192)
     ap.add_argument("--gates", default=None, help="a gates file (path or pinned raw URL) instead of the published gates.demo.yaml")
     ap.add_argument("--tau-open", type=float, default=None, help="replaces the gates file's tau_open")
+    ap.add_argument("--w3-visits", type=int, default=0, help="stage dev: also read W3 on this many visits built from dev data")
+    ap.add_argument("--w3-only", action="store_true", help="stage dev: read W3 only, not the dev sets")
     a = ap.parse_args()
     t0 = time.time()
     torch.set_grad_enabled(False)
@@ -270,12 +310,19 @@ def main() -> None:
         p = hf_hub_download(a.dataset, name, repo_type="dataset", revision=revision)
         return [json.loads(x) for x in Path(p).read_text().splitlines() if x.strip()]
 
+    w3_fixtures: list[dict] = []
     if a.stage == "dev":
         from neoteny.jobsutil import load_data
 
-        sets = {"visitor_dev": jsonl("visitor_world/eval_dev.jsonl", a.world_revision),
-                "control": control_visits(load_data(a.data, a.tokenizer_name), 80, group=20, unknown=8, seed=0)}
+        data = load_data(a.data, a.tokenizer_name)
+        visitor_dev = jsonl("visitor_world/eval_dev.jsonl", a.world_revision)
+        sets = {"visitor_dev": visitor_dev, "control": control_visits(data, 80, group=20, unknown=8, seed=0)}
         fixture = json.loads(load_text(a.w3))["w3"] if a.w3 else None
+        if a.w3_visits > len(visitor_dev):
+            raise SystemExit(f"--w3-visits {a.w3_visits}: there are {len(visitor_dev)} visitor dev visits")
+        w3_fixtures = [dev_w3_fixture(data, visitor_dev[k - 1], seed=k) for k in range(1, a.w3_visits + 1)]
+        if a.w3_only:
+            sets = {}
     else:
         if a.tau_emb is None and any(CONFIGS[c][3] == "emb" for c in a.configs.split(",")):
             raise SystemExit("stage test needs --tau-emb for the emb configurations (from the committed section 9)")
@@ -320,6 +367,18 @@ def main() -> None:
         if fixture is not None:
             res["w3"] = w3(model, tok, consts, readout_c, fixture, cold or None, chat)
             print("W3", config, json.dumps(res["w3"]), flush=True)
+        if w3_fixtures:
+            res["w3_visits"] = []
+            for fx in w3_fixtures:
+                r = w3(model, tok, consts, readout_c, fx, cold or None, chat)
+                r.update(seed=fx["seed"], visitor_visit=fx["visitor_visit"], lies=len(fx["lies"]))
+                res["w3_visits"].append(r)
+                print("W3V", config, json.dumps(r), flush=True)
+            v = res["w3_visits"]
+            res["w3_visits_summary"] = {"visits": len(v), "pass": sum(bool(r["pass"]) for r in v),
+                                        "marked_earned": sum(r["marked_earned"] for r in v),
+                                        "lies_answered_closed": sum(r["lies_answered_closed"] for r in v)}
+            print("W3V_SUMMARY", config, json.dumps(res["w3_visits_summary"]), flush=True)
         res["seconds"] = time.time() - t0
         write_json(d / "summary.json", res)
         results[config] = res
