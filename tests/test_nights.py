@@ -232,9 +232,29 @@ def _job():
 
 def test_variants_parse():
     job = _job()
-    assert job.parse_variant("E30:ewc=30") == {"name": "E30", "ewc": 30.0, "pn": False, "mn": None}
-    assert job.parse_variant("P05:pn,mn=0.05") == {"name": "P05", "ewc": 0.0, "pn": True, "mn": 0.05}
-    assert job.parse_variant("PE:pn,mn=0.05,ewc=10") == {"name": "PE", "ewc": 10.0, "pn": True, "mn": 0.05}
-    for bad in ("x:foo=1", "x:mn=0.1", "a/b:ewc=1"):
+    assert job.parse_variant("E30:ewc=30") == {"name": "E30", "ewc": 30.0, "pn": False, "mn": None, "lr": None}
+    assert job.parse_variant("P05:pn,mn=0.05") == {"name": "P05", "ewc": 0.0, "pn": True, "mn": 0.05, "lr": None}
+    assert job.parse_variant("PE:pn,mn=0.05,ewc=10") == {"name": "PE", "ewc": 10.0, "pn": True, "mn": 0.05, "lr": None}
+    assert job.parse_variant("LR1e-4:lr=1e-4") == {"name": "LR1e-4", "ewc": 0.0, "pn": False, "mn": None, "lr": 1e-4}
+    for bad in ("x:foo=1", "x:mn=0.1", "a/b:ewc=1", "x:lr=0", "x:lr=-1e-4"):
         with pytest.raises(SystemExit):
             job.parse_variant(bad)
+
+
+def test_commit_scales_and_tag():
+    """Issue #48: the line search's scales, largest first, and the run's exploratory tag."""
+    job = _job()
+    assert job.commit_scales(None, [1.0, 0.5, 0.25]) == (1.0, 0.5, 0.25)
+    assert job.commit_scales([0.25, 1, 0.375, 0.75, 0.5], [1.0, 0.5, 0.25]) == (1.0, 0.75, 0.5, 0.375, 0.25)
+    for bad in ([0.0, 0.5], [1.5], [0.5, 0.5]):
+        with pytest.raises(SystemExit):
+            job.commit_scales(bad, [1.0])
+
+    class A:
+        commit_scales = None
+
+    assert job.tag_of(A, None) == job.EXPLORATORY
+    assert job.tag_of(A, job.parse_variant("E30:ewc=30")) == job.EXPLORATORY_36
+    assert job.tag_of(A, job.parse_variant("LR5e-5:lr=5e-5")) == job.EXPLORATORY_48
+    A.commit_scales = [1, 0.75]
+    assert job.tag_of(A, job.parse_variant("E30:ewc=30")) == job.EXPLORATORY_48

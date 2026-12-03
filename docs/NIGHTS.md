@@ -240,7 +240,8 @@ uv run scripts/launch.py jobs/m5a.py --ref bef06f3 --timeout 60m --detach -- --r
 
 - E30's a = 1 candidate on night 1 failed only the guard (suite canon −3.0 points; the night-to-night
   check passed at −2.96). A line search with finer steps (¾) was not in the protocol and was not
-  tried.
+  tried. Issue #48 tried it later (`docs/LR.md`, scales {1, ¾, ½, ⅜, ¼}, five learning
+  rates, no guard): the finer steps are used but do not stop the cumulative canon loss.
 - The suite's canon and the 200 canon facts read disagree in direction on some nights (E30 night 4:
   suite −0.9, read −6.5): the suite facts are disjoint by entity from the replay pool and the facts
   read, and 40 facts are few. The guard as designed protects the suite's items.
