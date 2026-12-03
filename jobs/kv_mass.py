@@ -74,6 +74,13 @@ def seed_check(args_path: str, seeds: list[int], out: str) -> dict:
                                 "events_sha": hashlib.sha256(json.dumps(events, sort_keys=True).encode()).hexdigest()}
     s0 = seeds[0]
     rec["same_starts"] = {f"{s0}~{s}": starts[s] == starts[s0] for s in seeds[1:]}
+    rec["first_different_chunk"] = {f"{s0}~{s}": next((k for k, (x, y) in enumerate(zip(starts[s0], starts[s])) if x != y), None)
+                                    for s in seeds[1:]}
+    rec["chunks_by_day"] = {}
+    for e in events:
+        if e.get("human_index") is not None:
+            d = str(e["day"])
+            rec["chunks_by_day"][d] = max(rec["chunks_by_day"].get(d, -1), int(e["human_index"]))
     rec["same_stream"] = {f"{s0}~{s}": rec["seeds"][str(s)]["events_sha"] == rec["seeds"][str(s0)]["events_sha"] for s in seeds[1:]}
     write_json(out, rec)
     return rec
