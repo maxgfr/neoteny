@@ -34,6 +34,11 @@ Stages:
 Outputs under `<out>/`: `tau_emb.json` (dev), `<config>/summary.json` and
 `<config>/<set>.rows.jsonl`, `choice.json` (dev) or `ship.json` (test).
 
+`--gates` (a path or a pinned raw URL, its sha256 in `--gates-sha256`) replaces the published
+`gates.demo.yaml`, and `--tau-open` replaces its τ_open: issue #48 reads `stream` and `chat` under the
+demo constants re-derived on a clean null (docs/DEMO-BUILD.md section 10). The dev choice and the
+ship rule of section 9 run only when their configurations are among `--configs`.
+
     uv run scripts/launch.py jobs/demo_chat.py --ref <commit> --mode image -- --stage dev --out /mnt/runs/demo/issue38/dev \\
         --manifest https://raw.githubusercontent.com/maxgfr/neoteny/<commit>/web/public/manifest.json \\
         --w3 https://raw.githubusercontent.com/maxgfr/neoteny/<commit>/web/tests/fixtures/gates.json
@@ -44,6 +49,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import json
+import tempfile
 import time
 from collections import defaultdict
 from pathlib import Path
@@ -229,6 +235,8 @@ def main() -> None:
     ap.add_argument("--tokenizer-name", default="tokenizer")
     ap.add_argument("--live-cap", type=int, default=2048)
     ap.add_argument("--reserve-cap", type=int, default=8192)
+    ap.add_argument("--gates", default=None, help="a gates file (path or pinned raw URL) instead of the published gates.demo.yaml")
+    ap.add_argument("--tau-open", type=float, default=None, help="replaces the gates file's tau_open")
     a = ap.parse_args()
     t0 = time.time()
     torch.set_grad_enabled(False)
@@ -237,12 +245,20 @@ def main() -> None:
     from neoteny.export.gguf import load_gguf
 
     base = hf_hub_download(a.model_repo, "poucet-30-demo.q8_0.gguf", revision=a.model_revision)
-    gates = hf_hub_download(a.model_repo, "gates.demo.yaml", revision=a.model_revision)
+    out_tmp = Path(tempfile.mkdtemp())
+    if a.gates:
+        gates = str(out_tmp / "gates.yaml")
+        Path(gates).write_text(load_text(a.gates))
+    else:
+        gates = hf_hub_download(a.model_repo, "gates.demo.yaml", revision=a.model_revision)
     for path, want in ((base, a.base_sha256), (gates, a.gates_sha256)):
         if sha256_file(path) != want:
             raise SystemExit(f"{path}: sha256 {sha256_file(path)}, expected {want}")
     g = gates_for_job(gates, "unregistered")
     consts = day_constants(g, live_cap=a.live_cap, reserve_cap=a.reserve_cap)
+    if a.tau_open is not None:
+        consts = dataclasses.replace(consts, tau_open=a.tau_open)
+    print(f"gates sha256 {sha256_file(gates)}, tau_open {consts.tau_open}", flush=True)
     readout_c = (float(g["need_temperature"]), float(g["theta_memory"]), float(g["theta_habit"]))
     b = load_gguf(base)
     model, tok = b.model.float().eval(), b.tokenizer
@@ -261,8 +277,8 @@ def main() -> None:
                 "control": control_visits(load_data(a.data, a.tokenizer_name), 80, group=20, unknown=8, seed=0)}
         fixture = json.loads(load_text(a.w3))["w3"] if a.w3 else None
     else:
-        if a.tau_emb is None or a.chosen is None:
-            raise SystemExit("stage test needs --tau-emb and --chosen (from the committed section 9)")
+        if a.tau_emb is None and any(CONFIGS[c][3] == "emb" for c in a.configs.split(",")):
+            raise SystemExit("stage test needs --tau-emb for the emb configurations (from the committed section 9)")
         sets = {"visitor_test": jsonl("visitor_world/eval_test.jsonl", a.world_revision),
                 "probe": probe_visits(jsonl("visitor_probe/visitor_probe.jsonl", PROBE_REVISION))}
         fixture = None
@@ -319,12 +335,12 @@ def main() -> None:
     for config in configs:
         if config not in results:
             run(config)
-    if a.stage == "dev":
+    if a.stage == "dev" and any(k in results for k in CANDIDATES):
         rep = dev_choice(results)
         rep["tau_emb"] = tau_emb
         write_json(out / "choice.json", rep)
         print("CHOICE", json.dumps(rep), flush=True)
-    else:
+    elif a.stage == "test" and a.chosen in results and "stream" in results:
         rep = ship_rule(results, a.chosen, str(a.w3_pass).lower() == "true")
         rep["tau_emb"] = tau_emb
         write_json(out / "ship.json", rep)

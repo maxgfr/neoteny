@@ -229,6 +229,30 @@ and §9).
 **The host build does not replace the page's default.** The page keeps the demo build with
 `stream`; nothing on the page changes.
 
+**Re-read after the fact (issue #48, item 3): the margins against the measured noise.** Written
+after the decision above, which stands as committed. The per-item rows of `runs/host/test/` and
+`runs/demo/issue38/test/stream/` (the demo build's `stream`, the same 30 visits and 314 probe
+items) were resampled with `scripts/paired_bootstrap.py margins` (10,000 resamples of the same
+items, seed 0; `docs/demo/margins-48.json`). Differences are host − demo build, in points, with the
+95% percentile interval and the SD (the measured noise).
+
+| rule of §3 (items) | demo build | host build | host − demo [95%] | SD | questions that differ | margin in SD |
+|---|---|---|---|---|---|---|
+| 1. visitor test EM higher (595) | 42.0% | 42.2% | +0.2 [−5.0, +5.4] | 2.64 | 253 | — |
+| 2. probe EM not lower (314) | 11.5% | 14.3% | +2.9 [−1.9, +7.6] | 2.43 | 59 | — |
+| 4. "does not know yet" within 2 points (240) | 81.2% | 83.3% | +2.1 [−4.2, +8.3] | 3.20 | 59 | 0.62 |
+| 4. memory readout at most 2 points higher (240) | 11.7% | 24.6% | **+12.9 [+6.7, +19.2]** | 3.15 | 61 | 0.63 |
+
+- Two different models answer the same questions very differently (253 of 595 visitor questions
+  and 59 of 240 never-stated ones differ), so the noise of a difference is 2.4–3.2 points and the
+  rule's 2-point margins are about 0.6 SD: the sets could not resolve a 2-point move.
+- Rules 1 and 2 passed inside the noise: rule 1 by one question of 595, an interval of ±5 points.
+  Rule 4's "does not know yet" failed by 0.1 point on the safer side, also inside the noise.
+- **The decision rests on the memory readout, and that reading is solid.** +12.9 points is 4.1 SD,
+  and the whole interval lies above the 2-point margin (lower bound +6.7). On dev it was +11.7
+  [+5.8, +17.5]. The host build reads more never-stated questions from another pebble, by more
+  than the noise, as #48 left it.
+
 **Read.** A port of 0.37M parameters trained for 2,400 steps on a frozen SmolLM2-135M answers the
 visitor-style lines as well as the demo build, whose 30M parameters were all trained on this
 world, and is ahead on the probe's freer phrasings (14.3% against 11.5%), where a pretrained host's
