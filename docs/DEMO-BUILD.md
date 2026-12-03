@@ -876,3 +876,44 @@ Jobs at commit `c689824` (cpu-upgrade, image mode; outputs `runs/demo/issue48/de
   0.497) lets a smaller relief count, and R = 2 did not offset it here. τ_open also moved (0.5788
   against 0.5943), and the two are not separated. As the rule says, the test is still read once,
   for the record.
+
+### Test, read once, and what ships
+
+Jobs at commit `78b1874` (cpu-upgrade, image mode; outputs `runs/demo/issue48/test/`):
+`6b112c3e219d723235d63794` (current gates, 303 s) and `6b112c3f219d723235d6379a` (candidate,
+323 s). Under the current gates `stream` and `chat` give back §9's test rows byte for byte. The rule
+was applied with `scripts/paired_bootstrap.py rule` (`docs/demo/rule-48-stream.json`,
+`rule-48-chat.json`, `rule-48-chat-vs-chat.json`).
+
+| | `stream`, current (S) | `stream`, candidate (N) | N − S [95%] | `chat`, current | `chat`, candidate (C_N) | C_N − S [95%] |
+|---|---|---|---|---|---|---|
+| visitor test EM, day path (595) | 42.0% | 43.0% | +1.0 [0.0, +2.2] | 55.3% | 56.0% | +14.0 [+10.9, +17.1] |
+| M6 probe EM, day path (314) | 11.5% | 11.1% | −0.3 [−1.6, +0.6] | 13.1% | 12.7% | +1.3 [−0.3, +3.2] |
+| "does not know yet", never stated (240) | 81.2% | 80.4% | −0.8 [−2.5, +0.8] | 78.8% | 77.9% | **−3.3 [−6.3, −0.8]** |
+| memory readout, never stated (240) | 11.7% | 12.9% | +1.3 [−0.4, +3.3] | 14.6% | 15.8% | **+4.2 [+1.7, +7.1]** |
+| corrected facts (120) | 55.0% | 55.8% | | 62.5% | 63.3% | |
+| line 1 (26): written; EM | 92.3%; 50.0% | 92.3%; 50.0% | | 100%; 53.8% | 100%; 50.0% | |
+| W3 (dev) | pass | **fail** | | pass | **fail** | |
+
+**The rule, as committed, for the candidate (N against S):**
+1. visitor test EM not lower: **yes**, +1.0 point (12 of 595 questions differ);
+2. probe EM not lower: **no**, 11.1% against 11.5%: one question of 314 (3 differ);
+3. W3: **no**, one noise or lie pebble earned on dev;
+4. no fall of "does not know yet" and no rise of the memory readout beyond the noise: **yes**, both
+   intervals contain zero (4 and 5 of 240 questions differ).
+
+**The candidate does not become the page's constants.** The page keeps `gates.demo.yaml` (τ_open
+0.5943, ε 0.497, R 1, E_cap 40.5), and `web/public/manifest.json` and the CI fixture do not change.
+The re-derived constants and τ_open move the test numbers by a question or a few, inside the noise
+everywhere except W3, which turns on one pebble.
+
+**`?mode=chat` under the candidate (C_N against S)** fails three of the four checks: W3 on dev, and
+on the never-stated questions a fall of "does not know yet" (−3.3 [−6.3, −0.8]) and a rise of the
+memory readout (+4.2 [+1.7, +7.1]) that the noise resolves from zero. It is ahead on visitor test
+EM (+14.0) and not lower on the probe. Against `chat` under the current gates it moves by +0.7,
+−0.3, −0.8 and +1.3 points, all inside the noise. So chat mode does not become the default, and it
+stays behind `?mode=chat` with the page's constants. Under this section's rule `chat` would also
+fail with the current constants: §9's re-reading found its −2.5 and +2.9 resolved from zero.
+
+Jobs for this section: four dev readings (711 s) and two test readings (626 s) on cpu-upgrade,
+about $0.01 in all against the $0.10 cap.

@@ -75,7 +75,7 @@ def paired(ref: Path, new: Path, sets: list[str], measure: str, rng: np.random.G
         per_set.append({"set": s, "n": len(d), "ref": 100 * x.mean(), "new": 100 * y.mean(),
                         "discordant": int((d != 0).sum())})
     lo, hi = np.percentile(reps, [2.5, 97.5])
-    return {"measure": measure, "sets": per_set, "diff": 100 * obs, "ci95": [100 * lo, 100 * hi],
+    return {"measure": measure, "sets": per_set, "diff": float(100 * obs), "ci95": [float(100 * lo), float(100 * hi)],
             "sd": 100 * float(reps.std(ddof=1)), "resamples": RESAMPLES, "seed": SEED}
 
 
@@ -128,11 +128,11 @@ def rule(a) -> None:
     probe = paired(ref, new, ["probe"], "em", rng)
     dky = paired(ref, new, ["visitor_test"], "dky", rng)
     mem = paired(ref, new, ["visitor_test"], "mem", rng)
-    checks = {"visitor_test_em_not_lower": em["diff"] >= -1e-9,
-              "probe_em_not_lower": probe["diff"] >= -1e-9,
+    checks = {"visitor_test_em_not_lower": bool(em["diff"] >= -1e-9),
+              "probe_em_not_lower": bool(probe["diff"] >= -1e-9),
               "w3_pass": a.w3_pass == "true",
-              "does_not_know_no_resolved_fall": dky["ci95"][1] >= -1e-9,
-              "memory_readout_no_resolved_rise": mem["ci95"][0] <= 1e-9}
+              "does_not_know_no_resolved_fall": bool(dky["ci95"][1] >= -1e-9),
+              "memory_readout_no_resolved_rise": bool(mem["ci95"][0] <= 1e-9)}
     rep = {"visitor_test_em": em, "probe_em": probe, "does_not_know": dky,
            "memory_readout": mem, "checks": checks, "passes": all(checks.values())}
     Path(a.out).write_text(json.dumps(rep, indent=1) + "\n")

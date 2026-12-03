@@ -104,13 +104,13 @@ numbers to quote now.
 | Result | Number | Doc |
 |---|---|---|
 | **G0 through the path the page runs** (day path, registered τ_open rule on a clean null, 0.694) | **82.8%** open-book EM (G0 as registered, top 4 and no threshold: 84.4%; at the contaminated 0.879: 8.0%) | [`M2.md`](M2.md) |
-| One night, full habit blocks, canon replay, a = ½ (M3b, M5a) | 51.6–55.1% closed-book EM, canon within 2 points; confirmed on 2 seeds | [`M3b.md`](M3b.md), [`M5a.md`](M5a.md) |
+| One night, full habit blocks, canon replay, a = ½ (M3b, M5a) | 55.1% closed-book EM for canon −1.5 points (M3b's best); 54.3–60.9% for −2.5 to +1.5 on M5a's 2 seeds | [`M3b.md`](M3b.md), [`M5a.md`](M5a.md) |
 | One night, rank-64 LoRA, read at the effective a with the exact commit | 9.4–14.5% closed-book EM at a = ½ with canon kept; **no LoRA passes** | [`M3b.md`](M3b.md) |
 | The night's learning rate over 4 nights, 5e-5 to 1e-3 | canon cost after night 4: 7.0 to 14.5 points at every rate; no rate erodes less | [`LR.md`](LR.md) |
 | Earned relief against surprise, recurrence and random (pilot v2: registered rule on a clean null) | **not separated**: A ahead of B on both seeds, not separated from B′ or C on seed 0 (A − B′ +2.2 [−0.2, +4.6]); A is the most efficient per pebble folded | [`PILOT.md`](PILOT.md) |
 | Chat mode against `stream` on never-stated questions (#38), paired noise | "does not know yet" −2.5 [−4.6, −0.8], memory readout +2.9 [+0.8, +5.4]: real moves, inside the noise of the 2-point margins | [`DEMO-BUILD.md`](DEMO-BUILD.md) §9 |
 | The SmolLM2 host against the demo build (#39), paired noise | memory readout on never-stated questions +12.9 [+6.7, +19.2], 4.1 SD | [`HOST.md`](HOST.md) |
-| The demo build's day constants on a clean null | <<ITEM3>> | [`DEMO-BUILD.md`](DEMO-BUILD.md) §10 |
+| The demo build's day constants on a clean null | ε 0.497 → 0.122, R 1 → 2, E_cap 40.5 → 57.2, τ_open 0.594 → 0.579 by §3's rule. On test, `stream` moves by a question or a few, inside the noise (visitor +1.0, probe −0.3, "does not know yet" −0.8, memory readout +1.3), but the probe is one question lower and W3 fails on dev (one pebble), so **the page keeps its constants** | [`DEMO-BUILD.md`](DEMO-BUILD.md) §10 |
 
 ## The negative verdicts, classed (issue #48)
 
@@ -135,12 +135,13 @@ Each negative verdict of the project is put in one of three classes:
 | **#38: chat mode fails the 2-point safety margins** | a measurement artefact (the margin) | The moves are real: the 95% intervals exclude 0, and the 6 and 7 of 240 questions that differ all move one way. Their excess over the margins is 0.5 and 0.85 SD, inside the noise. The decision stands. | [`DEMO-BUILD.md`](DEMO-BUILD.md) §9 |
 | #38: the address by meaning fails (visitor test 21.7% against 42.0%) | a setting never explored | Only a static embedding was tried (potion-base-8M), and the loss is far outside the noise (−20.3 [−24.7, −16.0]). An encoder (webslm#17) was not tried. It is the better reader on the probe (+8.0 [+3.8, +12.1]). | [`DEMO-BUILD.md`](DEMO-BUILD.md) §9 |
 | **#39: the SmolLM2-135M host does not ship** | touches the idea | Memory readout on never-stated questions +12.9 [+6.7, +19.2] (4.1 SD; the whole interval lies above the margin). The port's address on a frozen host separates told from never-told facts less well (balanced accuracy 0.82 against 0.91). LoRA on the host's blocks and longer address training were not tried. | [`HOST.md`](HOST.md) |
-| <<ITEM3ROW>> |
+| The demo build's re-derived day constants do not ship (§10) | a measurement artefact, then not confirmed | The build's ε, R and E_cap were derived with reads blocked by the contaminated τ_one. Re-derived on a clean null and read once on test under a rule committed first, they change nothing beyond the noise, except W3 (one noise or lie pebble earned on dev) and the probe (one question of 314). The page keeps the constants it had. | [`DEMO-BUILD.md`](DEMO-BUILD.md) §10 |
 
 Two negatives are left touching the idea at this scale: **canon erodes over several nights**, and
 **a frozen pretrained host reads never-stated questions from other pebbles**. The pilot's question,
 whether earned relief is the better selector for the night, is **not separated** under the
-registered rule. The other negatives judged one setting or a measuring path.
+registered rule, and earned relief does not keep repeated lies out (a limit the specification
+declared). The other negatives judged one setting or a measuring path.
 
 ## Method: frozen before the test, not before any experiment
 
@@ -177,9 +178,11 @@ invariants; test functions, not parameters.
   attention mass against exact leave-one-out relief.
 - [maxgfr/webslm#45](https://github.com/maxgfr/webslm/issues/45) (a Q8_0 checkpoint downloaded at
   Q8_0 size) was **closed as completed** on 2026-12-02 by webslm 0.5.0 (a GGUF reader and
-  pre-quantized Q8_0 checkpoints). The page still pins webslm 0.2.0 and downloads the f32 export
-  (119.6 MB, against 32.7 MB for the Q8_0 file); moving to 0.5.0 and reading gate PW again is not
-  done.
+  pre-quantized Q8_0 checkpoints). The page now pins webslm 0.5.0
+  ([PR #51](https://github.com/maxgfr/neoteny/pull/51); CI's web job, gate PW and the demo-session
+  replay pass with it). It still hands webslm the f32 export (119.6 MB, against 32.7 MB for the
+  Q8_0 file), so what it downloads has not changed. Loading the Q8_0 GGUF through webslm's new
+  reader needs page code and a new PW reading; that is not done.
 - Not measured: Safari, a 2020-class x86 laptop, a night in the browser.
 
 ## Transparency note
@@ -197,9 +200,10 @@ invariants; test functions, not parameters.
 
 ## Spend
 
-HF Jobs spend was about **$15.4** of the $20 budget (billed). From `hf jobs ps -a` (161 jobs up to
-the close), running time × list price gives **$14.96**; the job list does not show the rest of the
-billed figure. GLM 5.3 flash ran on the owner's machine (no HF cost). List prices: l40sx1 $1.80/h,
+HF Jobs spend, from `hf jobs ps -a` on 2026-12-03 (196 jobs), running time × list price: **$18.67**
+of the $20 budget. At the close (161 jobs) the billed figure was about $15.4 against $14.96 at list
+price; the job list does not show where the difference comes from. Carried over, the billed total is
+about **$19.1**. GLM 5.3 flash ran on the owner's machine (no HF cost). List prices: l40sx1 $1.80/h,
 a10g-small $1.00/h, l4x1 $0.80/h, t4-small $0.40/h, cpu-upgrade $0.03/h, cpu-basic $0.01/h.
 
 | Milestone | Jobs | Cost (list) |
@@ -217,8 +221,12 @@ a10g-small $1.00/h, l4x1 $0.80/h, t4-small $0.40/h, cpu-upgrade $0.03/h, cpu-bas
 | #42 pilot rerun ([`PILOT.md`](PILOT.md)) | 22 | $2.34 |
 | #39 host build ([`HOST.md`](HOST.md)) | 12 | $1.33 |
 | cancelled, or empty (0 s) | 4 | $0.00 |
-| **Total** | **161** | **$14.96** |
+| **At the close** | **161** | **$14.96** |
+| closure (#3): dataset backup and recreation | 4 | < $0.01 |
+| #47: τ_open and the day constants on a clean null, G0 through the day path ([`M3.md`](M3.md), [`M2.md`](M2.md)) | 3 | $0.01 |
+| #48, items 5 and 1: pilot v2 and the learning-rate sweep ([`PILOT.md`](PILOT.md), [`LR.md`](LR.md)) | 20 | $3.61 |
+| #48, final pass: the LoRA re-read of #47, the demo constants on a clean null (one launch cancelled before it ran) ([`M3b.md`](M3b.md), [`DEMO-BUILD.md`](DEMO-BUILD.md) §10) | 8 | $0.09 |
+| **Total** | **196** | **$18.67** |
 
-By flavor: a10g-small $6.96 (53 jobs), l40sx1 $4.55 (12), t4-small $1.77 (19), l4x1 $1.29 (3),
-cpu-upgrade $0.40 (62), cpu-basic $0.01 (12). The closure (issue #3) ran four cpu-basic jobs
-(backup, scan, dry run, recreation of the dataset) for less than $0.01.
+By flavor: a10g-small $10.51 (72 jobs), l40sx1 $4.54 (12), t4-small $1.77 (19), l4x1 $1.29 (3),
+cpu-upgrade $0.55 (73), cpu-basic $0.01 (17).

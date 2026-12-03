@@ -334,9 +334,9 @@ same 256 dev facts, seed 0, every scale read. Job `6b11290c219d723235d631c8` (a1
   search commits a = ½ in all four. At a = ¼ it keeps 5.5–6.2%.
 - **No LoRA passes the M3b thresholds with the fixed commit.** The bound is closed EM ≥ 30% with
   canon and BLiMP within 3 points. The rank-64 rows that keep canon read at most 14.5% (no replay)
-  and 10.2% (with replay), and the ones that reach 30% lose 6–41.5 points of canon. So "no rank-64
+  and 10.2% (with replay), and the two that reach 30% at a = 1 lose 8.5 and 41.5 points of canon. So "no rank-64
   adapter passes" is now supported as read at a. "At a = ½ the LoRA keeps only 7% closed EM" was
-  low by 2–7 points: the right figure is 9–15%. The full-block configurations (51.6–55.1% at
+  low by 2–7 points: the right figure is 9–15%. The full-block configurations with replay (33.6–55.1% at
   a = ½) remain the only ones that pass.
 - Rank-64 is far less efficient at a = ½ than full blocks: halving the change keeps a quarter or
   less of its closed EM (14.5 of 60.9; 10.2 of 42.6), where full blocks keep about two thirds

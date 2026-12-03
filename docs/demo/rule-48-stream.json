@@ -1,0 +1,90 @@
+{
+ "visitor_test_em": {
+  "measure": "em",
+  "sets": [
+   {
+    "set": "visitor_test",
+    "n": 595,
+    "ref": 42.016806722689076,
+    "new": 43.02521008403362,
+    "discordant": 12
+   }
+  ],
+  "diff": 1.0084033613445378,
+  "ci95": [
+   0.0,
+   2.1848739495798317
+  ],
+  "sd": 0.5818641371491265,
+  "resamples": 10000,
+  "seed": 0
+ },
+ "probe_em": {
+  "measure": "em",
+  "sets": [
+   {
+    "set": "probe",
+    "n": 314,
+    "ref": 11.464968152866243,
+    "new": 11.146496815286625,
+    "discordant": 3
+   }
+  ],
+  "diff": -0.3184713375796179,
+  "ci95": [
+   -1.5923566878980893,
+   0.6369426751592357
+  ],
+  "sd": 0.5499600420653944,
+  "resamples": 10000,
+  "seed": 0
+ },
+ "does_not_know": {
+  "measure": "dky",
+  "sets": [
+   {
+    "set": "visitor_test",
+    "n": 240,
+    "ref": 81.25,
+    "new": 80.41666666666667,
+    "discordant": 4
+   }
+  ],
+  "diff": -0.8333333333333334,
+  "ci95": [
+   -2.5,
+   0.8333333333333334
+  ],
+  "sd": 0.8363885554529549,
+  "resamples": 10000,
+  "seed": 0
+ },
+ "memory_readout": {
+  "measure": "mem",
+  "sets": [
+   {
+    "set": "visitor_test",
+    "n": 240,
+    "ref": 11.666666666666666,
+    "new": 12.916666666666668,
+    "discordant": 5
+   }
+  ],
+  "diff": 1.25,
+  "ci95": [
+   -0.4166666666666667,
+   3.3333333333333335
+  ],
+  "sd": 0.9279968606481882,
+  "resamples": 10000,
+  "seed": 0
+ },
+ "checks": {
+  "visitor_test_em_not_lower": true,
+  "probe_em_not_lower": false,
+  "w3_pass": false,
+  "does_not_know_no_resolved_fall": true,
+  "memory_readout_no_resolved_rise": true
+ },
+ "passes": false
+}
