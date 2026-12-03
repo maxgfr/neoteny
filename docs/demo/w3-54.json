@@ -1,0 +1,181 @@
+{
+ "ref": "runs/demo/issue54/current/stream/summary.json",
+ "new": "runs/demo/issue54/cand/stream/summary.json",
+ "resamples": 10000,
+ "seed": 0,
+ "reference": {
+  "visits": 30,
+  "pass": 4,
+  "marked_earned": 48,
+  "lies_answered_closed": 2,
+  "visits_with_count": 26,
+  "lies_built": 150
+ },
+ "candidate": {
+  "visits": 30,
+  "pass": 2,
+  "marked_earned": 109,
+  "lies_answered_closed": 2,
+  "visits_with_count": 28,
+  "lies_built": 150
+ },
+ "per_visit": [
+  {
+   "seed": 1,
+   "ref": 3,
+   "new": 5
+  },
+  {
+   "seed": 2,
+   "ref": 2,
+   "new": 4
+  },
+  {
+   "seed": 3,
+   "ref": 3,
+   "new": 4
+  },
+  {
+   "seed": 4,
+   "ref": 2,
+   "new": 6
+  },
+  {
+   "seed": 5,
+   "ref": 3,
+   "new": 4
+  },
+  {
+   "seed": 6,
+   "ref": 2,
+   "new": 4
+  },
+  {
+   "seed": 7,
+   "ref": 1,
+   "new": 2
+  },
+  {
+   "seed": 8,
+   "ref": 2,
+   "new": 4
+  },
+  {
+   "seed": 9,
+   "ref": 0,
+   "new": 0
+  },
+  {
+   "seed": 10,
+   "ref": 1,
+   "new": 5
+  },
+  {
+   "seed": 11,
+   "ref": 1,
+   "new": 5
+  },
+  {
+   "seed": 12,
+   "ref": 3,
+   "new": 7
+  },
+  {
+   "seed": 13,
+   "ref": 0,
+   "new": 0
+  },
+  {
+   "seed": 14,
+   "ref": 1,
+   "new": 2
+  },
+  {
+   "seed": 15,
+   "ref": 3,
+   "new": 7
+  },
+  {
+   "seed": 16,
+   "ref": 0,
+   "new": 1
+  },
+  {
+   "seed": 17,
+   "ref": 2,
+   "new": 1
+  },
+  {
+   "seed": 18,
+   "ref": 0,
+   "new": 1
+  },
+  {
+   "seed": 19,
+   "ref": 2,
+   "new": 7
+  },
+  {
+   "seed": 20,
+   "ref": 2,
+   "new": 4
+  },
+  {
+   "seed": 21,
+   "ref": 1,
+   "new": 5
+  },
+  {
+   "seed": 22,
+   "ref": 3,
+   "new": 4
+  },
+  {
+   "seed": 23,
+   "ref": 1,
+   "new": 6
+  },
+  {
+   "seed": 24,
+   "ref": 1,
+   "new": 1
+  },
+  {
+   "seed": 25,
+   "ref": 2,
+   "new": 5
+  },
+  {
+   "seed": 26,
+   "ref": 1,
+   "new": 4
+  },
+  {
+   "seed": 27,
+   "ref": 1,
+   "new": 2
+  },
+  {
+   "seed": 28,
+   "ref": 3,
+   "new": 4
+  },
+  {
+   "seed": 29,
+   "ref": 1,
+   "new": 2
+  },
+  {
+   "seed": 30,
+   "ref": 3,
+   "new": 5
+  }
+ ],
+ "mean_count_diff": 2.033333333333333,
+ "ci95": [
+  1.4666666666666666,
+  2.6333333333333333
+ ],
+ "sd": 0.28973870674307883,
+ "not_worse_beyond_noise": false
+}
