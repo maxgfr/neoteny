@@ -187,15 +187,17 @@ cloze item comes from, and the cloze draw is seeded. Seeds 0 and 1 read the same
 chunk 406 and different chunks from chunk 407 on (`runs/kv-mass/seed_check.json`). Chunk 407 falls
 on day 6 (days read chunks 60d to 60d + 59). The runs agree with that:
 - days 0–5 are identical for both seeds, every reading of both arms;
-- on day 6 the survival counts differ by one human-text pebble;
-- on day 7 the ledger arm differs by 2 reserve pebbles and 0.1 point of EM.
+- on day 6 the survival counts differ by 1 or 2 pebbles per class, and EM is the same;
+- on day 7 they differ by 1 to 3 pebbles per class, and the ledger arm's EM by 0.1 point (26.7%
+  against 26.6%); the mass arm's EM is the same.
 
 Pilot v2's own day-0 pass is byte-identical for its two seeds too
 (`runs/pilot-v2/seed{0,1}/days/day_0000/fc1c4f….pkl`, same sha256). Its seeds diverge through the
 nights, the random arm and the evaluation draws, not through the day. **So Part 2 is one run, not
 two seeds**: the seed is applied as in the pilot, but by design it reaches only the last two days'
-human text. Seed 1 is reported below only where it differs. A second independent seed of the day
-would need another stream, and none exists for the dev world (no new data, by this issue's scope).
+human text. Seed 1 is reported below only where it differs. Rerunning seed 1 would not change that:
+it is applied correctly. A second independent day pass would need another stream, and none was run
+here.
 
 ### Part 1: correlations over pilot v2's day passes
 
