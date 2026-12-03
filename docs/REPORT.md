@@ -73,7 +73,8 @@ https://huggingface.co/spaces/maxgfr/poucet):
   every arm (pilot v2: 6.5 to 11.5), and every night learning rate from 5e-5 to 1e-3, 7.0 to 14.5
   points after 4 nights (issue #48, [`LR.md`](LR.md)). One night at a = ½ with canon replay is the
   only setting that holds.
-- **The parent mode (M8) was not done**: no parent model, no restater, no weaning (issue #5).
+- **The parent mode (M8) was not done**: no restater, no memory editor, no weaning. Only its write-gate
+  criterion was read, at day level (issue #5, [`PARENT.md`](PARENT.md), section below).
 - The pre-registered pilot and experiment 1 (M5, M7) were never run, and there is one gestation
   seed.
 
@@ -137,6 +138,7 @@ Each negative verdict of the project is put in one of three classes:
 | #38: the address by meaning fails (visitor test 21.7% against 42.0%) | a setting never explored | Only a static embedding was tried (potion-base-8M), and the loss is far outside the noise (−20.3 [−24.7, −16.0]). An encoder (webslm#17) was not tried. It is the better reader on the probe (+8.0 [+3.8, +12.1]). | [`DEMO-BUILD.md`](DEMO-BUILD.md) §9 |
 | **#39: the SmolLM2-135M host does not ship** | touches the idea | Memory readout on never-stated questions +12.9 [+6.7, +19.2] (4.1 SD; the whole interval lies above the margin). The port's address on a frozen host separates told from never-told facts less well (balanced accuracy 0.82 against 0.91). LoRA on the host's blocks and longer address training were not tried. | [`HOST.md`](HOST.md) |
 | The demo build's re-derived day constants do not ship (§10, §11) | a measurement artefact, then not confirmed | The build's ε, R and E_cap were derived with reads blocked by the contaminated τ_one. Re-derived on a clean null and read once on test under a rule committed first, they change nothing beyond the noise, except W3 (one noise or lie pebble earned on dev) and the probe (one question of 314). On 30 more dev visits (issue #54) the clean set earns 3.6 noise or lie pebbles a visit against 1.6, +2.0 [+1.5, +2.6]: worse beyond the noise. The page keeps the constants it had, which are §3's, derived under the defect of #47. They too fail W3 on 26 of those 30 visits: the gate's single fixture visit passes, and other visits do not. | [`DEMO-BUILD.md`](DEMO-BUILD.md) §10, §11 |
+| #5 (exploratory): the parent-relative write gate admits fewer new facts and more noise | touches the idea | At equal write spend on pilot v2's day (no night, one run), parent-relative surprise (LFM3-1.7B-Base) writes −6.5 [−9.9, −3.1] points of first statements of returning facts and +5.1 of noise, +6.5 of human text; open-book EM on RET at day 7 −2.8 [−4.9, −0.8] (inside the 3-point margin). The known risk of idea A, measured: on new facts the parent is as surprised as the child (median Δ −0.09 bits per byte, 65% ≤ 0), and Δ does not tell a fact from a one-shot lie (AUROC 0.48). The product with relief after one return erases true facts with the lies (−39.6 points earned on first statements, EM −8.0 [−11.0, −5.0]). Untried: a parent that knows part of the world, and a stricter gate than 88% admission. | [`PARENT.md`](PARENT.md) |
 
 Two negatives are left touching the idea at this scale: **canon erodes over several nights**, and
 **a frozen pretrained host reads never-stated questions from other pebbles**. The pilot's question,
@@ -204,10 +206,34 @@ Outside the pre-registration, reported and not gated; the plan was committed bef
 | Credit stability, relief on day d against d + 2 | −0.27 to +0.04 | no rank relation to weak negative |
 | Mass − ledger eviction, open-book EM on RET stated by day 7 | −12.4 [−17.0, −7.8] | **mass behind** (from day 4 on) |
 
+## Issue #5 (exploratory): the parent-relative write gate, day level
+
+Outside the pre-registration, reported and not gated; the plan was committed before any job
+([`PARENT.md`](PARENT.md)). The parent is `LiquidAI/LFM3-1.7B-Base` at revision `52affabf…a0`,
+under the LFM Open License v1.0. Running it for research and publishing losses is allowed under
+that text (the ruling SPEC §2.8 left open, recorded there); no parent text shaped the child. Pilot
+v2's day, no night, seed 0 only (the day passes of the two seeds are identical through day 5), three
+write gates at equal write spend (3,429, 3,405 and 3,403 pebbles over 8 days). About $0.13.
+
+- **The known risk is borne out.** The parent never saw the made-up world, so on a new fact it is as
+  surprised as the child: Δ (child − parent, bits per byte) has median −0.09 on first statements of
+  returning facts (65% ≤ 0), −0.08 on one-shot facts and on one-shot lies, +0.29 on noise and +0.01
+  on human text.
+- **(b) parent-relative surprise** writes fewer first statements of returning facts than raw surprise
+  (90.4% against 96.9%, −6.5 [−9.9, −3.1]) and more noise (+5.1 [+2.0, +8.2]) and human text (+6.5
+  [+4.8, +8.2]). It does not filter lies: repeated lies written +3.9 [+0.4, +7.6], earned +1.0
+  [−1.0, +3.1]. Open-book EM on RET at day 7: 23.9% against 26.7%, −2.8 [−4.9, −0.8], not separated
+  by the 3-point margin, and lower on every day.
+- **(c) × relief after one return** erases a pebble at its first return unless Δ > 0 and relief > ε.
+  It earns fewer repeated lies (−5.6 [−8.1, −3.3]) and far fewer true facts (first statements
+  earned 25.1% against 64.7%); open-book EM on RET at day 7 is 18.6%, −8.0 [−11.0, −5.0]: behind.
+- Arm (a) reproduces the ledger arm of issue #12 exactly, on all 8 days.
+
 ## Future work
 
-- [#5](https://github.com/maxgfr/neoteny/issues/5), open: the M8 arm, parent-relative surprise as the
-  write gate.
+- [#5](https://github.com/maxgfr/neoteny/issues/5), done at day level (section above,
+  [`PARENT.md`](PARENT.md)). Not done: the rest of M8 (restater, memory editor, weaning), a parent
+  that knows part of the world, a stricter write percentile, and a night under each gate.
 - [#54](https://github.com/maxgfr/neoteny/issues/54), open: pilot v3 at equal canon spend, with arm A-u
   (A's selection with a uniform dose, never run) to isolate the dose. Specified in
   [`PILOT.md`](PILOT.md), not run for budget: about $1.2 for seed 0, $2.4 for both seeds.
@@ -238,10 +264,10 @@ Outside the pre-registration, reported and not gated; the plan was committed bef
 
 ## Spend
 
-HF Jobs spend, from `hf jobs ps -a` on 2026-12-03 (204 jobs), running time × list price: **$18.68**
+HF Jobs spend, from `hf jobs ps -a` on 2026-12-03 (207 jobs), running time × list price: **$18.81**
 of the $20 budget. At the close (161 jobs) the billed figure was about $15.4 against $14.96 at list
 price; the job list does not show where the difference comes from. Carried over, the billed total is
-about **$19.1**. GLM 5.3 flash ran on the owner's machine (no HF cost). List prices: l40sx1 $1.80/h,
+about **$19.2** (issue #5 added about $0.13). GLM 5.3 flash ran on the owner's machine (no HF cost). List prices: l40sx1 $1.80/h,
 a10g-small $1.00/h, l4x1 $0.80/h, t4-small $0.40/h, cpu-upgrade $0.03/h, cpu-basic $0.01/h.
 
 | Milestone | Jobs | Cost (list) |
@@ -266,7 +292,8 @@ a10g-small $1.00/h, l4x1 $0.80/h, t4-small $0.40/h, cpu-upgrade $0.03/h, cpu-bas
 | #48, final pass: the LoRA re-read of #47, the demo constants on a clean null (one launch cancelled before it ran) ([`M3b.md`](M3b.md), [`DEMO-BUILD.md`](DEMO-BUILD.md) §10) | 8 | $0.09 |
 | #12: credit readings, day-only eviction, two seed checks ([`KV.md`](KV.md)) | 4 | $0.01 |
 | #54: W3 on 30 dev visits under both demo constant sets (two launches cancelled before they ran) ([`DEMO-BUILD.md`](DEMO-BUILD.md) §11) | 4 | < $0.01 |
-| **Total** | **204** | **$18.68** |
+| #5: the parent's statistics (LFM3-1.7B-Base) and three write-gate arms at day level (one check job failed on loading the model) ([`PARENT.md`](PARENT.md)) | 3 | $0.13 |
+| **Total** | **207** | **$18.81** |
 
-By flavor: a10g-small $10.51 (72 jobs), l40sx1 $4.54 (12), t4-small $1.77 (19), l4x1 $1.29 (3),
-cpu-upgrade $0.56 (79), cpu-basic $0.01 (19).
+By flavor: a10g-small $10.51 (72 jobs), l40sx1 $4.54 (12), t4-small $1.89 (20), l4x1 $1.29 (3),
+cpu-upgrade $0.57 (81), cpu-basic $0.01 (19).

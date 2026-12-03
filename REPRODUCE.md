@@ -145,6 +145,7 @@ L="uv run scripts/launch.py"                                              # in z
 | 26 | #48, final pass: the rank-64 night of M3b with the exact LoRA commit; the demo constants on a clean null (dev, then test once) | `fold_dose.py`, `demo_chat.py` | `a20142b`; `c689824`, `78b1874` | a10g-small; cpu-upgrade | 295 s; 711 s (4 dev), 626 s (2 test) | $0.08; < $0.01 | `runs/m3b-lora47/`, `runs/demo/issue48/` |
 | 27 | #12: attention mass against exact relief over pilot v2's day passes; eviction by mass against the ledger, no night; seed checks (`docs/KV.md`) | `kv_mass.py` | `69257ff`; `81c88cb`, `7e9bf98` | cpu-upgrade; cpu-basic | 37 s, 18 min 43 s; 28 s, 27 s | about $0.01 | `runs/kv-mass/` |
 | 28 | #54: gate W3 on 30 dev visits under the demo's two constant sets; the pilots re-read at equal canon spend (no job: `scripts/pilot_canon.py` on the reports and rows) | `demo_chat.py` | `df4ad3b` | cpu-upgrade | 148 s, 139 s | < $0.01 | `runs/demo/issue54/`; `docs/pilot/canon.json`, `docs/demo/w3-54.json` |
+| 29 | #5: the parent's losses on every event of pilot v2's days (`LiquidAI/LFM3-1.7B-Base` at `52affabf…a0`, float32), then the write gates raw, parent-relative and parent-relative × first-return relief, day level, seed 0 (`docs/PARENT.md`) | `parent_stats.py`, `parent_gate.py` | `1139441` | t4-small; cpu-upgrade | 17 min 25 s; 19 min 35 s | $0.12; $0.01 | `runs/parent/`, `runs/parent-gate/`; `docs/parent/report.json` |
 
 Commands. Steps 1–9 as run (full commits):
 
@@ -282,6 +283,12 @@ uv run --no-project --with numpy python scripts/paired_bootstrap.py w3 --ref <ru
   --new <runs/demo/issue54/cand/stream/summary.json> --out docs/demo/w3-54.json
 uv run --no-project --with numpy python scripts/pilot_canon.py --root <a copy of the bucket: runs/pilot-x*, runs/pilot-v2> \
   --out docs/pilot/canon.json --svg docs/pilot/frontier.svg
+# 29. issue #5 (docs/PARENT.md): the parent's statistics once (t4-small), then the three write-gate arms and the
+#     report (cpu-upgrade); arm (a) is checked against the ledger arm of step 27
+R=1139441631c4a73896b7d3d0889f3eb8d9a915cd
+$L jobs/parent_stats.py --ref $R --mode image -- --pilot-args /mnt/runs/pilot-v2/seed0/args.json --days 8 --out /mnt/runs/parent
+$L jobs/parent_gate.py --ref $R --mode image -- --pilot-args /mnt/runs/pilot-v2/seed0/args.json --parent /mnt/runs/parent \
+  --arms a,b,c --days 8 --kv-ref /mnt/runs/kv-mass/evict/seed0/ledger --out /mnt/runs/parent-gate
 ```
 
 `<closure commit>`: the merge of issue #3 into `main`. The jobs of steps 10–22 read the dataset at a

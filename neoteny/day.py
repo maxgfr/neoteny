@@ -82,6 +82,11 @@ class _Pos:
 
 
 class Day:
+    # Optional write-gate score (issue #5, neoteny.parentgate): called as gate_score(tokens, rep)
+    # after steps 1-4; its value replaces g in step 5 (the ring and the percentile) and so in the
+    # reinstatement of step 6. None keeps SPEC §2.5: the gate reads g. The pebble keeps g either way.
+    gate_score = None
+
     def __init__(
         self,
         model: Poucet,
@@ -399,15 +404,16 @@ class Day:
                         rep.retired.append(cr.pebble)
 
         # 5. write
+        s = g if self.gate_score is None else F32(self.gate_score(tokens, rep))
         Q = store.percentile(c.write_percentile)
         rep.threshold = Q
-        surprising = Q is None or g > F32(Q)
+        surprising = Q is None or s > F32(Q)
         if learning and (surprising or force_write):
             a8, k8 = self._keys_of([prev] + outs, len(tokens))
             if self._duplicate(tokens, a8) is None:
                 rep.wrote = self._add_pebble(tokens, cue, a8, k8, org, g)
         if learning:
-            store.ring_push(float(g))
+            store.ring_push(float(s))
             # 6. reinstate
             if surprising and not any_relief and store.reserve:
                 rep.reinstated = self._reinstate(positions, tokens, rd)
