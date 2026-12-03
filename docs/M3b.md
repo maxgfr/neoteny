@@ -301,3 +301,43 @@ about 6 minutes for the four, **about $0.10** at $1.00 per hour; the configurati
 alone is about $0.05. The command is the stage-1 line with `--capacity rank64` and the four rank-64
 names in `--only`, at a commit with the fix. It was not run under issue #47, whose instruction was
 to estimate it rather than retrain.
+
+## Addendum (issue #48): the rank-64 night read at the effective a = ½ and ¼
+
+Written after the grid and after the addendum above; nothing above is changed. The four rank-64
+configurations (V 8, 400 steps; replay none, stored β_canon 2, generative β_canon 0.5 and 2) were
+folded again with the exact commit of issue #47 (`Habit.load_interp`: on a first night the committed
+factors are A_c and a·B_c, so the adapter's function is the candidate's scaled by a). Everything
+else is as in stage 1: the same gates file (`runs/thr/gates.derived.yaml`, sha256 `d9241346…`), the
+same 256 dev facts, seed 0, every scale read. Job `6b11290c219d723235d631c8` (a10g-small, commit
+`a20142b`, 295 s, about $0.08); outputs `runs/m3b-lora47/`.
+
+| replay | β_canon | a | closed EM | canon EM (Δ) | BLiMP (Δ) | suite | line search | passes |
+|---|---|---|---|---|---|---|---|---|
+| none | — | 1 | 60.9% | 54.0% (−41.5) | 66.4% (−0.2) | fail (canon, blimp) | | no |
+| none | — | ½ | **14.5%** | 93.0% (−2.5) | 66.5% (−0.1) | pass | commits | no |
+| none | — | ¼ | 5.5% | 96.0% (+0.5) | 66.7% (+0.1) | pass | | no |
+| stored | 2 | 1 | 29.3% | 88.5% (−7.0) | 67.0% (+0.4) | fail (blimp) | | no |
+| stored | 2 | ½ | **9.8%** | 96.0% (+0.5) | 66.7% (+0.1) | pass | commits | no |
+| stored | 2 | ¼ | 5.5% | 96.5% (+1.0) | 66.9% (+0.3) | pass | | no |
+| generative | 0.5 | 1 | 42.6% | 87.0% (−8.5) | 67.1% (+0.5) | fail (blimp) | | no |
+| generative | 0.5 | ½ | **10.2%** | 94.5% (−1.0) | 66.8% (+0.2) | pass | commits | no |
+| generative | 0.5 | ¼ | 6.2% | 96.5% (+1.0) | 66.9% (+0.3) | pass | | no |
+| generative | 2 | 1 | 27.3% | 89.5% (−6.0) | 67.2% (+0.6) | fail (blimp) | | no |
+| generative | 2 | ½ | **9.4%** | 96.0% (+0.5) | 66.7% (+0.1) | pass | commits | no |
+| generative | 2 | ¼ | 5.5% | 96.5% (+1.0) | 66.9% (+0.3) | pass | | no |
+
+- **The a = 1 rows reproduce the grid exactly** (60.9% / 54.0%, 29.3% / 88.5%, 42.6% / 87.0%,
+  27.3% / 89.5%): the same night, read with the same code. Only the scaled rows change.
+- **At an effective a = ½ the LoRA keeps 9.4–14.5% closed EM**, against 6.6–7.4% in the rows above
+  (which were nearer a² = ¼ of the change). Canon and BLiMP stay within 3 points, and the line
+  search commits a = ½ in all four. At a = ¼ it keeps 5.5–6.2%.
+- **No LoRA passes the M3b thresholds with the fixed commit.** The bound is closed EM ≥ 30% with
+  canon and BLiMP within 3 points. The rank-64 rows that keep canon read at most 14.5% (no replay)
+  and 10.2% (with replay), and the two that reach 30% at a = 1 lose 8.5 and 41.5 points of canon. So "no rank-64
+  adapter passes" is now supported as read at a. "At a = ½ the LoRA keeps only 7% closed EM" was
+  low by 2–7 points: the right figure is 9–15%. The full-block configurations with replay (33.6–55.1% at
+  a = ½) remain the only ones that pass.
+- Rank-64 is far less efficient at a = ½ than full blocks: halving the change keeps a quarter or
+  less of its closed EM (14.5 of 60.9; 10.2 of 42.6), where full blocks keep about two thirds
+  (55.1 of 86.7). One seed, one draw.

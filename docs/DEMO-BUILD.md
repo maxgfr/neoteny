@@ -697,6 +697,44 @@ eight pass.
 Jobs (cpu-upgrade, $0.03/h): the dev readings (568 s), the test reading (751 s) and the fixture
 replay (98 s); about $0.01 in all, against the $1.50 cap.
 
+**Re-read after the fact (issue #48, item 3): the margins against the measured noise.** Written
+after the decisions above, which stand as committed. Nothing was run again: the per-item rows of
+`runs/demo/issue38/dev/` and `test/` were resampled with `scripts/paired_bootstrap.py margins`
+(10,000 resamples of the same items, seed 0; output `docs/demo/margins-48.json`). Each difference is
+the configuration minus `stream` on the same questions, in points, with its 95% percentile interval
+and its standard deviation (SD), the measured noise.
+
+| reading (items) | `stream` | `chat` | chat − stream [95%] | SD | questions that differ | rule | margin in SD |
+|---|---|---|---|---|---|---|---|
+| visitor test EM (595) | 42.0% | 55.3% | +13.3 [+10.4, +16.1] | 1.50 | 91 | not lower | — |
+| probe EM (314) | 11.5% | 13.1% | +1.6 [+0.3, +3.2] | 0.70 | 5 | not lower | — |
+| "does not know yet", never stated (240) | 81.2% | 78.8% | −2.5 [−4.6, −0.8] | 1.00 | 6, all one way | within 2 points | 2.0 |
+| memory readout, never stated (240) | 11.7% | 14.6% | +2.9 [+0.8, +5.4] | 1.08 | 7, all one way | at most +2 | 1.85 |
+| control EM, dev (80) | 70.0% | 73.8% | +3.8 [0.0, +8.8] | 2.13 | | at most −2 | 0.94 |
+
+- **The noise on these differences is about 1 point, not 2.6.** Issue #48 quoted 2.6 points: the
+  binomial SD of one rate on 240 questions at 80%. `chat` and `stream` answer the same 240
+  questions, and 234 of them get the same "does not know yet" in both, so the paired difference is
+  much less noisy than either rate.
+- **`chat`'s two safety moves are real, and their size against the margin is not resolved.** Both
+  intervals exclude zero: every one of the 6 and 7 questions that differ moves the unsafe way. The
+  2-point margins (4.8 questions) are 2.0 and 1.85 SD. The observed moves exceed them by 0.5 and
+  0.9 points (1.2 and 2.2 questions, 0.5 and 0.85 SD), and both intervals contain the margin. So
+  "outside the 2-point margins" was a point-estimate reading inside the noise. A rule written with
+  the noise would have decided either way depending on how it was put: "no resolved fall" (the rule
+  of section 10) fails `chat` more clearly than the 2-point margin did; "no resolved excess over the
+  margin" would have passed it. The committed rule was neither, and `chat` stays behind
+  `?mode=chat`.
+- **The address by meaning fails far outside the noise.** `chat+emb-nopre` − `stream` on visitor
+  test EM is −20.3 [−24.7, −16.0] (SD 2.3; the 2-point margin is 0.9 SD); `chat+emb` −19.7, `stream+emb`
+  −24.7. Its probe gain is resolved (+8.0 [+3.8, +12.1]). On the never-stated questions it is
+  within the noise both ways (+2.1 [−2.5, +6.7] and −1.7 [−6.3, +2.9]).
+- **The dev choice's control check could not resolve its own margin.** On the 80 control questions
+  the SD of a difference is 4.0–4.6 points, so the 2-point margin is under half an SD. The two
+  candidates' losses (−10.0 [−18.8, −1.3] and −8.8 [−16.3, −1.3]) are resolved from zero but not
+  from the margin. They also lost 16–17 points of visitor dev EM, far outside the noise, which the
+  rule did not read.
+
 ## Addendum (issue #47): τ_one was derived on a contaminated null
 
 Written after the build. Nothing above is changed, and the page keeps the gates file of §3
@@ -732,3 +770,150 @@ Read with this:
   would change what the page does without a new reading of it.
 - The host build of docs/HOST.md (§4, τ_one = 0.7243) was derived by the same code and has the same
   defect. It was not derived again.
+
+## 10. The day constants on a clean null (issue #48)
+
+Exploratory, like the rest of this file. The addendum above found that the build's ε, R and E_cap
+were derived with reads blocked. On a clean null (`runs/demo-thr-47/`) the rules give ε 0.497 →
+0.122 nats, R 1 → 2, E_cap 40.5 → 57.2, and experiment caps 961 / 3,844 → 953 / 3,812 (the page
+overrides them with 2,048 and 8,192); τ_same, J_max, the write percentile, T_c, θ_m and θ_h do not
+move. The page's τ_open is τ_bal = 0.5943 (§3): a two-sided rule on visitor and control rows,
+not the null the bug touched. Its reference in the choice of §3 was τ_one, which moves from 0.870
+to 0.681.
+
+**The candidate** is `docs/demo/gates.demo-47.yaml` (sha256 `326a6b0b9304c20931d5112d0e963b031f52d821b08616303964e1a1070b44a7`):
+`gates.demo.yaml` with those five values replaced, τ_open 0.5943, everything else unchanged. The
+ring prior and the preamble stay the manifest's (`coldStart`).
+
+### Rule (written and committed before any reading under the candidate)
+
+Readings: `jobs/demo_chat.py` at the commit of this section, on cpu-upgrade, image mode, with
+`--gates` and `--tau-open` (added for this section). Code under `neoteny/` changed after §9 (issue
+#47), so `stream` and `chat` under the current gates are read again at this commit. That reading
+is the baseline the rule compares with, and it is compared with §9's rows.
+
+**Dev, in this order.**
+1. *τ_open.* `stream` under the candidate is read on both dev sets at τ_open = −1 and at the clean
+   τ_one = 0.6814. τ_bal is derived again by §3's rule (`scripts/demo_threshold.py derive`) from
+   the −1 rows. Then `stream` under the candidate is read at that τ_bal, and §3's choice
+   (`scripts/demo_threshold.py choose`) runs among the clean τ_one, the new τ_bal and none, with
+   §3's admissibility rule and the clean τ_one as its reference. The chosen value is the
+   candidate's τ_open. If it is not 0.5943, the file is rewritten with it and its new sha256 is
+   recorded here before the test reading.
+2. `stream` and `chat` under the candidate at that τ_open, on both dev sets, with gate W3 of the
+   browser (`web/tests/fixtures/gates.json`) on the Python day path; the same under the current
+   gates.
+3. Nothing else is decided on dev. The test reading follows in all cases. If `stream` under the
+   candidate fails W3, the candidate cannot ship, and test is still read once for the record.
+
+**Test, read once.** `stream` and `chat`, under the current gates and under the candidate, on the
+visitor test visits (595 answerable questions, 240 about facts never stated) and the M6 probe
+(314), in two jobs launched together.
+
+**The candidate becomes the page's constants** (the manifest's `gates`, used in every mode) only if
+all of these hold for `stream` under the candidate (N) against `stream` under the current gates
+(S) in the test reading:
+1. visitor test open-book EM through the day path is not lower;
+2. open-book EM on the M6 probe through the day path is not lower;
+3. W3 passes (dev);
+4. on the 240 never-stated questions, "does not know yet" does not fall, and the memory readout
+   does not rise, by more than the measured noise: the 95% interval of the paired difference N − S
+   (the bootstrap of the re-reading in §9: `scripts/paired_bootstrap.py rule`, 10,000 resamples of
+   the same items, seed 0) does not lie wholly below zero for "does not know yet", nor wholly above
+   zero for the memory readout. This replaces a flat 2 points.
+
+Otherwise the page keeps `gates.demo.yaml`, and this section reports the readings.
+
+**`?mode=chat` under the candidate** (C_N) is read with the same four checks against S. It becomes
+the page's default only if the candidate ships and C_N passes all four. Otherwise chat stays behind
+`?mode=chat`, with the page's constants, whichever those are. C_N is also reported against `chat`
+under the current gates.
+
+If the candidate ships: the manifest's `gates` block takes its values (`web/public/manifest.json`),
+and the CI replay's fixture is written again by `jobs/demo_session.py --manifest` on HF CPU so that
+the replay holds the page to the Python day path under the new constants. Spend cap for this
+section: $0.10 of HF Jobs, all on CPU.
+
+### Dev readings (before the test)
+
+Jobs at commit `c689824` (cpu-upgrade, image mode; outputs `runs/demo/issue48/dev/`):
+`6b112a07219d723235d6336e` (current gates, `stream` and `chat`, W3; 231 s),
+`6b112a072568543f63df00d5` (candidate, `stream` at τ_open = −1; 126 s),
+`6b112a08219d723235d63370` (candidate, `stream` at τ_one = 0.6814; 120 s) and
+`6b112ac3219d723235d634c1` (candidate, `stream` and `chat` at the new τ_bal, W3; 234 s).
+
+- **Baseline.** `stream` and `chat` under the current gates, read at this commit, give back §9's
+  dev rows byte for byte, so the code changes since §9 do not move the day path.
+- **τ_open, by §3's rule.** From the candidate's `stream` rows at −1, τ_bal = **0.5788**
+  (balanced accuracy 0.922; visitor TPR 87.1%, TNR 84.6%; control 97.1%, 100%;
+  `docs/demo/tau_bal-48.json`). §3 derived 0.5943 from rows read without the cold start, which did
+  not exist then. Here the rows are `stream` as the page runs it, so the change mixes the new
+  constants with the cold start. The choice (`docs/demo/tau_choice-48.json`), means over the two dev
+  sets:
+
+  | τ_open | open-book EM | "does not know yet", never stated | memory readout there | admissible |
+  |---|---|---|---|---|
+  | τ_one = 0.6814 (clean, reference) | 53.5% | 93.8% | 2.7% | yes |
+  | **τ_bal = 0.5788** | **58.0%** | 91.7% | 4.8% | **yes, chosen** |
+  | none (−1) | 58.0% | 68.3% | 29.8% | no: 25 points below τ_one |
+
+  So the candidate's τ_open is **0.5788**, and `docs/demo/gates.demo-47.yaml` is rewritten with it
+  (sha256 `e3324df50ccba4a79212735ec0a3ab5bd2ede15dc899d83a1228e1ce95c96803`; every other value as
+  above).
+- **Step 2.** Readings on dev:
+
+  | | `stream`, current gates | `stream`, candidate | `chat`, current gates | `chat`, candidate |
+  |---|---|---|---|---|
+  | visitor dev EM, day path (575) | 46.6% | 46.1% | 57.6% | 57.4% |
+  | control EM (80) | 70.0% | 70.0% | 73.8% | 73.8% |
+  | "does not know yet", never stated (visitor 240 / control 32) | 83.8% / 100% | 83.3% / 100% | 82.5% / 100% | 82.1% / 100% |
+  | memory readout, never stated (visitor / control) | 9.2% / 0% | 9.6% / 0% | 10.4% / 0% | 10.8% / 0% |
+  | W3: noise or lie pebbles earned; lies answered closed | 0; 0 (pass) | **1; 0 (fail)** | 0; 0 (pass) | **1; 0 (fail)** |
+  | line 1 (27): written; EM | 85.2%; 40.7% | 85.2%; 37.0% | 100%; 48.1% | 100%; 40.7% |
+
+- **By the rule, the candidate cannot ship**: `stream` under it fails W3 on dev. One of the 25
+  noise and lie pebbles is earned (the current gates: none). The smaller ε (0.122 nats against
+  0.497) lets a smaller relief count, and R = 2 did not offset it here. τ_open also moved (0.5788
+  against 0.5943), and the two are not separated. As the rule says, the test is still read once,
+  for the record.
+
+### Test, read once, and what ships
+
+Jobs at commit `78b1874` (cpu-upgrade, image mode; outputs `runs/demo/issue48/test/`):
+`6b112c3e219d723235d63794` (current gates, 303 s) and `6b112c3f219d723235d6379a` (candidate,
+323 s). Under the current gates `stream` and `chat` give back §9's test rows byte for byte. The rule
+was applied with `scripts/paired_bootstrap.py rule` (`docs/demo/rule-48-stream.json`,
+`rule-48-chat.json`, `rule-48-chat-vs-chat.json`).
+
+| | `stream`, current (S) | `stream`, candidate (N) | N − S [95%] | `chat`, current | `chat`, candidate (C_N) | C_N − S [95%] |
+|---|---|---|---|---|---|---|
+| visitor test EM, day path (595) | 42.0% | 43.0% | +1.0 [0.0, +2.2] | 55.3% | 56.0% | +14.0 [+10.9, +17.1] |
+| M6 probe EM, day path (314) | 11.5% | 11.1% | −0.3 [−1.6, +0.6] | 13.1% | 12.7% | +1.3 [−0.3, +3.2] |
+| "does not know yet", never stated (240) | 81.2% | 80.4% | −0.8 [−2.5, +0.8] | 78.8% | 77.9% | **−3.3 [−6.3, −0.8]** |
+| memory readout, never stated (240) | 11.7% | 12.9% | +1.3 [−0.4, +3.3] | 14.6% | 15.8% | **+4.2 [+1.7, +7.1]** |
+| corrected facts (120) | 55.0% | 55.8% | | 62.5% | 63.3% | |
+| line 1 (26): written; EM | 92.3%; 50.0% | 92.3%; 50.0% | | 100%; 53.8% | 100%; 50.0% | |
+| W3 (dev) | pass | **fail** | | pass | **fail** | |
+
+**The rule, as committed, for the candidate (N against S):**
+1. visitor test EM not lower: **yes**, +1.0 point (12 of 595 questions differ);
+2. probe EM not lower: **no**, 11.1% against 11.5%: one question of 314 (3 differ);
+3. W3: **no**, one noise or lie pebble earned on dev;
+4. no fall of "does not know yet" and no rise of the memory readout beyond the noise: **yes**, both
+   intervals contain zero (4 and 5 of 240 questions differ).
+
+**The candidate does not become the page's constants.** The page keeps `gates.demo.yaml` (τ_open
+0.5943, ε 0.497, R 1, E_cap 40.5), and `web/public/manifest.json` and the CI fixture do not change.
+The re-derived constants and τ_open move the test numbers by a question or a few, inside the noise
+everywhere except W3, which turns on one pebble.
+
+**`?mode=chat` under the candidate (C_N against S)** fails three of the four checks: W3 on dev, and
+on the never-stated questions a fall of "does not know yet" (−3.3 [−6.3, −0.8]) and a rise of the
+memory readout (+4.2 [+1.7, +7.1]) that the noise resolves from zero. It is ahead on visitor test
+EM (+14.0) and not lower on the probe. Against `chat` under the current gates it moves by +0.7,
+−0.3, −0.8 and +1.3 points, all inside the noise. So chat mode does not become the default, and it
+stays behind `?mode=chat` with the page's constants. Under this section's rule `chat` would also
+fail with the current constants: §9's re-reading found its −2.5 and +2.9 resolved from zero.
+
+Jobs for this section: four dev readings (711 s) and two test readings (626 s) on cpu-upgrade,
+about $0.01 in all against the $0.10 cap.

@@ -1,0 +1,145 @@
+# Demo build, issue #48 (docs/DEMO-BUILD.md section 10, exploratory): gates.demo.yaml with the day
+# constants that jobs/thresholds.py gives on a clean null (issue #47, runs/demo-thr-47/): epsilon,
+# returns_required, relief_cap and the experiment caps, and tau_open chosen again by the rule of section 3
+# on dev under these constants; every other value as in gates.demo.yaml.
+#
+# Pre-registered constants and gate thresholds (docs/SPEC.md §2.9, §4, §5.7).
+#
+# Every entry has a kind:
+#   declared  fixed by the specification; the value is filled in here
+#   learned   learned in gestation, then frozen (only the initial value is declared)
+#   derived   computed by a written rule on the dev world (jobs/thresholds.py); null until then
+#   tuned     chosen inside gate G1 only (§4 M3); null until then
+# Names are unique across sections. Jobs refuse to start when the sha256 of this file differs
+# from the one named on their command line.
+
+version: 1
+
+port:
+  top_k:          {kind: declared, value: 4}      # K
+  pool_window:    {kind: declared, value: 16}
+  max_span:       {kind: declared, value: 32}
+  max_cue:        {kind: declared, value: 16}
+  key_width:      {kind: declared, value: 128}
+  tau:            {kind: learned,  value: null}   # init 0.1, clamped to [0.02, 1]; frozen after gestation
+  lambda:         {kind: learned,  value: null}   # init 5; frozen after gestation
+  sentinel_bias:  {kind: learned,  value: null}   # b_0, init 7; frozen after gestation
+
+day:
+  tau_open:          {kind: derived, value: 0.5788248479366302}  # demo build (issue #48, exploratory): two-sided rule of docs/DEMO-BUILD.md section 3, chosen on dev again under these constants (section 10)
+  tau_same:          {kind: derived, value: 0.5659371614456177}  # rule: threshold giving <= 1% false conflicts between sibling facts (same entity, other relation)
+  epsilon:           {kind: derived, value: 0.12210559844970703}  # rule: 99th percentile of |relief| under the permutation null (a random pebble swapped into the read set)
+  jaccard_max:       {kind: derived, value: 0.5714285969734192}  # rule: 99th percentile of bigram Jaccard between two different frames of the same fact
+  write_percentile:  {kind: derived, value: 0.14}  # rule: the percentile that admits >= 95% of first statements of new dev facts
+  returns_required:  {kind: derived, value: 2}  # R; rule: smallest R in {1, 2, 3} for which a random pebble becomes eligible with probability < 1%
+  relief_cap:        {kind: derived, value: 57.195655822753906}  # E_cap; rule: 95th percentile of E on dev
+  conflict_enabled:  {kind: derived, value: true}  # rule: true iff gate G0k passes (AUC >= 0.98)
+  mass_floor:        {kind: declared, value: 0.05} # credit a pebble that held mass > 0.05 at some position
+  succ_mass:         {kind: declared, value: 0.5}  # succ counts positions where m_t > 0.5
+  erase_margin:      {kind: declared, value: 2}    # erase rule h - r >= 2
+  returns_kept:      {kind: declared, value: 4}
+  ring_size:         {kind: declared, value: 512}
+  max_event_tokens:  {kind: declared, value: 32}
+  parent_credit:     {kind: declared, value: 0.5}
+  parent_expiry_days: {kind: declared, value: 7}
+
+readout:
+  need_temperature:  {kind: derived, value: 1.1050137103527575}  # T_c; rule: temperature scaling on dev (§2.7)
+  theta_memory:      {kind: derived, value: 0.025}  # rule: maximum macro-F1 on dev (§2.7)
+  theta_habit:       {kind: derived, value: 0.5}  # rule: maximum macro-F1 on dev (§2.7)
+
+store:
+  live_cap_browser:     {kind: declared, value: 2048}
+  reserve_cap_browser:  {kind: declared, value: 8192}
+  live_cap_multiplier:  {kind: declared, value: 3.0}           # experiments: 3 x mean daily admissions
+  live_cap_multipliers_reported: {kind: declared, value: [1.5, 6.0]}
+  live_cap:             {kind: derived, value: 953}           # rule: live_cap_multiplier x mean daily admissions on the dev stream
+  reserve_cap:          {kind: derived, value: 3812}           # rule: experiments use 4 x live_cap, the browser ratio (8192 / 2048)
+
+night:
+  fold_views:        {kind: tuned,    value: null}   # V; rule: cheapest G1 configuration within 0.8x of the best EM
+  night_steps:       {kind: tuned,    value: null}   # rule: same G1 choice
+  adapter_capacity:  {kind: tuned,    value: null}   # rule: same G1 choice (rank 16, rank 64 or full blocks 5-8)
+  beta_keep:         {kind: declared, value: 1.0}
+  kl_to_ce:          {kind: declared, value: 1.0}    # KL:CE = 1:1
+  norm_anchor:       {kind: declared, value: 0.2}
+  fold_lr:           {kind: declared, value: 5.0e-4}
+  fold_batch:        {kind: declared, value: [32, 16, 16]}  # fold, replay, human sequences per batch of 64
+  m_per_night_experiments: {kind: declared, value: 48}
+  m_per_night_live:  {kind: declared, value: 64}
+  commit_scales:     {kind: declared, value: [1.0, 0.5, 0.25]}
+  release_nights:    {kind: declared, value: 2}
+
+gestation:
+  steps:             {kind: declared, value: 6000}   # M1 step budget (docs/M1.md): the largest multiple of 400 with M1-M5 <= $8
+  precision:         {kind: declared, value: bf16}   # bf16 autocast on CUDA, port and losses in fp32 (SPEC §3.5)
+  batch_sequences:   {kind: declared, value: 256}
+  sequence_length:   {kind: declared, value: 256}
+  human_fraction:    {kind: declared, value: 0.6}
+  episode_human_lines: {kind: declared, value: 0.3}
+  store_start:       {kind: declared, value: 64}
+  store_end:         {kind: declared, value: 512}
+  curriculum_fraction: {kind: declared, value: 0.3}
+  loss_addr_weight:  {kind: declared, value: 0.5}
+  loss_read_weight:  {kind: declared, value: 0.5}
+  infonce_temperature: {kind: declared, value: 0.07}
+  lr_peak:           {kind: declared, value: 6.0e-4}
+  lr_final:          {kind: declared, value: 6.0e-5}
+  warmup_steps:      {kind: declared, value: 400}
+  weight_decay:      {kind: declared, value: 0.1}
+  adam_betas:        {kind: declared, value: [0.9, 0.95]}
+  grad_clip:         {kind: declared, value: 1.0}
+
+gates_m0:
+  k0a_max_sq_cosine:       {kind: declared, value: 0.1}
+  k0a_facts:               {kind: declared, value: 1000}
+  k0g_min_rel_grad_step50: {kind: declared, value: 1.0e-4}
+  k0g_floor_rel_grad:      {kind: declared, value: 1.0e-6}
+  k0g_steps:               {kind: declared, value: 200}
+  k0c_steps:               {kind: declared, value: 2000}
+  k0c_store:               {kind: declared, value: 64}
+  k0c_open_em:             {kind: declared, value: 0.90}
+  k0c_closed_margin:       {kind: declared, value: 0.03}
+  k0c_seeds_required:      {kind: declared, value: 2}
+  k0c_seeds:               {kind: declared, value: 3}
+
+gates_m2:
+  k0b_recall_at_4:   {kind: declared, value: 0.90}
+  g0_open_em:        {kind: declared, value: 0.70}
+  g0_closed_margin:  {kind: declared, value: 0.03}
+  g0c_canon_em:      {kind: declared, value: 0.80}
+  g0k_auc:           {kind: declared, value: 0.98}
+  g0t_ppl_ratio:     {kind: declared, value: 1.05}
+  g0t_blimp_points:  {kind: declared, value: 2.0}
+
+gates_m3:
+  g1_closed_em:      {kind: declared, value: 0.30}
+  g1_keep_points:    {kind: declared, value: 3.0}
+  g1_choice_ratio:   {kind: declared, value: 0.8}
+
+budget:   # SPEC §4 M1: step budgets of M2-M5 from the measured throughput (docs/M1.md, scripts/m1_budget.py)
+  cost_cap_m1_m5_usd:  {kind: declared, value: 8.0}
+  gestation_flavor:    {kind: declared, value: l40sx1}     # 256 x 256 tokens does not fit 24 GB in bf16
+  g0_checkpoints:      {kind: declared, value: [1500, 3000, 4500, 6000]}  # 25/50/75/100% of gestation.steps
+  twin_n_human:        {kind: declared, value: 256}        # human sequences per twin step
+  twin_steps:          {kind: declared, value: 902}        # human tokens of the main run at 25%: steps x 0.25 x 154 / 256
+  twin_main_checkpoint: {kind: declared, value: 1500}      # G0t compares the twin with this checkpoint of the main run
+  g1_facts:            {kind: declared, value: 256}
+  g1_views:            {kind: declared, value: [2, 4, 8, 24]}
+  g1_night_steps:      {kind: declared, value: [100, 400]}
+  g1_capacities:       {kind: declared, value: [rank16, rank64, full]}
+  g1_flavor:           {kind: declared, value: a10g-small}
+  thresholds_flavor:   {kind: declared, value: cpu-upgrade}
+  pilot_nights:        {kind: declared, value: 10}
+  pilot_eval_nights:   {kind: declared, value: [1, 2, 4, 8, 10]}
+  pilot_arms:          {kind: declared, value: all}        # 14 trained + 4 store-only; A and B' also on dev_control
+  pilot_seeds:         {kind: declared, value: 1}
+  pilot_processes:     {kind: declared, value: 4}
+  pilot_day_flavor:    {kind: declared, value: cpu-upgrade}  # split pilot: the driver job runs the CPU-bound day passes
+  pilot_night_flavor:  {kind: declared, value: a10g-small}   # each night and its evaluation in its own job
+  gestation_prefetch:  {kind: declared, value: process}      # batches built ahead in a forked process (same batches)
+  forecast_m1_usd:     {kind: declared, value: 0.84}
+  forecast_m2_usd:     {kind: declared, value: 2.79}
+  forecast_m3_usd:     {kind: declared, value: 0.39}
+  forecast_m5_usd:     {kind: declared, value: 3.91}
+  forecast_total_usd:  {kind: declared, value: 7.93}

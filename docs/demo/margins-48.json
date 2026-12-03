@@ -1,0 +1,1005 @@
+{
+ "what": "paired bootstrap of the rule readings of issues #38 and #39 (issue #48, item 3)",
+ "readings": [
+  {
+   "measure": "em",
+   "sets": [
+    {
+     "set": "visitor_test",
+     "n": 595,
+     "ref": 42.016806722689076,
+     "new": 55.294117647058826,
+     "discordant": 91
+    }
+   ],
+   "diff": 13.277310924369749,
+   "ci95": [
+    10.420168067226891,
+    16.134453781512605
+   ],
+   "sd": 1.4952138032765254,
+   "resamples": 10000,
+   "seed": 0,
+   "label": "#38 test, chat - stream, visitor EM",
+   "margin": 2.0,
+   "margin_over_sd": 1.3376013487952794,
+   "diff_over_sd": 8.879874500405638
+  },
+  {
+   "measure": "em",
+   "sets": [
+    {
+     "set": "probe",
+     "n": 314,
+     "ref": 11.464968152866243,
+     "new": 13.05732484076433,
+     "discordant": 5
+    }
+   ],
+   "diff": 1.5923566878980893,
+   "ci95": [
+    0.3184713375796179,
+    3.1847133757961785
+   ],
+   "sd": 0.7001682271672017,
+   "resamples": 10000,
+   "seed": 0,
+   "label": "#38 test, chat - stream, probe EM",
+   "margin": 0.0,
+   "margin_over_sd": 0.0,
+   "diff_over_sd": 2.2742487106856837
+  },
+  {
+   "measure": "dky",
+   "sets": [
+    {
+     "set": "visitor_test",
+     "n": 240,
+     "ref": 81.25,
+     "new": 78.75,
+     "discordant": 6
+    }
+   ],
+   "diff": -2.5,
+   "ci95": [
+    -4.583333333333333,
+    -0.8333333333333334
+   ],
+   "sd": 1.0018746241067393,
+   "resamples": 10000,
+   "seed": 0,
+   "label": "#38 test, chat - stream, does not know yet",
+   "margin": 2.0,
+   "margin_over_sd": 1.9962577670665913,
+   "diff_over_sd": -2.495322208833239
+  },
+  {
+   "measure": "mem",
+   "sets": [
+    {
+     "set": "visitor_test",
+     "n": 240,
+     "ref": 11.666666666666666,
+     "new": 14.583333333333334,
+     "discordant": 7
+    }
+   ],
+   "diff": 2.9166666666666665,
+   "ci95": [
+    0.8333333333333334,
+    5.416666666666667
+   ],
+   "sd": 1.0797953567541922,
+   "resamples": 10000,
+   "seed": 0,
+   "label": "#38 test, chat - stream, memory readout",
+   "margin": 2.0,
+   "margin_over_sd": 1.8522028155519155,
+   "diff_over_sd": 2.70112910601321
+  },
+  {
+   "measure": "em",
+   "sets": [
+    {
+     "set": "visitor_dev",
+     "n": 575,
+     "ref": 46.608695652173914,
+     "new": 57.565217391304344,
+     "discordant": 69
+    }
+   ],
+   "diff": 10.956521739130434,
+   "ci95": [
+    8.34347826086957,
+    13.73913043478261
+   ],
+   "sd": 1.3880090073281484,
+   "resamples": 10000,
+   "seed": 0,
+   "label": "#38 dev, chat - stream, visitor EM",
+   "margin": null
+  },
+  {
+   "measure": "em",
+   "sets": [
+    {
+     "set": "control",
+     "n": 80,
+     "ref": 70.0,
+     "new": 73.75,
+     "discordant": 3
+    }
+   ],
+   "diff": 3.75,
+   "ci95": [
+    0.0,
+    8.75
+   ],
+   "sd": 2.1282271775980464,
+   "resamples": 10000,
+   "seed": 0,
+   "label": "#38 dev, chat - stream, control EM",
+   "margin": 2.0,
+   "margin_over_sd": 0.939749299817341,
+   "diff_over_sd": 1.7620299371575145
+  },
+  {
+   "measure": "dky",
+   "sets": [
+    {
+     "set": "visitor_dev",
+     "n": 240,
+     "ref": 83.75,
+     "new": 82.5,
+     "discordant": 3
+    },
+    {
+     "set": "control",
+     "n": 32,
+     "ref": 100.0,
+     "new": 100.0,
+     "discordant": 0
+    }
+   ],
+   "diff": -0.625,
+   "ci95": [
+    -1.4583333333333333,
+    0.0
+   ],
+   "sd": 0.36164898010979335,
+   "resamples": 10000,
+   "seed": 0,
+   "label": "#38 dev, chat - stream, does not know yet (mean)",
+   "margin": 2.0,
+   "margin_over_sd": 5.530224361182543,
+   "diff_over_sd": -1.7281951128695445
+  },
+  {
+   "measure": "mem",
+   "sets": [
+    {
+     "set": "visitor_dev",
+     "n": 240,
+     "ref": 9.166666666666666,
+     "new": 10.416666666666668,
+     "discordant": 3
+    },
+    {
+     "set": "control",
+     "n": 32,
+     "ref": 0.0,
+     "new": 0.0,
+     "discordant": 0
+    }
+   ],
+   "diff": 0.625,
+   "ci95": [
+    0.0,
+    1.4583333333333333
+   ],
+   "sd": 0.36262377716724997,
+   "resamples": 10000,
+   "seed": 0,
+   "label": "#38 dev, chat - stream, memory readout (mean)",
+   "margin": 2.0,
+   "margin_over_sd": 5.515358136809535,
+   "diff_over_sd": 1.7235494177529798
+  },
+  {
+   "measure": "em",
+   "sets": [
+    {
+     "set": "visitor_test",
+     "n": 595,
+     "ref": 42.016806722689076,
+     "new": 21.680672268907564,
+     "discordant": 213
+    }
+   ],
+   "diff": -20.33613445378151,
+   "ci95": [
+    -24.71008403361344,
+    -15.966386554621847
+   ],
+   "sd": 2.2839072612801083,
+   "resamples": 10000,
+   "seed": 0,
+   "label": "#38 test, chat+emb-nopre - stream, visitor EM",
+   "margin": 2.0,
+   "margin_over_sd": 0.875692298854122,
+   "diff_over_sd": -8.904098164819224
+  },
+  {
+   "measure": "em",
+   "sets": [
+    {
+     "set": "probe",
+     "n": 314,
+     "ref": 11.464968152866243,
+     "new": 19.426751592356688,
+     "discordant": 47
+    }
+   ],
+   "diff": 7.961783439490445,
+   "ci95": [
+    3.821656050955414,
+    12.101910828025478
+   ],
+   "sd": 2.1473383953991694,
+   "resamples": 10000,
+   "seed": 0,
+   "label": "#38 test, chat+emb-nopre - stream, probe EM",
+   "margin": 0.0,
+   "margin_over_sd": 0.0,
+   "diff_over_sd": 3.7077451120648486
+  },
+  {
+   "measure": "dky",
+   "sets": [
+    {
+     "set": "visitor_test",
+     "n": 240,
+     "ref": 81.25,
+     "new": 83.33333333333334,
+     "discordant": 31
+    }
+   ],
+   "diff": 2.083333333333333,
+   "ci95": [
+    -2.5,
+    6.666666666666667
+   ],
+   "sd": 2.3073239940004564,
+   "resamples": 10000,
+   "seed": 0,
+   "label": "#38 test, chat+emb-nopre - stream, does not know yet",
+   "margin": 2.0,
+   "margin_over_sd": 0.8668050109999439,
+   "diff_over_sd": 0.9029218864582748
+  },
+  {
+   "measure": "mem",
+   "sets": [
+    {
+     "set": "visitor_test",
+     "n": 240,
+     "ref": 11.666666666666666,
+     "new": 10.0,
+     "discordant": 32
+    }
+   ],
+   "diff": -1.6666666666666667,
+   "ci95": [
+    -6.25,
+    2.9166666666666665
+   ],
+   "sd": 2.3577203195028478,
+   "resamples": 10000,
+   "seed": 0,
+   "label": "#38 test, chat+emb-nopre - stream, memory readout",
+   "margin": 2.0,
+   "margin_over_sd": 0.8482770341571824,
+   "diff_over_sd": -0.7068975284643186
+  },
+  {
+   "measure": "em",
+   "sets": [
+    {
+     "set": "visitor_dev",
+     "n": 575,
+     "ref": 46.608695652173914,
+     "new": 29.217391304347828,
+     "discordant": 208
+    }
+   ],
+   "diff": -17.391304347826086,
+   "ci95": [
+    -22.086956521739133,
+    -12.695652173913045
+   ],
+   "sd": 2.3984168984428385,
+   "resamples": 10000,
+   "seed": 0,
+   "label": "#38 dev, chat+emb-nopre - stream, visitor EM",
+   "margin": null
+  },
+  {
+   "measure": "em",
+   "sets": [
+    {
+     "set": "control",
+     "n": 80,
+     "ref": 70.0,
+     "new": 60.0,
+     "discordant": 14
+    }
+   ],
+   "diff": -10.0,
+   "ci95": [
+    -18.75,
+    -1.25
+   ],
+   "sd": 4.576082548495936,
+   "resamples": 10000,
+   "seed": 0,
+   "label": "#38 dev, chat+emb-nopre - stream, control EM",
+   "margin": 2.0,
+   "margin_over_sd": 0.4370550528327682,
+   "diff_over_sd": -2.185275264163841
+  },
+  {
+   "measure": "dky",
+   "sets": [
+    {
+     "set": "visitor_dev",
+     "n": 240,
+     "ref": 83.75,
+     "new": 84.58333333333333,
+     "discordant": 20
+    },
+    {
+     "set": "control",
+     "n": 32,
+     "ref": 100.0,
+     "new": 100.0,
+     "discordant": 0
+    }
+   ],
+   "diff": 0.4166666666666667,
+   "ci95": [
+    -1.4583333333333333,
+    2.2916666666666665
+   ],
+   "sd": 0.9308511069773592,
+   "resamples": 10000,
+   "seed": 0,
+   "label": "#38 dev, chat+emb-nopre - stream, does not know yet (mean)",
+   "margin": 2.0,
+   "margin_over_sd": 2.148571328979088,
+   "diff_over_sd": 0.44761902687064337
+  },
+  {
+   "measure": "mem",
+   "sets": [
+    {
+     "set": "visitor_dev",
+     "n": 240,
+     "ref": 9.166666666666666,
+     "new": 7.916666666666666,
+     "discordant": 21
+    },
+    {
+     "set": "control",
+     "n": 32,
+     "ref": 0.0,
+     "new": 0.0,
+     "discordant": 0
+    }
+   ],
+   "diff": -0.625,
+   "ci95": [
+    -2.5,
+    1.25
+   ],
+   "sd": 0.9654818629448952,
+   "resamples": 10000,
+   "seed": 0,
+   "label": "#38 dev, chat+emb-nopre - stream, memory readout (mean)",
+   "margin": 2.0,
+   "margin_over_sd": 2.0715044753918384,
+   "diff_over_sd": -0.6473451485599495
+  },
+  {
+   "measure": "em",
+   "sets": [
+    {
+     "set": "visitor_test",
+     "n": 595,
+     "ref": 42.016806722689076,
+     "new": 22.35294117647059,
+     "discordant": 211
+    }
+   ],
+   "diff": -19.66386554621849,
+   "ci95": [
+    -24.201680672268907,
+    -15.126050420168067
+   ],
+   "sd": 2.3263309621629027,
+   "resamples": 10000,
+   "seed": 0,
+   "label": "#38 test, chat+emb - stream, visitor EM",
+   "margin": 2.0,
+   "margin_over_sd": 0.8597228995054526,
+   "diff_over_sd": -8.452737751440164
+  },
+  {
+   "measure": "em",
+   "sets": [
+    {
+     "set": "probe",
+     "n": 314,
+     "ref": 11.464968152866243,
+     "new": 18.152866242038215,
+     "discordant": 43
+    }
+   ],
+   "diff": 6.687898089171974,
+   "ci95": [
+    2.8662420382165608,
+    10.828025477707007
+   ],
+   "sd": 2.0521705628474614,
+   "resamples": 10000,
+   "seed": 0,
+   "label": "#38 test, chat+emb - stream, probe EM",
+   "margin": 0.0,
+   "margin_over_sd": 0.0,
+   "diff_over_sd": 3.25893871116262
+  },
+  {
+   "measure": "dky",
+   "sets": [
+    {
+     "set": "visitor_test",
+     "n": 240,
+     "ref": 81.25,
+     "new": 82.91666666666667,
+     "discordant": 30
+    }
+   ],
+   "diff": 1.6666666666666667,
+   "ci95": [
+    -2.9166666666666665,
+    6.25
+   ],
+   "sd": 2.3000433719838536,
+   "resamples": 10000,
+   "seed": 0,
+   "label": "#38 test, chat+emb - stream, does not know yet",
+   "margin": 2.0,
+   "margin_over_sd": 0.8695488199750523,
+   "diff_over_sd": 0.724624016645877
+  },
+  {
+   "measure": "mem",
+   "sets": [
+    {
+     "set": "visitor_test",
+     "n": 240,
+     "ref": 11.666666666666666,
+     "new": 10.416666666666668,
+     "discordant": 31
+    }
+   ],
+   "diff": -1.25,
+   "ci95": [
+    -5.833333333333333,
+    3.3333333333333335
+   ],
+   "sd": 2.322123141719825,
+   "resamples": 10000,
+   "seed": 0,
+   "label": "#38 test, chat+emb - stream, memory readout",
+   "margin": 2.0,
+   "margin_over_sd": 0.8612807667550084,
+   "diff_over_sd": -0.5383004792218803
+  },
+  {
+   "measure": "em",
+   "sets": [
+    {
+     "set": "visitor_dev",
+     "n": 575,
+     "ref": 46.608695652173914,
+     "new": 30.08695652173913,
+     "discordant": 199
+    }
+   ],
+   "diff": -16.52173913043478,
+   "ci95": [
+    -21.217391304347828,
+    -12.0
+   ],
+   "sd": 2.3491528617909205,
+   "resamples": 10000,
+   "seed": 0,
+   "label": "#38 dev, chat+emb - stream, visitor EM",
+   "margin": null
+  },
+  {
+   "measure": "em",
+   "sets": [
+    {
+     "set": "control",
+     "n": 80,
+     "ref": 70.0,
+     "new": 61.25000000000001,
+     "discordant": 11
+    }
+   ],
+   "diff": -8.75,
+   "ci95": [
+    -16.25,
+    -1.25
+   ],
+   "sd": 4.0353165442547665,
+   "resamples": 10000,
+   "seed": 0,
+   "label": "#38 dev, chat+emb - stream, control EM",
+   "margin": 2.0,
+   "margin_over_sd": 0.49562406767010037,
+   "diff_over_sd": -2.168355296056689
+  },
+  {
+   "measure": "dky",
+   "sets": [
+    {
+     "set": "visitor_dev",
+     "n": 240,
+     "ref": 83.75,
+     "new": 84.58333333333333,
+     "discordant": 20
+    },
+    {
+     "set": "control",
+     "n": 32,
+     "ref": 100.0,
+     "new": 100.0,
+     "discordant": 0
+    }
+   ],
+   "diff": 0.4166666666666667,
+   "ci95": [
+    -1.4583333333333333,
+    2.2916666666666665
+   ],
+   "sd": 0.9255916996614042,
+   "resamples": 10000,
+   "seed": 0,
+   "label": "#38 dev, chat+emb - stream, does not know yet (mean)",
+   "margin": 2.0,
+   "margin_over_sd": 2.160779964569292,
+   "diff_over_sd": 0.4501624926186026
+  },
+  {
+   "measure": "mem",
+   "sets": [
+    {
+     "set": "visitor_dev",
+     "n": 240,
+     "ref": 9.166666666666666,
+     "new": 8.333333333333332,
+     "discordant": 22
+    },
+    {
+     "set": "control",
+     "n": 32,
+     "ref": 0.0,
+     "new": 0.0,
+     "discordant": 0
+    }
+   ],
+   "diff": -0.4166666666666667,
+   "ci95": [
+    -2.2916666666666665,
+    1.4583333333333333
+   ],
+   "sd": 0.9875805943894246,
+   "resamples": 10000,
+   "seed": 0,
+   "label": "#38 dev, chat+emb - stream, memory readout (mean)",
+   "margin": 2.0,
+   "margin_over_sd": 2.025151173850786,
+   "diff_over_sd": -0.42190649455224705
+  },
+  {
+   "measure": "em",
+   "sets": [
+    {
+     "set": "visitor_test",
+     "n": 595,
+     "ref": 42.016806722689076,
+     "new": 17.310924369747898,
+     "discordant": 181
+    }
+   ],
+   "diff": -24.705882352941178,
+   "ci95": [
+    -28.739495798319325,
+    -20.672268907563023
+   ],
+   "sd": 2.033867300604659,
+   "resamples": 10000,
+   "seed": 0,
+   "label": "#38 test, stream+emb - stream, visitor EM",
+   "margin": 2.0,
+   "margin_over_sd": 0.983348323366726,
+   "diff_over_sd": -12.147243994530145
+  },
+  {
+   "measure": "em",
+   "sets": [
+    {
+     "set": "probe",
+     "n": 314,
+     "ref": 11.464968152866243,
+     "new": 15.605095541401273,
+     "discordant": 35
+    }
+   ],
+   "diff": 4.140127388535031,
+   "ci95": [
+    0.6369426751592357,
+    7.961783439490445
+   ],
+   "sd": 1.86312664726714,
+   "resamples": 10000,
+   "seed": 0,
+   "label": "#38 test, stream+emb - stream, probe EM",
+   "margin": 0.0,
+   "margin_over_sd": 0.0,
+   "diff_over_sd": 2.2221395387199405
+  },
+  {
+   "measure": "dky",
+   "sets": [
+    {
+     "set": "visitor_test",
+     "n": 240,
+     "ref": 81.25,
+     "new": 84.16666666666667,
+     "discordant": 27
+    }
+   ],
+   "diff": 2.9166666666666665,
+   "ci95": [
+    -1.25,
+    7.083333333333333
+   ],
+   "sd": 2.1564292223305905,
+   "resamples": 10000,
+   "seed": 0,
+   "label": "#38 test, stream+emb - stream, does not know yet",
+   "margin": 2.0,
+   "margin_over_sd": 0.9274591437035307,
+   "diff_over_sd": 1.3525445845676487
+  },
+  {
+   "measure": "mem",
+   "sets": [
+    {
+     "set": "visitor_test",
+     "n": 240,
+     "ref": 11.666666666666666,
+     "new": 8.333333333333332,
+     "discordant": 28
+    }
+   ],
+   "diff": -3.3333333333333335,
+   "ci95": [
+    -7.5,
+    0.8333333333333334
+   ],
+   "sd": 2.194932995488174,
+   "resamples": 10000,
+   "seed": 0,
+   "label": "#38 test, stream+emb - stream, memory readout",
+   "margin": 2.0,
+   "margin_over_sd": 0.911189546155226,
+   "diff_over_sd": -1.5186492435920433
+  },
+  {
+   "measure": "em",
+   "sets": [
+    {
+     "set": "visitor_dev",
+     "n": 575,
+     "ref": 46.608695652173914,
+     "new": 22.26086956521739,
+     "discordant": 152
+    }
+   ],
+   "diff": -24.347826086956523,
+   "ci95": [
+    -28.000000000000004,
+    -20.695652173913043
+   ],
+   "sd": 1.899290347211268,
+   "resamples": 10000,
+   "seed": 0,
+   "label": "#38 dev, stream+emb - stream, visitor EM",
+   "margin": null
+  },
+  {
+   "measure": "em",
+   "sets": [
+    {
+     "set": "control",
+     "n": 80,
+     "ref": 70.0,
+     "new": 58.75,
+     "discordant": 9
+    }
+   ],
+   "diff": -11.25,
+   "ci95": [
+    -18.75,
+    -5.0
+   ],
+   "sd": 3.510172699631476,
+   "resamples": 10000,
+   "seed": 0,
+   "label": "#38 dev, stream+emb - stream, control EM",
+   "margin": 2.0,
+   "margin_over_sd": 0.5697725357530058,
+   "diff_over_sd": -3.2049705136106574
+  },
+  {
+   "measure": "dky",
+   "sets": [
+    {
+     "set": "visitor_dev",
+     "n": 240,
+     "ref": 83.75,
+     "new": 86.66666666666667,
+     "discordant": 19
+    },
+    {
+     "set": "control",
+     "n": 32,
+     "ref": 100.0,
+     "new": 100.0,
+     "discordant": 0
+    }
+   ],
+   "diff": 1.4583333333333333,
+   "ci95": [
+    -0.20833333333333334,
+    3.3333333333333335
+   ],
+   "sd": 0.8948301371999012,
+   "resamples": 10000,
+   "seed": 0,
+   "label": "#38 dev, stream+emb - stream, does not know yet (mean)",
+   "margin": 2.0,
+   "margin_over_sd": 2.235061065621227,
+   "diff_over_sd": 1.629732027015478
+  },
+  {
+   "measure": "mem",
+   "sets": [
+    {
+     "set": "visitor_dev",
+     "n": 240,
+     "ref": 9.166666666666666,
+     "new": 6.25,
+     "discordant": 21
+    },
+    {
+     "set": "control",
+     "n": 32,
+     "ref": 0.0,
+     "new": 0.0,
+     "discordant": 0
+    }
+   ],
+   "diff": -1.4583333333333333,
+   "ci95": [
+    -3.3333333333333335,
+    0.4166666666666667
+   ],
+   "sd": 0.9494353237456654,
+   "resamples": 10000,
+   "seed": 0,
+   "label": "#38 dev, stream+emb - stream, memory readout (mean)",
+   "margin": 2.0,
+   "margin_over_sd": 2.1065152622610444,
+   "diff_over_sd": -1.5360007120653447
+  },
+  {
+   "measure": "em",
+   "sets": [
+    {
+     "set": "visitor_test",
+     "n": 595,
+     "ref": 42.016806722689076,
+     "new": 42.18487394957983,
+     "discordant": 253
+    }
+   ],
+   "diff": 0.16806722689075632,
+   "ci95": [
+    -5.042016806722689,
+    5.378151260504202
+   ],
+   "sd": 2.6420424084061596,
+   "resamples": 10000,
+   "seed": 0,
+   "label": "#39 test, host - demo, visitor EM",
+   "margin": 0.0,
+   "margin_over_sd": 0.0,
+   "diff_over_sd": 0.06361261513290571
+  },
+  {
+   "measure": "em",
+   "sets": [
+    {
+     "set": "probe",
+     "n": 314,
+     "ref": 11.464968152866243,
+     "new": 14.331210191082802,
+     "discordant": 59
+    }
+   ],
+   "diff": 2.8662420382165608,
+   "ci95": [
+    -1.910828025477707,
+    7.643312101910828
+   ],
+   "sd": 2.4257970275790073,
+   "resamples": 10000,
+   "seed": 0,
+   "label": "#39 test, host - demo, probe EM",
+   "margin": 0.0,
+   "margin_over_sd": 0.0,
+   "diff_over_sd": 1.1815671326290338
+  },
+  {
+   "measure": "dky",
+   "sets": [
+    {
+     "set": "visitor_test",
+     "n": 240,
+     "ref": 81.25,
+     "new": 83.33333333333334,
+     "discordant": 59
+    }
+   ],
+   "diff": 2.083333333333333,
+   "ci95": [
+    -4.166666666666666,
+    8.333333333333332
+   ],
+   "sd": 3.203782047255342,
+   "resamples": 10000,
+   "seed": 0,
+   "label": "#39 test, host - demo, does not know yet",
+   "margin": 2.0,
+   "margin_over_sd": 0.6242621909044612,
+   "diff_over_sd": 0.6502731155254803
+  },
+  {
+   "measure": "mem",
+   "sets": [
+    {
+     "set": "visitor_test",
+     "n": 240,
+     "ref": 11.666666666666666,
+     "new": 24.583333333333332,
+     "discordant": 61
+    }
+   ],
+   "diff": 12.916666666666668,
+   "ci95": [
+    6.666666666666667,
+    19.166666666666668
+   ],
+   "sd": 3.150457987596203,
+   "resamples": 10000,
+   "seed": 0,
+   "label": "#39 test, host - demo, memory readout",
+   "margin": 2.0,
+   "margin_over_sd": 0.6348283353957684,
+   "diff_over_sd": 4.0999329994310045
+  },
+  {
+   "measure": "em",
+   "sets": [
+    {
+     "set": "visitor_dev",
+     "n": 575,
+     "ref": 46.608695652173914,
+     "new": 42.608695652173914,
+     "discordant": 211
+    }
+   ],
+   "diff": -4.0,
+   "ci95": [
+    -9.043478260869566,
+    0.8695652173913043
+   ],
+   "sd": 2.556022490802955,
+   "resamples": 10000,
+   "seed": 0,
+   "label": "#39 dev, host - demo, visitor EM",
+   "margin": null
+  },
+  {
+   "measure": "em",
+   "sets": [
+    {
+     "set": "control",
+     "n": 80,
+     "ref": 70.0,
+     "new": 21.25,
+     "discordant": 47
+    }
+   ],
+   "diff": -48.75,
+   "ci95": [
+    -61.25000000000001,
+    -36.25
+   ],
+   "sd": 6.566435194722602,
+   "resamples": 10000,
+   "seed": 0,
+   "label": "#39 dev, host - demo, control EM",
+   "margin": null
+  },
+  {
+   "measure": "dky",
+   "sets": [
+    {
+     "set": "visitor_dev",
+     "n": 240,
+     "ref": 83.75,
+     "new": 88.33333333333333,
+     "discordant": 55
+    }
+   ],
+   "diff": 4.583333333333333,
+   "ci95": [
+    -1.25,
+    10.416666666666668
+   ],
+   "sd": 3.0637767269344995,
+   "resamples": 10000,
+   "seed": 0,
+   "label": "#39 dev, host - demo, does not know yet",
+   "margin": null
+  },
+  {
+   "measure": "mem",
+   "sets": [
+    {
+     "set": "visitor_dev",
+     "n": 240,
+     "ref": 9.166666666666666,
+     "new": 20.833333333333336,
+     "discordant": 50
+    }
+   ],
+   "diff": 11.666666666666666,
+   "ci95": [
+    5.833333333333333,
+    17.5
+   ],
+   "sd": 2.9109939357760553,
+   "resamples": 10000,
+   "seed": 0,
+   "label": "#39 dev, host - demo, memory readout",
+   "margin": null
+  }
+ ]
+}

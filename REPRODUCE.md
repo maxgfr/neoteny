@@ -141,6 +141,8 @@ L="uv run scripts/launch.py"                                              # in z
 | 22 | SmolLM2 host (#39) | `host_prep.py`, `demo_gestate.py`, `demo_eval.py`, `thresholds.py`, `demo_cold_start.py`, `host_export.py` | `b03227a`, `910d45a`, `f06b6b4`, `2206abd` | l4x1, cpu-upgrade | 96 min on l4x1 | $1.33 | `runs/host*/`; `poucet` `exploratory/host-smollm2/` |
 | 23 | dataset backup and recreation (#3) | `world_recreate.py` | this closure | cpu-basic | < 1 min | < $0.01 | a private backup (the maintainer's); `maxgfr/neoteny-world` @ `47c3508f` |
 | 24 | three bugs (#47): τ_open and the day constants on a clean null (canonical base, demo build), G0 through the day path | `thresholds.py`, `g0_day.py` | `068ceeb` | cpu-upgrade | 441 s, 440 s, 118 s | < $0.01 | `runs/thr-47/` (= `prereg/gates.rederived-47.yaml`), `runs/demo-thr-47/`, `runs/g0-day-47/` |
+| 25 | pilot v2 (#48, item 5; `prereg/prereg-v2.md`) and the night's learning rate over 4 nights (#48, item 1) | `pilot.py`, `pilot_x_report.py`, `m5a.py` | `5d6f39f`, `dc98f71` | cpu-upgrade + 16 a10g-small night jobs; a10g-small | 2.2 h; 4,575 s | $2.33; $1.27 | `runs/pilot-v2/`, `runs/lr-sweep/` |
+| 26 | #48, final pass: the rank-64 night of M3b with the exact LoRA commit; the demo constants on a clean null (dev, then test once) | `fold_dose.py`, `demo_chat.py` | `a20142b`; `c689824`, `78b1874` | a10g-small; cpu-upgrade | 295 s; 711 s (4 dev), 626 s (2 test) | $0.08; < $0.01 | `runs/m3b-lora47/`, `runs/demo/issue48/` |
 
 Commands. Steps 1–9 as run (full commits):
 
@@ -225,6 +227,39 @@ $L jobs/thresholds.py --ref 068ceeb1996e880e8ffb7915f67c1b62b73edd16 --timeout 4
 $L jobs/g0_day.py --ref 068ceeb1996e880e8ffb7915f67c1b62b73edd16 --detach -- --gates /mnt/runs/thr-47/gates.derived.yaml \
   --gates-sha256 9a30b4dedebaaa65a2d894e48b5baaa86cc4c926405253771316bfaaef49a371 \
   --tau-open derived 0.6441469490528107 0.878724992275238 -1 --out /mnt/runs/g0-day-47
+# 25. issue #48, items 5 and 1 (G47 = the gates file of step 24)
+G47="--ckpt /mnt/runs/g0/seed0/base.q8_0.gguf --gates /mnt/runs/thr-47/gates.derived.yaml \
+  --gates-sha256 9a30b4dedebaaa65a2d894e48b5baaa86cc4c926405253771316bfaaef49a371"
+$L jobs/pilot.py --ref 5d6f39fae1c909c1e009558e43d21f79b0673f1c --detach --name pilot-v2-seed0 -- --run pilot-v2/seed0 $G47 \
+  --recipe x --guard-em 0 --guard-blimp 0 --day-human dev_disjoint --arms "A,B,B',C" --nights 8 --eval-nights 1,2,4,8 --views 24 \
+  --steps 400 --capacity full --seed 0 --procs 4 --night-runner hf --night-flavor a10g-small --night-procs 4 --night-timeout 60m   # and seed 1
+$L jobs/pilot_x_report.py --ref dc98f713c198c7e33f62dccbc16fe7cc7e9c86fc -- --runs /mnt/runs/pilot-v2/seed0 /mnt/runs/pilot-v2/seed1 \
+  --arms "A,B,B',C" --night 8 --eval-nights 1,2,4,8 --out /mnt/runs/pilot-v2/report.json
+$L jobs/m5a.py --ref dc98f713c198c7e33f62dccbc16fe7cc7e9c86fc --timeout 120m --detach --name lr-sweep -- --run lr-sweep --mode grid $G47 \
+  --configs V24_s400_full_stored_b0.5_sh0.25 --seeds 0 --nights 4 --ppl-raw --commit-scales 1 0.75 0.5 0.375 0.25 \
+  --variants LR5e-5:lr=5e-5 LR1e-4:lr=1e-4 LR2e-4:lr=2e-4 LR5e-4:lr=5e-4 LR1e-3:lr=1e-3
+# 26. issue #48, final pass (the paired bootstrap of item 3 runs on the rows, without a job:
+#     scripts/paired_bootstrap.py margins / rule, docs/DEMO-BUILD.md sections 9 and 10)
+$L jobs/fold_dose.py --ref a20142b214d1b9f85e5a7ece264ff09e83ec72aa --mode image --timeout 12m --detach -- --run m3b-lora47 --grid m3b \
+  --ckpt /mnt/runs/g0/seed0/base.q8_0.gguf --gates /mnt/runs/thr/gates.derived.yaml --gates-sha256 $DER --views 8 --steps 400 \
+  --capacity rank64 --replay none stored generative --beta-canon 0.5 2 --canon-share 0.25 --only V8_s400_rank64_none \
+  V8_s400_rank64_stored_b2_sh0.25 V8_s400_rank64_generative_b0.5_sh0.25 V8_s400_rank64_generative_b2_sh0.25
+R=c689824dbf2debae1f821f426375b0f0fced746c; RAW=https://raw.githubusercontent.com/maxgfr/neoteny/$R
+C="--gates $RAW/docs/demo/gates.demo-47.yaml --gates-sha256 326a6b0b9304c20931d5112d0e963b031f52d821b08616303964e1a1070b44a7"
+M="--manifest $RAW/web/public/manifest.json --tau-emb 0.4977132932001571"
+$L jobs/demo_chat.py --ref $R --mode image -- --stage dev --configs stream,chat --out /mnt/runs/demo/issue48/dev/current $M \
+  --w3 $RAW/web/tests/fixtures/gates.json
+$L jobs/demo_chat.py --ref $R --mode image -- --stage dev --configs stream --out /mnt/runs/demo/issue48/dev/cand-any $M $C --tau-open=-1
+$L jobs/demo_chat.py --ref $R --mode image -- --stage dev --configs stream --out /mnt/runs/demo/issue48/dev/cand-one $M $C \
+  --tau-open=0.6813702583312988
+$L jobs/demo_chat.py --ref $R --mode image -- --stage dev --configs stream,chat --out /mnt/runs/demo/issue48/dev/cand $M $C \
+  --tau-open=0.5788248479366302 --w3 $RAW/web/tests/fixtures/gates.json
+R=78b187428938a1098185c64b4461d3a0c372b0f5; RAW=https://raw.githubusercontent.com/maxgfr/neoteny/$R
+$L jobs/demo_chat.py --ref $R --mode image -- --stage test --configs stream,chat --out /mnt/runs/demo/issue48/test/current \
+  --manifest $RAW/web/public/manifest.json
+$L jobs/demo_chat.py --ref $R --mode image -- --stage test --configs stream,chat --out /mnt/runs/demo/issue48/test/cand \
+  --manifest $RAW/web/public/manifest.json --gates $RAW/docs/demo/gates.demo-47.yaml \
+  --gates-sha256 e3324df50ccba4a79212735ec0a3ab5bd2ede15dc899d83a1228e1ce95c96803
 ```
 
 `<closure commit>`: the merge of issue #3 into `main`. The jobs of steps 10–22 read the dataset at a

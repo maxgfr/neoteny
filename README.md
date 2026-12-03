@@ -12,6 +12,14 @@ knowledge. It is not an assistant.
 [`docs/REPORT.md`](docs/REPORT.md); how to redo every step from zero, with every revision pinned, is
 in [`REPRODUCE.md`](REPRODUCE.md).
 
+In short: the reading gate G0 passes. Through the day path the page runs, at the registered τ_open
+rule on a clean null (0.694), Poucet reads **82.8%** of questions about facts it was told (G0 as
+registered, read on the top 4 pebbles with no threshold: 84.4%). The pre-registered fold gate G1
+failed. One night with canon replay at a = ½ keeps canon, but canon still erodes over several
+nights. Whether earned relief is the better choice of what to fold is not separated under the
+registered rule. The report classes every negative as touching the idea, a setting never
+explored, or a measurement artefact (issues #47 and #48).
+
 The authoritative specification is [`docs/SPEC.md`](docs/SPEC.md). Implementation notes on the
 specification are in [`docs/SPEC-NOTES.md`](docs/SPEC-NOTES.md); data provenance is in
 [`docs/DATA.md`](docs/DATA.md); Mac-side gate results are in [`docs/M0.md`](docs/M0.md); the
