@@ -2,7 +2,7 @@
 # requires-python = ">=3.11"
 # dependencies = [
 #   "neoteny @ https://github.com/maxgfr/neoteny/archive/NEOTENY_COMMIT.zip",
-#   "transformers==5.12.1",
+#   "transformers==5.25.1",
 # ]
 #
 # [tool.hf-jobs]
@@ -37,7 +37,7 @@ from pathlib import Path
 MODEL = "LiquidAI/LFM3-1.7B-Base"
 REVISION = "52affabf8b04f9e77dda82287582feff984472a0"
 LICENSE = "LFM Open License v1.0 (LICENSE of the model repository at the revision)"
-TRANSFORMERS = "5.12.1"
+TRANSFORMERS = "5.25.1"
 NOTE = ("exploratory: issue #5 (docs/PARENT.md), outside the pre-registration; the parent's losses on the events "
         "of pilot v2's days, no parent text generated, nothing trained")
 

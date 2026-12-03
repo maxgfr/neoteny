@@ -33,8 +33,10 @@ SPEC §2.8 names LFM3-1.7B. It exists on the Hub (Liquid AI, October 2026). It i
 pre-trained form, **`LiquidAI/LFM3-1.7B-Base`, revision `52affabf8b04f9e77dda82287582feff984472a0`**:
 the same architecture and weights family as `LiquidAI/LFM3-1.7B` before post-training, which is the
 form whose loss on raw text means "how predictable is this text"; the chat-tuned form's loss on
-raw text also reflects its chat format. It runs through `transformers` 5.12.1 with the model's own
-code (`trust_remote_code`, pinned with the revision).
+raw text also reflects its chat format. It runs through `transformers` 5.25.1 with the model's own
+code (`trust_remote_code`, pinned with the revision). (This plan first named 5.12.1, the version in
+the model's `config.json`; a check job on 12 events, before any statistic was read, showed that
+the model's code imports a function 5.12.1 does not have.)
 
 **Licence ruling (the question SPEC §2.8 left open).** Both forms are under the **LFM Open License
 v1.0** (`LICENSE` of the repository at that revision). It grants a perpetual, worldwide, no-charge
