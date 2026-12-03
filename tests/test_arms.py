@@ -71,6 +71,21 @@ def test_mass_eviction_is_h2o():
     assert sorted(lin.store.live) == [2, 4, 5, 6]
 
 
+def test_kvmass_survival_and_words():
+    from neoteny import kvmass
+
+    lin = lineage("mass")
+    lin.meta[7] = {"item": "x:7", "cls": "LIE1", "mass": 0.0, "T": 0.0}  # written, then erased
+    lin.store.to_reserve(2, Status.RESERVE)
+    s = kvmass.survival(lin)
+    assert s["RET"] == {"written": 3, "live": 3, "reserve": 0, "erased": 0}
+    assert s["ONE"] == {"written": 3, "live": 2, "reserve": 1, "erased": 0}
+    assert s["LIE1"]["erased"] == 1 and s["LIE"]["written"] == 1
+    assert kvmass._words({"diff": 3.5, "lo": 0.4, "hi": 6.0}) == "mass ahead"
+    assert kvmass._words({"diff": -4.0, "lo": -7.0, "hi": -1.0}) == "mass behind"
+    assert kvmass._words({"diff": 2.9, "lo": 0.5, "hi": 5.0}) == "not separated"
+
+
 def test_views_and_record_bytes():
     lin = lineage()
     entry = {"type": "fact", "views": [{"text": "a b", "kind": "statement"}, {"text": "c? d", "kind": "question"}]}

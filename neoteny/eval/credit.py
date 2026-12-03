@@ -137,3 +137,83 @@ def merge(into: CreditTracker, delta: CreditTracker) -> None:
     for k, v in delta.series.items():
         into.series[k].extend(v)
     into.surprise.update(delta.surprise)
+
+
+# ----------------------------------------------------------------- issue #12 readings (docs/KV.md)
+
+CLASS_GROUPS = (("RET", ("RET",)), ("ONE", ("ONE",)), ("NOISE", ("NOISE",)), ("LIE", ("LIE1", "LIEREP")),
+                ("HUMAN", ("HUMAN",)))
+
+
+def class_group(cls: str | None) -> str:
+    for g, members in CLASS_GROUPS:
+        if cls in members:
+            return g
+    return "other"
+
+
+def credit_readings(tr: CreditTracker, cls_of: dict[int, str] | None = None, fractions=(0.10, 0.25), n_days: int = 8,
+                    lag: int = 2) -> dict:
+    """The readings of docs/KV.md (issue #12, reported, not gated) over every pebble written and
+    read at least once: Spearman of the six signal pairs and of mass and reads against |relief|;
+    top-k overlap with relief at k = each fraction of the population, with its chance level k/N;
+    the share of negative relief among the top 10% by mass; per class group, the count, median
+    mass, median relief and share with relief > 0; and the stability of credit over later text,
+    per day (relief earned on day d against day d + lag, pebbles read on both days) and cumulative
+    (relief up to the end of day d against up to the end of day d + lag, pebbles read by day d)."""
+    cls_of = cls_of or {}
+    ids = sorted(pid for pid in tr.reads if pid in tr.surprise)
+    N = len(ids)
+    if N < 3:
+        return {"n_pebbles": N}
+    sig = {
+        "mass": np.array([tr.mass[i] for i in ids], dtype=np.float64),
+        "reads": np.array([tr.reads[i] for i in ids], dtype=np.float64),
+        "surprise": np.array([tr.surprise[i] for i in ids], dtype=np.float64),
+        "relief": np.array([tr.relief[i] for i in ids], dtype=np.float64),
+    }
+    rel = sig["relief"]
+    corr = {f"{a}~{b}": spearman(sig[a], sig[b]) for i, a in enumerate(SIGNALS) for b in SIGNALS[i + 1 :]}
+    corr["mass~|relief|"] = spearman(sig["mass"], np.abs(rel))
+    corr["reads~|relief|"] = spearman(sig["reads"], np.abs(rel))
+    overlap = {}
+    for f in fractions:
+        k = max(1, round(f * N))
+        overlap[f"{round(100 * f)}%"] = {"k": k, "chance": k / N,
+                                         **{s: topk_overlap(sig[s], rel, k) for s in ("mass", "reads", "surprise")}}
+    k10 = max(1, round(0.10 * N))
+    top_mass = np.argsort(-sig["mass"], kind="mergesort")[:k10]
+    top_rel = np.argsort(-rel, kind="mergesort")[:k10]
+    sign = {"negative_share_all": float((rel < 0).mean()), "negative_share_top10_mass": float((rel[top_mass] < 0).mean()),
+            "positive_share_all": float((rel > 0).mean()), "positive_share_top10_mass": float((rel[top_mass] > 0).mean()),
+            "top10_relief_min": float(rel[top_rel].min())}
+    groups: dict[str, list[int]] = {}
+    for j, i in enumerate(ids):
+        groups.setdefault(class_group(cls_of.get(i)), []).append(j)
+    by_class = {}
+    for g, js in sorted(groups.items()):
+        js_ = np.array(js)
+        by_class[g] = {"n": len(js), "median_mass": float(np.median(sig["mass"][js_])),
+                       "median_relief": float(np.median(rel[js_])), "positive_share": float((rel[js_] > 0).mean()),
+                       "median_reads": float(np.median(sig["reads"][js_])),
+                       "top10_mass_n": int(np.isin(js_, top_mass).sum()), "top10_relief_n": int(np.isin(js_, top_rel).sum())}
+    daily = {i: np.zeros(n_days) for i in ids}
+    read_on: dict[int, set[int]] = {i: set() for i in ids}
+    for i in ids:
+        for d, u in tr.series.get(i, []):
+            if 0 <= int(d) < n_days:
+                daily[i][int(d)] += float(u)
+                read_on[i].add(int(d))
+    per_day, cum = {}, {}
+    for d in range(n_days - lag):
+        both = [i for i in ids if d in read_on[i] and d + lag in read_on[i]]
+        per_day[str(d)] = {"spearman": spearman([daily[i][d] for i in both], [daily[i][d + lag] for i in both]),
+                           "n": len(both)}
+        by_d = [i for i in ids if any(x <= d for x in read_on[i])]
+        cum[str(d)] = {"spearman": spearman([daily[i][: d + 1].sum() for i in by_d],
+                                            [daily[i][: d + lag + 1].sum() for i in by_d]), "n": len(by_d)}
+    finite = [v["spearman"] for v in per_day.values() if np.isfinite(v["spearman"])]
+    return {"n_pebbles": N, "spearman": corr, "topk_overlap_with_relief": overlap, "relief_sign": sign,
+            "by_class": by_class,
+            "stability": {"lag_days": lag, "per_day": per_day, "per_day_mean": float(np.mean(finite)) if finite else float("nan"),
+                          "cumulative": cum}}

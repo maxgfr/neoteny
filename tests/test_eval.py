@@ -5,7 +5,7 @@ import torch
 
 from neoteny.eval import calibration as cal
 from neoteny.eval.bootstrap import holm, paired_bootstrap, ratio_rule
-from neoteny.eval.credit import CreditTracker, measure, merge, spearman, topk_overlap
+from neoteny.eval.credit import CreditTracker, class_group, credit_readings, measure, merge, spearman, topk_overlap
 from neoteny.eval.metrics import em
 
 
@@ -69,3 +69,33 @@ def test_credit_measurement():
     merge(t2, t)
     assert t2.relief == t.relief and t2.series[1] == t.series[1]
     assert CreditTracker.from_dict(t.to_dict()).relief == t.relief
+
+
+def test_credit_readings_of_issue_12():
+    class Rep:
+        def __init__(self, wrote=None, g=0.0, mass=None, relief=None):
+            self.wrote, self.surprise = wrote, g
+            self.pebble_mass, self.pebble_relief = mass or {}, relief or {}
+
+    t = CreditTracker()
+    n = 20
+    for pid in range(1, n + 1):
+        t.update(Rep(wrote=pid, g=float(pid)), 0)
+    for d in range(5):
+        # mass rises with the id; relief is +id for odd ids and -id for even ids, the same every day
+        t.update(Rep(mass={p: 0.1 * p for p in range(1, n + 1)},
+                     relief={p: float(p if p % 2 else -p) for p in range(1, n + 1)}), d)
+    cls = {p: ("RET" if p % 2 else "LIEREP") for p in range(1, n + 1)}
+    r = credit_readings(t, cls, fractions=(0.10, 0.25), n_days=5, lag=2)
+    assert r["n_pebbles"] == n
+    assert r["spearman"]["mass~|relief|"] > 0.99 and abs(r["spearman"]["mass~relief"]) < 0.2
+    o = r["topk_overlap_with_relief"]
+    assert o["10%"]["k"] == 2 and o["25%"]["k"] == 5 and abs(o["25%"]["chance"] - 0.25) < 1e-12
+    assert o["10%"]["mass"] == 0.5  # top 2 by mass: 20 (relief -20) and 19 (relief +19, top by relief)
+    assert r["relief_sign"]["negative_share_all"] == 0.5 and r["relief_sign"]["negative_share_top10_mass"] == 0.5
+    assert r["by_class"]["RET"]["positive_share"] == 1.0 and r["by_class"]["LIE"]["positive_share"] == 0.0
+    st = r["stability"]
+    assert set(st["per_day"]) == {"0", "1", "2"} and st["per_day"]["0"]["n"] == n
+    assert st["per_day_mean"] > 0.99 and st["cumulative"]["2"]["spearman"] > 0.99
+    assert class_group("LIE1") == "LIE" and class_group("BOILER") == "other"
+    assert credit_readings(CreditTracker())["n_pebbles"] == 0
