@@ -245,10 +245,14 @@ By typing style on the visitor test frames (day path): careful 39.3%, quick 43.9
   section.
 - Page (`web/`): the model source is a setting (`?model=demo|canonical`, Settings → Model, saved in
   `localStorage`); the default is the demo build, read from `web/public/manifest.json` with its day
-  constants; the canonical base's manifest is `web/public/manifest-canonical.json`, unchanged. The
+  constants; the canonical base's manifest is `web/public/manifest-canonical.json`. Since issue #47
+  its day constants are those of `prereg/gates.rederived-47.yaml` (the registered rule on a clean
+  null: τ_open 0.6944, ε 0.208, write percentile 0.12, E_cap 54.0, θ_h 0.475; the registered
+  `prereg/gates.derived.yaml` is unchanged). The
   first screen says which model runs and that the demo build is exploratory and not pre-registered;
   the footer names the model repository and file. The browser gates of M6 (`web/tests/gates.spec.ts`)
-  keep reading the canonical base (`model=canonical`), so their recorded numbers stay comparable.
+  keep reading the canonical base (`model=canonical`); their recorded numbers (docs/M6.md) and the
+  PyTorch counts of `web/tests/fixtures/gates.json` were taken with the registered constants.
   A stored `store.pbs` written with the other model is re-keyed on load (the engine compares the
   base hash).
 - First screen: one line with the build's numbers (about 42% of held-out visitor-style questions
