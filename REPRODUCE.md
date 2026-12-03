@@ -21,7 +21,7 @@ and fixture-size dry runs.
 | Host of issue #39 | `HuggingFaceTB/SmolLM2-135M` | `93efa2f097d58c2a74874c7e644dbc9b0cee75a2` |
 | Embedding of chat by meaning | `minishlab/potion-base-8M` | `bf8b056651a2c21b8d2565580b8569da283cab23` |
 | Job image (`--mode image`) | `pytorch/pytorch:2.15.0-cuda13.2-cudnn9-runtime` | torch 2.15.0+cu132 |
-| webslm | npm `webslm` | 0.2.0 (`web/package-lock.json`) |
+| webslm | npm `webslm` | 0.5.0 (`web/package-lock.json`) |
 | Python and JS dependencies | `uv.lock`, `web/package-lock.json` | as committed |
 
 ## 2. Environment
