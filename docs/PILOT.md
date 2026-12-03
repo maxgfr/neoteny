@@ -26,6 +26,9 @@ whichever way it goes.
 > above is rewritten. The rule holds the number of folds, not what the arms spend on canon. Read at
 > a canon cost of 6 points, fixed by the issue before the reading, v2 is still *not separated*:
 > A leads B′ by +3.5 and +2.4 points and C by +7.3 and +2.0, under 3 points on seed 1.
+>
+> **Pilot v3 at equal canon spend (issue #54), at the end of this file**: pre-registered
+> (`prereg/prereg-v3.md`) and ready to launch with arm A-u; not run: awaiting budget.
 
 **Against the hypothesis, in this pilot: recurrence (B′) is ahead of earned relief (A).** Under the
 rule written before the jobs, B′ leads A on closed-book EM on RET at night 8 by 6.1 and 7.0 points
@@ -672,11 +675,12 @@ Next to the three verdicts (#37 *against*, #42 *supported*, v2 *not separated*):
   issue's other point stands: the dose was never varied (A-u was never run), and the readings above
   do not touch it.
 
-## Proposed: pilot v3 at equal canon spend (issue #54, not run)
+## Pilot v3 at equal canon spend (issue #54): ready, not run (awaiting budget)
 
-**Not run, for budget.** The project has about $0.85 left of its $20 cap, and issue #5 needs most
-of it. This specifies the run so that it can be launched as written if a budget is found. It would
-be written and committed as `prereg/prereg-v3.md`, with its sha256, before any job.
+**Not run: awaiting budget.** The project has about $0.80 left of its $20 cap (`docs/REPORT.md`,
+"Spend"), less than one seed of this run, so the owner must raise the cap first. Everything else is
+done: the plan was written and committed before any job as `prereg/prereg-v3.md` (commit
+`9dfd787`, sha256 `26b5cd51e0bd7bec4a1da47580e0259b05a78e73d243538540bdd75cfbdcfb68`), and the code it needs is in `main`, tested.
 
 **Changes from v2 (`prereg/prereg-v2.md`), and nothing else:**
 1. **Arms A, A-u, B′ and C.** A-u is A's selection (eligible by earned returns, ranked by E) with a
@@ -685,20 +689,43 @@ be written and committed as `prereg/prereg-v3.md`, with its sha256, before any j
    explanation, the dose ∝ min(E, E_cap) concentrates each night on a few pebbles, which the canon
    check scales down. Then A-u keeps A's purity (RET share of folds) with C's commit scales. Under
    the second, RET facts cost more canon than noise and human lines. Then A-u pays like A.
-2. **The primary reading is the frontier at a canon cost fixed in advance, not a guard.** RET
-   closed-book EM at a canon cost of **6 points**, read as above (first crossing, straight line
-   between consecutive evaluation nights), with the paired bootstrap over RET items and canon facts
-   (10,000 draws) and the rule of this file (ahead: ≥ 3 points with the interval above 0 on both
-   seeds). An arm that does not reach 6 points by night 8 is reported at night 8 with its cost, and
-   its comparisons count as *not separated*. Two changes make this reading exact:
-   - the evaluation writes canon per fact (`old_abilities` rows next to `eval_NNNN_rows.json`), so
-     that the bootstrap resamples the facts, not a coupling;
-   - the evaluation runs on **every** night (1–8), so that the line is drawn between consecutive
-     nights.
-   Both are code changes, made and tested at fixture size before the plan is committed.
+2. **The primary reading is the curve at a canon cost fixed in advance, not a guard**, with an
+   evaluation after **every** night (`--eval-nights all`) and **canon EM per fact** saved at every
+   evaluation, so that the line is drawn between consecutive nights and the bootstrap resamples the
+   canon facts, not a coupling.
 3. **Secondary** (reported, no gate): RET closed EM at night 8 under v2's rule (the reading of the
-   three pilots), RET at 4 and 8 points, RET probes gained per pebble folded and per point of canon,
-   nights rejected and committed scales, and A − A-u at 6 points (the dose).
+   three pilots), RET at 4 and 8 points, RET probes gained per pebble folded, RET per point of
+   canon, the RET share of the folds, nights rejected and committed scales, and the dose readings.
+
+The primary reading and its rule, word for word from `prereg/prereg-v3.md`:
+
+- **Canon cost** of an arm at a night: canon EM of the gestation checkpoint minus the arm's, in
+  points, on the 200 canon facts the evaluation reads, both read in the same evaluation.
+- **The curve**: per arm and seed, canon cost against RET closed-book EM (probe-weighted), at night
+  0 (the gestation checkpoint: cost 0, its own RET EM) and after every night 1–8.
+- **The reading**: RET closed-book EM at a canon cost of **6 points**, fixed in advance (issue #54),
+  not tuned. Along the curve, the first night whose cost reaches 6 points is joined to the night
+  before it by a straight line, and RET is read where that line crosses 6 points. An arm whose cost
+  does not reach 6 points by night 8 has no reading: it is reported at night 8 with its RET and its
+  cost, and every comparison it enters counts as *not separated*.
+- **Intervals**: 10,000 bootstrap draws per seed (numpy seed 0). Each draw resamples the RET items
+  (probe-weighted, as the registered pilot's bootstrap) and the 200 canon facts independently,
+  rebuilds every curve and reads it at 6 points again. The arms of a seed are paired on the same
+  draws. The 95% interval of an arm's reading, or of the difference between two arms, is the 2.5th
+  to 97.5th percentile over the draws in which the arm (for a difference, both arms) reaches 6
+  points; the share of those draws is reported.
+- **Comparisons**: every pair of A, A-u, B′ and C. An arm is **ahead** of another when, on **both**
+  seeds, it leads by at least 3 points and the interval lies above 0; **behind** symmetrically;
+  otherwise the two are **not separated**.
+- **Verdict on the hypothesis**: *supported* if A is ahead of B′; *against* if B′ is ahead of A;
+  *not separated* otherwise. Each arm is also read against the random floor C with the same rule.
+- **The dose**: A against A-u with the same rule, reported next to the verdict and not part of it
+  (SPEC §4, the gates table: "H1 dose | A − A-u | reported, two-sided, no gate").
+- **Seed 0 alone** (the fallback, if only seed 0 is funded or if seed 1 is stopped by the budget
+  rule below): the rule needs both seeds, so it gives no verdict. The readings, the per-seed
+  differences and their intervals are reported, and the run is recorded as a pilot of the pilot.
+- The claim is limited to this pilot: one base, one stream and its RET items, two night seeds, 8
+  nights, 200 canon facts; nothing here is a confirmatory test of H1.
 
 **Why the frontier and not the absolute guard of issue #36** (`--guard-em`, one budget for every
 arm):
@@ -716,17 +743,47 @@ arm):
 Fisher anchor off), M = 48, V = 24, 400 steps, seeds 0 and 1, 8 nights, τ_open = 0.6944 and the day
 constants of `prereg/gates.rederived-47.yaml` (sha256 `9a30b4de…a371`), `--day-human dev_disjoint`.
 
-**Cost**, at v2's measured cost ($2.33 for two seeds: $0.13 of drivers and $2.20 of night jobs):
-about **$1.2 for seed 0 only** and **$2.4 for both seeds**. Evaluating every night adds four
-evaluations per lineage, about 10% more night-job time, so budget $1.3 and $2.6. Seed 0 alone would
-be a pilot of the pilot. The rule needs both seeds.
+**What the code adds** (issue #54, section 3; the defaults are unchanged, so the commands of #37,
+#42 and v2 run as they ran):
+- every evaluation of `neoteny.pilot` also writes `eval_NNNN_canon.json`: per canon fact, 1 or 0
+  now and for the gestation checkpoint. Their means are the canon EMs of `eval_NNNN.json`, which
+  are computed as before;
+- `--eval-nights all` (`jobs/pilot.py`, `jobs/pilot_x_report.py`) evaluates after every night; the
+  default stays `1,2,4,8,10`;
+- A-u runs in the pilot like any arm (`--arms "A,A-u,B',C"`); on night 1 it shares its day pass
+  with the other lineages, which all start empty;
+- `jobs/pilot_x_report.py` embeds, when the canon files exist, the per-item RET and per-fact canon
+  outcomes of every evaluation night (`frontier_data`, `neoteny.pilotx.frontier_data`); the reports
+  of #37, #42 and v2 have no such files and are unchanged;
+- `scripts/pilot_frontier.py` (numpy only) reads that `report.json` and writes the curves, the
+  readings at 6, 4 and 8 points, the pairwise rule, the verdicts and the secondary readings.
+
+Tests: `tests/test_pilot_frontier.py` checks the reading on synthetic reports (the interpolation,
+an arm that does not reach the cost, both seeds and one seed). `tests/test_pilot_v3.py` runs the
+whole pipeline end to end at fixture size in CI's python job: the driver with each night and its
+evaluation in a process of its own, the four arms, every night evaluated, canon per fact checked
+against the canon EM, the report and the reading. No job was run on HF for it.
+
+**Cost**, from v2's measured cost ($2.33 for two seeds: $0.13 of drivers and $2.20 of night jobs,
+a10g-small at $1.00/h). In v2's `progress.json`, the night jobs that evaluated (nights 2, 4, 8) took
+497–520 s and the others (nights 3, 5, 6, 7) 420–434 s, so an evaluation of four arms adds about 80
+s; four more per seed add about $0.09. About **$1.3 for seed 0** and **$2.6 for both seeds**, with
+a spend cap of $1.40 and $2.80. Seed 0 alone is the stated fallback: a pilot of the pilot, with no
+verdict, because the rule needs both seeds.
+
+Launch (**not run: awaiting budget**), at the commit of the plan; one command for both drivers,
+then the report once both have ended:
 
 ```sh
-# after prereg/prereg-v3.md is committed at <commit>; the same with --run pilot-v3/seed1 --seed 1
-uv run scripts/launch.py jobs/pilot.py --ref <commit> --detach --name pilot-v3-seed0 -- --run pilot-v3/seed0 \
-  --ckpt /mnt/runs/g0/seed0/base.q8_0.gguf --gates /mnt/runs/thr-47/gates.derived.yaml \
-  --gates-sha256 9a30b4dedebaaa65a2d894e48b5baaa86cc4c926405253771316bfaaef49a371 --day-human dev_disjoint \
-  --recipe x --guard-em 0 --guard-blimp 0 --arms "A,A-u,B',C" --nights 8 --eval-nights 1,2,3,4,5,6,7,8 \
-  --views 24 --steps 400 --capacity full --seed 0 --procs 4 \
-  --night-runner hf --night-flavor a10g-small --night-procs 4 --night-timeout 60m
+for s in 0 1; do uv run scripts/launch.py jobs/pilot.py --ref 9dfd787ac9ed018627b53e80d43fb00b6005a6bd --detach --name pilot-v3-seed$s -- \
+  --run pilot-v3/seed$s --ckpt /mnt/runs/g0/seed0/base.q8_0.gguf --gates /mnt/runs/thr-47/gates.derived.yaml \
+  --gates-sha256 9a30b4dedebaaa65a2d894e48b5baaa86cc4c926405253771316bfaaef49a371 \
+  --recipe x --guard-em 0 --guard-blimp 0 --day-human dev_disjoint --arms "A,A-u,B',C" --nights 8 --eval-nights all \
+  --views 24 --steps 400 --capacity full --seed $s --procs 4 \
+  --night-runner hf --night-flavor a10g-small --night-procs 4 --night-timeout 60m; done
+# seed-0 fallback: the loop over "0" only, and --runs with seed0 only. Then, once the drivers have ended:
+uv run scripts/launch.py jobs/pilot_x_report.py --ref 9dfd787ac9ed018627b53e80d43fb00b6005a6bd -- --runs /mnt/runs/pilot-v3/seed0 /mnt/runs/pilot-v3/seed1 \
+  --arms "A,A-u,B',C" --night 8 --eval-nights all --out /mnt/runs/pilot-v3/report.json
+hf cp hf://buckets/maxgfr/neoteny/runs/pilot-v3/report.json <report.json>
+uv run --no-project --with numpy python scripts/pilot_frontier.py --report <report.json> --out docs/pilot/v3.json
 ```

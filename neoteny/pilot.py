@@ -4,7 +4,9 @@ For each night n = 1..N (day d = n − 1):
 1. **Day.** Lineages whose state (store, ledger, habit) and day policy are identical share one
    day pass (`arms.day_key`); the unique passes run in parallel and are copied to their arms.
 2. **Night.** Every trained arm selects, folds, commits or rejects, and releases (neoteny.night).
-3. **Evaluation** on the evaluation nights (pilot: 1, 2, 4, 8, 10), every arm (§5.3).
+3. **Evaluation** on the evaluation nights (pilot: 1, 2, 4, 8, 10; `parse_eval_nights` "all": every
+   night), every arm (§5.3). Besides ``eval_NNNN.json`` and its per-probe rows, each evaluation
+   writes ``eval_NNNN_canon.json``: canon EM per fact, now and for the gestation checkpoint (issue #54).
 4. ``progress.json`` records n; a killed job restarts at n + 1 from the saved lineages.
 
 The day passes run on the CPU and the nights and evaluations on the GPU, so the two halves can run
@@ -56,6 +58,7 @@ from neoteny.habit import Habit, bare_copy
 from neoteny.jobsutil import (Timer, available_cpus, day_constants, gates_for_job, kill_requested, load_base, load_data, load_pickle, maybe_kill,
                               save_pickle, write_json)
 from neoteny.night import Night, NightConfig, SuiteItems, View
+from neoteny.pilotx import parse_eval_nights  # noqa: F401  (re-exported for jobs/pilot.py)
 from neoteny.store import Flag, Store
 from neoteny.world.frames import render, split_question
 
@@ -390,7 +393,8 @@ def eval_task(a: PilotArgs, arm: str, n: int) -> dict:
         habit.load_state(lin.habit)
     ev = ctx["eval"]
     old = old_abilities(m, ctx["data"].tok, habit, ev["canon"], ev["blimp"], ev["cloze"], ev["ppl"], ctx["base"].cfg.context,
-                        ctx["data"].newline, ppl_raw=ctx["ppl_raw"])
+                        ctx["data"].newline, ppl_raw=ctx["ppl_raw"], canon_rows=True)
+    canon_rows = old.pop("canon_rows")
     res = evaluate_lineage(m, habit, ctx["data"].tok, lin.store, ctx["consts"], ctx["probes"], ctx["never"],
                            lin.pebble_items(), lin.pebble_cls(), n, ctx["data"].newline, ctx["calib"],
                            world_facts=ctx["world"].facts, noise=ctx["noise"], old=old)
@@ -403,6 +407,8 @@ def eval_task(a: PilotArgs, arm: str, n: int) -> dict:
                       "nights_rejected": sum(1 for x in lin.nights if not x.get("committed"))}
     write_json(arm_dir(a, arm) / f"eval_{n:04d}.json", s)
     write_json(arm_dir(a, arm) / f"eval_{n:04d}_rows.json", res["rows"], indent=None)
+    # canon per fact (issue #54): the outcomes behind old_abilities' canon EMs, for a bootstrap over facts
+    write_json(arm_dir(a, arm) / f"eval_{n:04d}_canon.json", {"night": n, "rows": canon_rows}, indent=None)
     return {"arm": arm, "night": n, "RET_closed": s["classes"].get("RET", {}).get("closed_em"),
             "RET_open": s["classes"].get("RET", {}).get("open_em")}
 

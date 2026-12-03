@@ -146,6 +146,7 @@ L="uv run scripts/launch.py"                                              # in z
 | 27 | #12: attention mass against exact relief over pilot v2's day passes; eviction by mass against the ledger, no night; seed checks (`docs/KV.md`) | `kv_mass.py` | `69257ff`; `81c88cb`, `7e9bf98` | cpu-upgrade; cpu-basic | 37 s, 18 min 43 s; 28 s, 27 s | about $0.01 | `runs/kv-mass/` |
 | 28 | #54: gate W3 on 30 dev visits under the demo's two constant sets; the pilots re-read at equal canon spend (no job: `scripts/pilot_canon.py` on the reports and rows) | `demo_chat.py` | `df4ad3b` | cpu-upgrade | 148 s, 139 s | < $0.01 | `runs/demo/issue54/`; `docs/pilot/canon.json`, `docs/demo/w3-54.json` |
 | 29 | #5: the parent's losses on every event of pilot v2's days (`LiquidAI/LFM3-1.7B-Base` at `52affabf…a0`, float32), then the write gates raw, parent-relative and parent-relative × first-return relief, day level, seed 0 (`docs/PARENT.md`) | `parent_stats.py`, `parent_gate.py` | `1139441` | t4-small; cpu-upgrade | 17 min 25 s; 19 min 35 s | $0.12; $0.01 | `runs/parent/`, `runs/parent-gate/`; `docs/parent/report.json` |
+| 30 | #54: pilot v3 at equal canon spend (`prereg/prereg-v3.md`): arms A, A-u, B′, C, every night evaluated, read at a canon cost of 6 points (`scripts/pilot_frontier.py` on the report); **not run: awaiting budget** | `pilot.py` (drivers), `pilot_x_report.py` | `9dfd787` | cpu-upgrade + 16 a10g-small night jobs (8 for seed 0 alone) | not run | about $2.6 ($1.3 for seed 0) | `runs/pilot-v3/`; `docs/pilot/v3.json` |
 
 Commands. Steps 1–9 as run (full commits):
 
@@ -289,6 +290,18 @@ R=1139441631c4a73896b7d3d0889f3eb8d9a915cd
 $L jobs/parent_stats.py --ref $R --mode image -- --pilot-args /mnt/runs/pilot-v2/seed0/args.json --days 8 --out /mnt/runs/parent
 $L jobs/parent_gate.py --ref $R --mode image -- --pilot-args /mnt/runs/pilot-v2/seed0/args.json --parent /mnt/runs/parent \
   --arms a,b,c --days 8 --kv-ref /mnt/runs/kv-mass/evict/seed0/ledger --out /mnt/runs/parent-gate
+# 30. issue #54, pilot v3 (prereg/prereg-v3.md, docs/PILOT.md), not run: awaiting budget (about $2.6 for
+#     both seeds, $1.3 for seed 0 alone, the stated fallback: the loop over "0" only and the report's --runs
+#     with seed0 only). G47 as in step 25. Both drivers, then the report once they have ended, then the
+#     reading (no job)
+R=9dfd787ac9ed018627b53e80d43fb00b6005a6bd
+for s in 0 1; do $L jobs/pilot.py --ref $R --detach --name pilot-v3-seed$s -- --run pilot-v3/seed$s $G47 \
+  --recipe x --guard-em 0 --guard-blimp 0 --day-human dev_disjoint --arms "A,A-u,B',C" --nights 8 --eval-nights all --views 24 \
+  --steps 400 --capacity full --seed $s --procs 4 --night-runner hf --night-flavor a10g-small --night-procs 4 --night-timeout 60m; done
+$L jobs/pilot_x_report.py --ref $R -- --runs /mnt/runs/pilot-v3/seed0 /mnt/runs/pilot-v3/seed1 \
+  --arms "A,A-u,B',C" --night 8 --eval-nights all --out /mnt/runs/pilot-v3/report.json
+hf cp hf://buckets/maxgfr/neoteny/runs/pilot-v3/report.json <report.json>
+uv run --no-project --with numpy python scripts/pilot_frontier.py --report <report.json> --out docs/pilot/v3.json
 ```
 
 `<closure commit>`: the merge of issue #3 into `main`. The jobs of steps 10–22 read the dataset at a

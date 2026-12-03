@@ -235,8 +235,14 @@ write gates at equal write spend (3,429, 3,405 and 3,403 pebbles over 8 days). A
   [`PARENT.md`](PARENT.md)). Not done: the rest of M8 (restater, memory editor, weaning), a parent
   that knows part of the world, a stricter write percentile, and a night under each gate.
 - [#54](https://github.com/maxgfr/neoteny/issues/54), open: pilot v3 at equal canon spend, with arm A-u
-  (A's selection with a uniform dose, never run) to isolate the dose. Specified in
-  [`PILOT.md`](PILOT.md), not run for budget: about $1.2 for seed 0, $2.4 for both seeds.
+  (A's selection with a uniform dose, never run) to isolate the dose. **Ready to launch; not run:
+  awaiting budget.** The plan is pre-registered in [`prereg/prereg-v3.md`](../prereg/prereg-v3.md)
+  (sha256 `26b5cd51e0bd7bec4a1da47580e0259b05a78e73d243538540bdd75cfbdcfb68`), committed before any job: RET closed EM at a canon cost of 6 points, read
+  along each arm's cost-against-RET curve with a bootstrap over canon facts and RET items. The code
+  it needs (canon per fact at every evaluation, an evaluation after every night,
+  `scripts/pilot_frontier.py`) runs end to end at fixture size in CI. The launch commands are in
+  [`PILOT.md`](PILOT.md) and [`REPRODUCE.md`](../REPRODUCE.md) (step 30). It costs about $1.3 for
+  seed 0 and $2.6 for both seeds, more than the budget left, so the cap must be raised first.
 - [#12](https://github.com/maxgfr/neoteny/issues/12), done at day level (section above, [`KV.md`](KV.md)).
   Not done: the 'mass' arm with nights (the H2 lifecycle with folding), and a mass arm with a
   recency window.

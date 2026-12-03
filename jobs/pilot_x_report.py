@@ -15,6 +15,12 @@ prereg-v1), from the run directories of `jobs/pilot.py --recipe x`, one per seed
 
     uv run scripts/launch.py jobs/pilot_x_report.py --ref <commit> -- --runs /mnt/runs/pilot-x/seed0 \\
         /mnt/runs/pilot-x/seed1 --arms "A,B,B',C" --night 8 --eval-nights 1,2,4,8 --out /mnt/runs/pilot-x/report.json
+
+When the evaluations wrote canon per fact (issue #54), the report also holds the data that
+`scripts/pilot_frontier.py` reads (`neoteny.pilotx.frontier_data`); pilot v3 evaluates every night:
+
+    uv run scripts/launch.py jobs/pilot_x_report.py --ref <commit> -- --runs /mnt/runs/pilot-v3/seed0 \
+        /mnt/runs/pilot-v3/seed1 --arms "A,A-u,B',C" --night 8 --eval-nights all --out /mnt/runs/pilot-v3/report.json
 """
 
 from __future__ import annotations
@@ -24,7 +30,7 @@ import json
 from pathlib import Path
 
 from neoteny.jobsutil import write_json
-from neoteny.pilotx import report
+from neoteny.pilotx import parse_eval_nights, report
 
 EXPLORATORY = ("exploratory: issue #37 (docs/PILOT.md), outside the pre-registration prereg-v1; the registered G1 "
                "verdict (docs/M3.md, failed) is unchanged and the registered pilot M5 was not run")
@@ -35,13 +41,13 @@ def main() -> None:
     ap.add_argument("--runs", nargs="+", required=True, help="one run directory per seed (its name is the seed's label)")
     ap.add_argument("--arms", default="A,B,B',C")
     ap.add_argument("--night", type=int, default=8)
-    ap.add_argument("--eval-nights", default="1,2,4,8")
+    ap.add_argument("--eval-nights", default="1,2,4,8", help="comma-separated nights, or 'all' for every night up to --night")
     ap.add_argument("--boot", type=int, default=10_000)
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     runs = {Path(r).name: Path(r) for r in a.runs}
     res = report(runs, [x.strip() for x in a.arms.split(",") if x.strip()], a.night,
-                 [int(x) for x in a.eval_nights.split(",") if x], a.boot)
+                 parse_eval_nights(a.eval_nights, a.night), a.boot)
     res["exploratory"] = EXPLORATORY
     write_json(a.out, res)
     print("PILOT-X VERDICT", json.dumps({k: res[k] for k in ("verdict", "against_random", "secondary")}), flush=True)

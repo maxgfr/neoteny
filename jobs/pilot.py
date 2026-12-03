@@ -27,6 +27,10 @@ evaluation on nights {1, 2, 4, 8, 10}. Resumes after the last completed night wh
         --nights 8 --eval-nights 1,2,4,8 --views 24 --steps 400 --capacity full --seed 0 ... (gates.derived.yaml)
     # the days' HUMAN events read dev chunks outside the evaluation slices (--day-human dev_disjoint,
     # issue #47); the pilots of #37 and #42 read the first dev chunks, which --day-human dev reproduces
+    # pilot v3 (issue #54, prereg/prereg-v3.md): arms A, A-u, B', C, an evaluation after every night
+    # (--eval-nights all); every evaluation also writes canon EM per fact (eval_NNNN_canon.json)
+    uv run scripts/launch.py jobs/pilot.py --ref <commit> -- --run pilot-v3/seed0 --recipe x --arms "A,A-u,B',C" \\
+        --nights 8 --eval-nights all --day-human dev_disjoint ... (prereg/prereg-v3.md, "Commands")
     # fixture dry run (plumbing: thresholds overridden so that pebbles can earn on an untrained model):
     uv run python jobs/pilot.py --data runs/j0/data --tokenizer-name tokenizer-fixture --out-root runs/j0/out --gates-sha256 unregistered --run pilot \\
         --ckpt runs/j0/out/gest/seed0/ckpt_8.pt --gates runs/j0/out/g1/gates.final.yaml --nights 2 --procs 2 --M 4 \\
@@ -49,7 +53,7 @@ from pathlib import Path
 from neoteny import arms as A
 from neoteny.config import UNREGISTERED
 from neoteny.jobsutil import env_info, write_json
-from neoteny.pilot import PilotArgs, run_pilot
+from neoteny.pilot import PilotArgs, parse_eval_nights, run_pilot
 
 
 def override_gates(src: str, dst: Path, pairs: list[str]) -> str:
@@ -78,7 +82,7 @@ def main() -> None:
     ap.add_argument("--nights", type=int, default=10)
     ap.add_argument("--procs", type=int, default=4)
     ap.add_argument("--arms", default="all", help="all, m7, or a comma-separated list")
-    ap.add_argument("--eval-nights", default="1,2,4,8,10")
+    ap.add_argument("--eval-nights", default="1,2,4,8,10", help="comma-separated nights, or 'all' for every night (issue #54)")
     ap.add_argument("--M", type=int, default=48)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--base-quant", default="q8_0", choices=["q8_0", "f16", "f32", "none"],
@@ -133,7 +137,7 @@ def main() -> None:
         kw.update(views=a.views, steps=a.steps, capacity=a.capacity)
     pa = PilotArgs(data=a.data, ckpt=a.ckpt, out=str(out), gates=gates, gates_sha256=UNREGISTERED if a.override else a.gates_sha256,
                    tokenizer_name=a.tokenizer_name, stream=a.stream, nights=a.nights, arms=A.parse_arms(a.arms),
-                   procs=a.procs, device=dev, eval_nights=[int(x) for x in a.eval_nights.split(",") if x], M=a.M,
+                   procs=a.procs, device=dev, eval_nights=parse_eval_nights(a.eval_nights, a.nights), M=a.M,
                    seed=a.seed, base_quant=a.base_quant, day_human=a.day_human, **kw)
     write_json(out / "job.json", {**env_info(), "args": vars(a)})
     if a.night_runner:
