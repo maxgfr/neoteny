@@ -58,7 +58,7 @@ https://huggingface.co/spaces/maxgfr/poucet):
 
 | Result | Number | Doc | Run |
 |---|---|---|---|
-| Browser gates W1, W3, W4, W5 pass; W2 deferred (no night on the page) | W4: 328–526 tokens/s on the CPU, 401–489 on WebGPU | [`M6.md`](M6.md) | `docs/m6/gates.json` |
+| Browser gates W1, W3, W4, W5 pass; W2 deferred (no night on the page). W3 is one fixture visit: on 30 dev visits of the same shape the page's constants fail it on 26 ([`DEMO-BUILD.md`](DEMO-BUILD.md) §11), so its pass does not generalise | W4: 328–526 tokens/s on the CPU, 401–489 on WebGPU | [`M6.md`](M6.md) | `docs/m6/gates.json` |
 | The canonical base does not read visitor phrasing | 0.0% open-book EM on the 314-item visitor probe | [`M6.md`](M6.md) | `6b0df8ab6c5d61fff1924a91` |
 | The demo build [`maxgfr/poucet-demo`](https://huggingface.co/maxgfr/poucet-demo) | visitor test 41.8% (base 0.2%), probe 8.6%; G0 85.9%, canon 94.3%, BLiMP 70.5% | [`DEMO-BUILD.md`](DEMO-BUILD.md) §4 | `6b0e86106c5d61fff192ebf5` |
 | **`stream` is the page's default** (ring prior and preamble, issue #33) | visitor test 42.0%, a fact typed first read back 50.0% (0% before), probe 11.5% | [`DEMO-BUILD.md`](DEMO-BUILD.md) §8 | `6b0eb7476c5d61fff19316fe` |

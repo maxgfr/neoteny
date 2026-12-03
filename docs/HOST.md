@@ -220,7 +220,8 @@ and §9).
 
 1. visitor test EM higher than 42.0%: **yes**, 42.2% (one question more of 595);
 2. probe EM not lower than 11.5%: **yes**, 14.3%;
-3. W3: **passes** (dev);
+3. W3: **passes** (dev; one fixture visit, which does not measure W3's noise: `docs/DEMO-BUILD.md`
+   §11 found the page's own constants passing that visit and failing 26 of 30 dev visits of its shape);
 4. never-stated questions: "does not know yet" within 2 points of 81.2%: **no**, 83.3% is 2.1
    points higher (the safer side, but the rule is two-sided as written); memory readout at most
    2 points above 11.7%: **no**, 24.6% is 12.9 points higher;
