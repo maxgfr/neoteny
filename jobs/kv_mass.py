@@ -24,6 +24,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 from concurrent.futures import ProcessPoolExecutor
 from multiprocessing import get_context
@@ -53,9 +54,34 @@ def lineage_task(args_path: str, seed: int, name: str, days: int, out: str, proc
     return {"seed": seed, "name": name, "live": s["days"][-1]["log"]["live"]}
 
 
+def seed_check(args_path: str, seeds: list[int], out: str) -> dict:
+    """What the seed changes in a day pass: the stream is `data.stream(name)` (no seed), and the
+    only seeded input of `neoteny.arms.run_day` is the HUMAN chunk starts of `day_human_source`
+    (the cloze draw, seeded, decides which dev documents the days avoid). Compare them per seed."""
+    from neoteny.jobsutil import load_data
+    from neoteny.pilot import day_human_source
+
+    rec: dict = {"note": EXPLORATORY, "seeds": {}}
+    starts = {}
+    for s in seeds:
+        a = pilot_args(args_path, s, Path(out).parent, 1)
+        data = load_data(a.data, a.tokenizer_name)
+        events, _, _ = data.stream(a.stream)
+        need = 1 + max(int(e["human_index"]) for e in events if e.get("human_index") is not None)
+        split, st = day_human_source(a, data, events)
+        starts[s] = st[:need]
+        rec["seeds"][str(s)] = {"split": split, "chunks_read": need, "first_start": st[0], "last_start": st[need - 1],
+                                "events_sha": hashlib.sha256(json.dumps(events, sort_keys=True).encode()).hexdigest()}
+    s0 = seeds[0]
+    rec["same_starts"] = {f"{s0}~{s}": starts[s] == starts[s0] for s in seeds[1:]}
+    rec["same_stream"] = {f"{s0}~{s}": rec["seeds"][str(s)]["events_sha"] == rec["seeds"][str(s0)]["events_sha"] for s in seeds[1:]}
+    write_json(out, rec)
+    return rec
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mode", required=True, choices=["credit", "evict"])
+    ap.add_argument("--mode", required=True, choices=["credit", "evict", "seeds"])
     ap.add_argument("--runs", nargs="*", default=[])
     ap.add_argument("--arms", default="A,B,B',C")
     ap.add_argument("--night", type=int, default=8)
@@ -66,6 +92,10 @@ def main() -> None:
     ap.add_argument("--out", required=True)
     ap.add_argument("--report-only", action="store_true", help="evict: rebuild report.json from the saved days")
     a = ap.parse_args()
+    if a.mode == "seeds":
+        res = seed_check(a.pilot_args, a.seeds, a.out)
+        print(json.dumps(res, indent=1), flush=True)
+        return
     if a.mode == "credit":
         from neoteny.kvmass import pilot_credit
 
