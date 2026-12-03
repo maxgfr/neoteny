@@ -300,12 +300,19 @@ class SuiteItems:
 
 
 @torch.no_grad()
+def closed_em_items(model, tok, items: list[dict], newline: int) -> list[int]:
+    """Closed-book exact match per item (1 or 0), in the order of `items`."""
+    if not items:
+        return []
+    r = Reader(model, Store(), DayConstants(0, 1, 0, 0, 0), conflict=False)
+    gen = r.generate([it["prompt_ids"] for it in items], [it["max_new"] for it in items], newline, "closed")
+    return [int(em(tok.decode(g["tokens"]), it["answer"])) for g, it in zip(gen, items)]
+
+
 def closed_em(model, tok, items: list[dict], newline: int) -> float:
     if not items:
         return float("nan")
-    r = Reader(model, Store(), DayConstants(0, 1, 0, 0, 0), conflict=False)
-    gen = r.generate([it["prompt_ids"] for it in items], [it["max_new"] for it in items], newline, "closed")
-    return float(np.mean([em(tok.decode(g["tokens"]), it["answer"]) for g, it in zip(gen, items)]))
+    return float(np.mean(closed_em_items(model, tok, items, newline)))
 
 
 @torch.no_grad()

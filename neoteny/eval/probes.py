@@ -185,10 +185,15 @@ def store_composition(store: Store, pebble_cls: dict[int, str]) -> dict:
 
 @torch.no_grad()
 def old_abilities(model, tok, habit, canon_items: list[dict], blimp_pairs: list[dict], cloze: list[dict],
-                  ppl_tokens: np.ndarray, seq_len: int, newline: int, ppl_raw: bool = False) -> dict:
+                  ppl_tokens: np.ndarray, seq_len: int, newline: int, ppl_raw: bool = False, canon_rows: bool = False) -> dict:
     """Canon EM, BLiMP, cloze EM and human perplexity, now and for the gestation checkpoint. With
-    `ppl_raw` (exploratory, issue #37) the perplexity is read on raw windows (`neoteny.suite`)."""
-    from neoteny.night import closed_em
+    `ppl_raw` (exploratory, issue #37) the perplexity is read on raw windows (`neoteny.suite`).
+    With `canon_rows` (issue #54) the result also holds ``canon_rows``: per canon item, its fact
+    (the item's ``fact``, else its index) and frame, and 1 or 0 now and for the gestation checkpoint,
+    the outcomes whose means are the two canon EMs."""
+    from neoteny.night import closed_em, closed_em_items
+
+    bits: dict[str, list[int]] = {}
 
     def ppl_of(m):
         if not ppl_raw:
@@ -198,16 +203,21 @@ def old_abilities(model, tok, habit, canon_items: list[dict], blimp_pairs: list[
         nll = window_nll(m, ppl_tokens, seq_len, bos=False)[0]
         return float(np.exp(nll.mean())) if len(nll) else float("nan")
 
-    def measure():
-        return {"canon_em": closed_em(model, tok, canon_items, newline),
+    def measure(which: str):
+        b = bits[which] = closed_em_items(model, tok, canon_items, newline)
+        return {"canon_em": float(np.mean(b)) if b else float("nan"),
                 "blimp": blimp_accuracy(model, tok, blimp_pairs)["accuracy"] if blimp_pairs else float("nan"),
                 "cloze_em": closed_em(model, tok, cloze, newline),
                 "ppl": ppl_of(model) if len(ppl_tokens) > 1 else float("nan")}
 
-    now = measure()
+    now = measure("now")
     with gestation_reading(habit):
-        gest = measure()
-    return {"now": now, "gestation": gest}
+        gest = measure("gestation")
+    out = {"now": now, "gestation": gest}
+    if canon_rows:
+        out["canon_rows"] = [{"fact": it.get("fact", k), "frame": it.get("frame"), "now": b, "gestation": g}
+                             for k, (it, b, g) in enumerate(zip(canon_items, bits["now"], bits["gestation"]))]
+    return out
 
 
 def evaluate_lineage(model, habit, tok, store: Store, consts: DayConstants, probes: list[Probe], never: list[Probe],

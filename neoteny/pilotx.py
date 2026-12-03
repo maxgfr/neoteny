@@ -6,6 +6,12 @@ Reads the outputs of `neoteny.pilot` (one run directory per seed: ``arms/<arm>/e
 issue lists, then the pairwise comparisons of the primary reading (closed-book EM on RET at the
 last night) by a paired bootstrap over RET items, and the verdict of the rule written before the
 jobs.
+
+When the evaluations also wrote canon per fact (``eval_NNNN_canon.json``, issue #54), the report
+holds ``frontier_data``: per seed and arm, at every evaluation night, the closed-book RET outcomes
+summed per item and the canon outcomes per fact, now and for the gestation checkpoint. That is
+what `scripts/pilot_frontier.py` reads to price canon spend (prereg/prereg-v3.md). Runs without
+those files (pilots #37, #42 and v2) give the report they gave.
 """
 
 from __future__ import annotations
@@ -18,6 +24,14 @@ import numpy as np
 
 WASTE = ("ONE", "REDUNDANT", "BOILER", "NOISE", "LIE1", "LIEREP")  # folded pebbles that do not pay back on RET
 MARGIN_POINTS = 3.0  # the rule's smallest difference that counts
+
+
+def parse_eval_nights(spec: str, nights: int) -> list[int]:
+    """Evaluation nights from a command line: a comma-separated list, or "all" for every night
+    1..nights (issue #54: the frontier is read between consecutive nights)."""
+    if spec.strip() == "all":
+        return list(range(1, nights + 1))
+    return [int(x) for x in spec.split(",") if x.strip()]
 
 
 def _slug(arm: str) -> str:
@@ -126,6 +140,37 @@ def _gain_per_fold(now: dict, gest: dict, n_folded: int) -> float | None:
     return (now["closed_em"] - gest["closed_em"]) * now["n"] / n_folded
 
 
+def frontier_data(run: Path, arm: str, eval_nights: list[int]) -> dict | None:
+    """What the canon-priced reading needs of one arm of one run, at each evaluation night that has
+    both its per-probe rows and its canon file: per RET item (sorted ids), the closed-book probes
+    answered (``ret``), and once the probes (``ret_probes``) and those the gestation model answered
+    (``ret_gestation``); per canon fact, 1 or 0 now (``canon``) and for the gestation checkpoint
+    (``canon_gestation``), as strings of '1' and '0'. None if no night has a canon file."""
+    d = run / "arms" / _slug(arm)
+    out: dict = {"nights": [], "ret": {}, "canon": {}, "canon_gestation": {}}
+    items = facts = None
+    for k in eval_nights:
+        rows, canon = _load(d / f"eval_{k:04d}_rows.json"), _load(d / f"eval_{k:04d}_canon.json")
+        if rows is None or canon is None:
+            continue
+        s, g = item_sums(rows), item_sums(rows, reading="gestation_closed")
+        if items is None:
+            items = sorted(s)
+            out.update(ret_items=items, ret_probes=[s[i][1] for i in items], ret_gestation=[g.get(i, (0.0, 0))[0] for i in items])
+        elif sorted(s) != items or [s[i][1] for i in items] != out["ret_probes"]:
+            raise ValueError(f"{d}: night {k} reads other RET items or probes than night {out['nights'][0]}")
+        f = [r["fact"] for r in canon["rows"]]
+        if facts is None:
+            facts = out["canon_facts"] = f
+        elif f != facts:
+            raise ValueError(f"{d}: night {k} reads other canon facts than night {out['nights'][0]}")
+        out["nights"].append(k)
+        out["ret"][str(k)] = [s[i][0] for i in items]
+        out["canon"][str(k)] = "".join("1" if r["now"] else "0" for r in canon["rows"])
+        out["canon_gestation"][str(k)] = "".join("1" if r["gestation"] else "0" for r in canon["rows"])
+    return out if out["nights"] else None
+
+
 def _beats(cmp_by_seed: list[dict]) -> int:
     """+1 if the first arm is ahead by >= MARGIN_POINTS with the interval above 0 on every seed,
     -1 if behind in the same way on every seed, 0 otherwise."""
@@ -188,7 +233,11 @@ def report(runs: dict[str, Path], arms: list[str], night: int, eval_nights: list
             ok_b = r["blimp"] is not None and r["blimp_gestation"] is not None and r["blimp"] >= r["blimp_gestation"] - 0.02 - 1e-9
             keep[f"{arm}/{s}"] = {"canon": ok_c, "blimp": ok_b, "nights_rejected_share": r["nights_rejected"] / max(1, len(r["nights"])),
                                   "pass": bool(ok_c and ok_b and r["nights_rejected"] / max(1, len(r["nights"])) < 0.3)}
-    return {"night": night, "arms": arms, "seeds": list(runs), "readings": per, "comparisons": comps,
-            "verdict": verdict, "against_random": floor, "secondary": secondary, "keep": keep,
-            "rule": f"RET closed EM at night {night}: an arm is ahead when it leads by >= {MARGIN_POINTS} points "
-                    "with the 95% paired-bootstrap interval above 0 on every seed"}
+    out = {"night": night, "arms": arms, "seeds": list(runs), "readings": per, "comparisons": comps,
+           "verdict": verdict, "against_random": floor, "secondary": secondary, "keep": keep,
+           "rule": f"RET closed EM at night {night}: an arm is ahead when it leads by >= {MARGIN_POINTS} points "
+                   "with the 95% paired-bootstrap interval above 0 on every seed"}
+    fd = {s: {arm: frontier_data(r, arm, [k for k in eval_nights if k <= night]) for arm in arms} for s, r in runs.items()}
+    if any(v is not None for per_arm in fd.values() for v in per_arm.values()):
+        out["frontier_data"] = fd
+    return out
