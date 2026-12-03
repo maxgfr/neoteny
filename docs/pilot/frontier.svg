@@ -1,0 +1,250 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="640" viewBox="0 0 900 640" font-family="system-ui, sans-serif" font-size="12">
+<rect width="900" height="640" fill="#ffffff"/>
+<text x="20" y="24" font-size="15" fill="#191919">RET closed-book EM against cumulative canon cost, nights 0 (gestation), 1, 2, 4, 8</text>
+<text x="20" y="42" fill="#666666">Canon cost: canon EM of the gestation model minus the arm's, 200 facts (points). Dashed line: 6 points. Post hoc (issue #54).</text>
+<text x="60" y="72" fill="#191919">#37 (pilot-x), seed 0</text>
+<line x1="60" x2="290" y1="280.0" y2="280.0" stroke="#e5e5e5"/>
+<text x="54" y="284.0" text-anchor="end" fill="#666666">0%</text>
+<line x1="60" x2="290" y1="224.4" y2="224.4" stroke="#e5e5e5"/>
+<text x="54" y="228.4" text-anchor="end" fill="#666666">5%</text>
+<line x1="60" x2="290" y1="168.9" y2="168.9" stroke="#e5e5e5"/>
+<text x="54" y="172.9" text-anchor="end" fill="#666666">10%</text>
+<line x1="60" x2="290" y1="113.3" y2="113.3" stroke="#e5e5e5"/>
+<text x="54" y="117.3" text-anchor="end" fill="#666666">15%</text>
+<text x="83.0" y="296" text-anchor="middle" fill="#666666">0</text>
+<text x="140.5" y="296" text-anchor="middle" fill="#666666">5</text>
+<text x="198.0" y="296" text-anchor="middle" fill="#666666">10</text>
+<text x="255.5" y="296" text-anchor="middle" fill="#666666">15</text>
+<line x1="152.0" x2="152.0" y1="80" y2="280" stroke="#999999" stroke-dasharray="4 3"/>
+<line x1="60" x2="290" y1="280" y2="280" stroke="#999999"/>
+<polyline points="83.0,270.7 100.2,269.8 77.2,255.0 140.5,218.0 140.5,189.3" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round"><title>A (earned relief)</title></polyline>
+<circle cx="83.0" cy="270.7" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>A (earned relief), night 0: cost 0.0, RET 0.8%</title></circle>
+<circle cx="100.2" cy="269.8" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>A (earned relief), night 1: cost 1.5, RET 0.9%</title></circle>
+<circle cx="77.2" cy="255.0" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>A (earned relief), night 2: cost -0.5, RET 2.2%</title></circle>
+<circle cx="140.5" cy="218.0" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>A (earned relief), night 4: cost 5.0, RET 5.6%</title></circle>
+<circle cx="140.5" cy="189.3" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>A (earned relief), night 8: cost 5.0, RET 8.2%</title></circle>
+<polyline points="83.0,270.7 106.0,257.8 117.5,260.6 129.0,258.7 186.5,241.1" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round"><title>B (surprise)</title></polyline>
+<rect x="79.0" y="266.7" width="8" height="8" rx="1" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>B (surprise), night 0: cost 0.0, RET 0.8%</title></rect>
+<rect x="102.0" y="253.8" width="8" height="8" rx="1" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>B (surprise), night 1: cost 2.0, RET 2.0%</title></rect>
+<rect x="113.5" y="256.6" width="8" height="8" rx="1" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>B (surprise), night 2: cost 3.0, RET 1.8%</title></rect>
+<rect x="125.0" y="254.7" width="8" height="8" rx="1" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>B (surprise), night 4: cost 4.0, RET 1.9%</title></rect>
+<rect x="182.5" y="237.1" width="8" height="8" rx="1" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>B (surprise), night 8: cost 9.0, RET 3.5%</title></rect>
+<polyline points="83.0,270.7 106.0,237.4 169.2,216.1 238.2,182.8 267.0,121.7" fill="none" stroke="#00b894" stroke-width="2" stroke-linejoin="round"><title>B′ (recurrence)</title></polyline>
+<path d="M83.0 265.2 L88.5 270.7 L83.0 276.2 L77.5 270.7 Z" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>B′ (recurrence), night 0: cost 0.0, RET 0.8%</title></path>
+<path d="M106.0 231.9 L111.5 237.4 L106.0 242.9 L100.5 237.4 Z" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>B′ (recurrence), night 1: cost 2.0, RET 3.8%</title></path>
+<path d="M169.2 210.6 L174.8 216.1 L169.2 221.6 L163.8 216.1 Z" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>B′ (recurrence), night 2: cost 7.5, RET 5.8%</title></path>
+<path d="M238.2 177.3 L243.8 182.8 L238.2 188.3 L232.8 182.8 Z" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>B′ (recurrence), night 4: cost 13.5, RET 8.8%</title></path>
+<path d="M267.0 116.2 L272.5 121.7 L267.0 127.2 L261.5 121.7 Z" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>B′ (recurrence), night 8: cost 16.0, RET 14.2%</title></path>
+<polyline points="83.0,270.7 111.8,261.5 129.0,251.3 157.8,235.6 267.0,173.5" fill="none" stroke="#f2a600" stroke-width="2" stroke-linejoin="round"><title>C (random)</title></polyline>
+<path d="M83.0 265.2 L88.5 275.2 L77.5 275.2 Z" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>C (random), night 0: cost 0.0, RET 0.8%</title></path>
+<path d="M111.8 256.0 L117.2 266.0 L106.2 266.0 Z" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>C (random), night 1: cost 2.5, RET 1.7%</title></path>
+<path d="M129.0 245.8 L134.5 255.8 L123.5 255.8 Z" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>C (random), night 2: cost 4.0, RET 2.6%</title></path>
+<path d="M157.8 230.1 L163.2 240.1 L152.2 240.1 Z" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>C (random), night 4: cost 6.5, RET 4.0%</title></path>
+<path d="M267.0 168.0 L272.5 178.0 L261.5 178.0 Z" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>C (random), night 8: cost 16.0, RET 9.6%</title></path>
+<text x="60" y="362" fill="#191919">#37 (pilot-x), seed 1</text>
+<line x1="60" x2="290" y1="570.0" y2="570.0" stroke="#e5e5e5"/>
+<text x="54" y="574.0" text-anchor="end" fill="#666666">0%</text>
+<line x1="60" x2="290" y1="514.4" y2="514.4" stroke="#e5e5e5"/>
+<text x="54" y="518.4" text-anchor="end" fill="#666666">5%</text>
+<line x1="60" x2="290" y1="458.9" y2="458.9" stroke="#e5e5e5"/>
+<text x="54" y="462.9" text-anchor="end" fill="#666666">10%</text>
+<line x1="60" x2="290" y1="403.3" y2="403.3" stroke="#e5e5e5"/>
+<text x="54" y="407.3" text-anchor="end" fill="#666666">15%</text>
+<text x="83.0" y="586" text-anchor="middle" fill="#666666">0</text>
+<text x="140.5" y="586" text-anchor="middle" fill="#666666">5</text>
+<text x="198.0" y="586" text-anchor="middle" fill="#666666">10</text>
+<text x="255.5" y="586" text-anchor="middle" fill="#666666">15</text>
+<line x1="152.0" x2="152.0" y1="370" y2="570" stroke="#999999" stroke-dasharray="4 3"/>
+<line x1="60" x2="290" y1="570" y2="570" stroke="#999999"/>
+<text x="175.0" y="604" text-anchor="middle" fill="#666666">canon cost (points)</text>
+<polyline points="83.0,560.7 88.8,560.7 94.5,543.1 117.5,521.9 117.5,521.9" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round"><title>A (earned relief)</title></polyline>
+<circle cx="83.0" cy="560.7" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>A (earned relief), night 0: cost 0.0, RET 0.8%</title></circle>
+<circle cx="88.8" cy="560.7" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>A (earned relief), night 1: cost 0.5, RET 0.8%</title></circle>
+<circle cx="94.5" cy="543.1" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>A (earned relief), night 2: cost 1.0, RET 2.4%</title></circle>
+<circle cx="117.5" cy="521.9" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>A (earned relief), night 4: cost 3.0, RET 4.3%</title></circle>
+<circle cx="117.5" cy="521.9" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>A (earned relief), night 8: cost 3.0, RET 4.3%</title></circle>
+<polyline points="83.0,560.7 106.0,549.6 123.2,549.6 152.0,549.6 215.2,526.5" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round"><title>B (surprise)</title></polyline>
+<rect x="79.0" y="556.7" width="8" height="8" rx="1" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>B (surprise), night 0: cost 0.0, RET 0.8%</title></rect>
+<rect x="102.0" y="545.6" width="8" height="8" rx="1" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>B (surprise), night 1: cost 2.0, RET 1.8%</title></rect>
+<rect x="119.2" y="545.6" width="8" height="8" rx="1" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>B (surprise), night 2: cost 3.5, RET 1.8%</title></rect>
+<rect x="148.0" y="545.6" width="8" height="8" rx="1" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>B (surprise), night 4: cost 6.0, RET 1.8%</title></rect>
+<rect x="211.2" y="522.5" width="8" height="8" rx="1" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>B (surprise), night 8: cost 11.5, RET 3.9%</title></rect>
+<polyline points="83.0,560.7 88.8,544.1 140.5,516.3 169.2,489.4 209.5,444.1" fill="none" stroke="#00b894" stroke-width="2" stroke-linejoin="round"><title>B′ (recurrence)</title></polyline>
+<path d="M83.0 555.2 L88.5 560.7 L83.0 566.2 L77.5 560.7 Z" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>B′ (recurrence), night 0: cost 0.0, RET 0.8%</title></path>
+<path d="M88.8 538.6 L94.2 544.1 L88.8 549.6 L83.2 544.1 Z" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>B′ (recurrence), night 1: cost 0.5, RET 2.3%</title></path>
+<path d="M140.5 510.8 L146.0 516.3 L140.5 521.8 L135.0 516.3 Z" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>B′ (recurrence), night 2: cost 5.0, RET 4.8%</title></path>
+<path d="M169.2 483.9 L174.8 489.4 L169.2 494.9 L163.8 489.4 Z" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>B′ (recurrence), night 4: cost 7.5, RET 7.2%</title></path>
+<path d="M209.5 438.6 L215.0 444.1 L209.5 449.6 L204.0 444.1 Z" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>B′ (recurrence), night 8: cost 11.0, RET 11.3%</title></path>
+<polyline points="83.0,560.7 88.8,547.8 100.2,545.0 129.0,530.2 232.5,476.5" fill="none" stroke="#f2a600" stroke-width="2" stroke-linejoin="round"><title>C (random)</title></polyline>
+<path d="M83.0 555.2 L88.5 565.2 L77.5 565.2 Z" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>C (random), night 0: cost 0.0, RET 0.8%</title></path>
+<path d="M88.8 542.3 L94.2 552.3 L83.2 552.3 Z" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>C (random), night 1: cost 0.5, RET 2.0%</title></path>
+<path d="M100.2 539.5 L105.8 549.5 L94.8 549.5 Z" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>C (random), night 2: cost 1.5, RET 2.2%</title></path>
+<path d="M129.0 524.7 L134.5 534.7 L123.5 534.7 Z" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>C (random), night 4: cost 4.0, RET 3.6%</title></path>
+<path d="M232.5 471.0 L238.0 481.0 L227.0 481.0 Z" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>C (random), night 8: cost 13.0, RET 8.4%</title></path>
+<text x="350" y="72" fill="#191919">#42 (pilot-x-tau), seed 0</text>
+<line x1="350" x2="580" y1="280.0" y2="280.0" stroke="#e5e5e5"/>
+<text x="344" y="284.0" text-anchor="end" fill="#666666">0%</text>
+<line x1="350" x2="580" y1="224.4" y2="224.4" stroke="#e5e5e5"/>
+<text x="344" y="228.4" text-anchor="end" fill="#666666">5%</text>
+<line x1="350" x2="580" y1="168.9" y2="168.9" stroke="#e5e5e5"/>
+<text x="344" y="172.9" text-anchor="end" fill="#666666">10%</text>
+<line x1="350" x2="580" y1="113.3" y2="113.3" stroke="#e5e5e5"/>
+<text x="344" y="117.3" text-anchor="end" fill="#666666">15%</text>
+<text x="373.0" y="296" text-anchor="middle" fill="#666666">0</text>
+<text x="430.5" y="296" text-anchor="middle" fill="#666666">5</text>
+<text x="488.0" y="296" text-anchor="middle" fill="#666666">10</text>
+<text x="545.5" y="296" text-anchor="middle" fill="#666666">15</text>
+<line x1="442.0" x2="442.0" y1="80" y2="280" stroke="#999999" stroke-dasharray="4 3"/>
+<line x1="350" x2="580" y1="280" y2="280" stroke="#999999"/>
+<polyline points="373.0,270.7 378.8,270.7 367.2,242.0 470.8,170.7 545.5,99.4" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round"><title>A (earned relief)</title></polyline>
+<circle cx="373.0" cy="270.7" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>A (earned relief), night 0: cost 0.0, RET 0.8%</title></circle>
+<circle cx="378.8" cy="270.7" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>A (earned relief), night 1: cost 0.5, RET 0.8%</title></circle>
+<circle cx="367.2" cy="242.0" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>A (earned relief), night 2: cost -0.5, RET 3.4%</title></circle>
+<circle cx="470.8" cy="170.7" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>A (earned relief), night 4: cost 8.5, RET 9.8%</title></circle>
+<circle cx="545.5" cy="99.4" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>A (earned relief), night 8: cost 15.0, RET 16.2%</title></circle>
+<polyline points="373.0,270.7 350.0,264.3 367.2,261.5 390.2,257.8 459.2,252.2" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round"><title>B (surprise)</title></polyline>
+<rect x="369.0" y="266.7" width="8" height="8" rx="1" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>B (surprise), night 0: cost 0.0, RET 0.8%</title></rect>
+<rect x="346.0" y="260.3" width="8" height="8" rx="1" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>B (surprise), night 1: cost -2.0, RET 1.4%</title></rect>
+<rect x="363.2" y="257.5" width="8" height="8" rx="1" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>B (surprise), night 2: cost -0.5, RET 1.7%</title></rect>
+<rect x="386.2" y="253.8" width="8" height="8" rx="1" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>B (surprise), night 4: cost 1.5, RET 2.0%</title></rect>
+<rect x="455.2" y="248.2" width="8" height="8" rx="1" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>B (surprise), night 8: cost 7.5, RET 2.5%</title></rect>
+<polyline points="373.0,270.7 361.5,260.6 401.8,252.2 407.5,255.0 424.8,238.3" fill="none" stroke="#00b894" stroke-width="2" stroke-linejoin="round"><title>B′ (recurrence)</title></polyline>
+<path d="M373.0 265.2 L378.5 270.7 L373.0 276.2 L367.5 270.7 Z" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>B′ (recurrence), night 0: cost 0.0, RET 0.8%</title></path>
+<path d="M361.5 255.1 L367.0 260.6 L361.5 266.1 L356.0 260.6 Z" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>B′ (recurrence), night 1: cost -1.0, RET 1.8%</title></path>
+<path d="M401.8 246.7 L407.2 252.2 L401.8 257.7 L396.2 252.2 Z" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>B′ (recurrence), night 2: cost 2.5, RET 2.5%</title></path>
+<path d="M407.5 249.5 L413.0 255.0 L407.5 260.5 L402.0 255.0 Z" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>B′ (recurrence), night 4: cost 3.0, RET 2.2%</title></path>
+<path d="M424.8 232.8 L430.2 238.3 L424.8 243.8 L419.2 238.3 Z" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>B′ (recurrence), night 8: cost 4.5, RET 3.8%</title></path>
+<polyline points="373.0,270.7 378.8,268.0 401.8,250.4 470.8,230.0 511.0,192.0" fill="none" stroke="#f2a600" stroke-width="2" stroke-linejoin="round"><title>C (random)</title></polyline>
+<path d="M373.0 265.2 L378.5 275.2 L367.5 275.2 Z" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>C (random), night 0: cost 0.0, RET 0.8%</title></path>
+<path d="M378.8 262.5 L384.2 272.5 L373.2 272.5 Z" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>C (random), night 1: cost 0.5, RET 1.1%</title></path>
+<path d="M401.8 244.9 L407.2 254.9 L396.2 254.9 Z" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>C (random), night 2: cost 2.5, RET 2.7%</title></path>
+<path d="M470.8 224.5 L476.2 234.5 L465.2 234.5 Z" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>C (random), night 4: cost 8.5, RET 4.5%</title></path>
+<path d="M511.0 186.5 L516.5 196.5 L505.5 196.5 Z" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>C (random), night 8: cost 12.0, RET 7.9%</title></path>
+<text x="350" y="362" fill="#191919">#42 (pilot-x-tau), seed 1</text>
+<line x1="350" x2="580" y1="570.0" y2="570.0" stroke="#e5e5e5"/>
+<text x="344" y="574.0" text-anchor="end" fill="#666666">0%</text>
+<line x1="350" x2="580" y1="514.4" y2="514.4" stroke="#e5e5e5"/>
+<text x="344" y="518.4" text-anchor="end" fill="#666666">5%</text>
+<line x1="350" x2="580" y1="458.9" y2="458.9" stroke="#e5e5e5"/>
+<text x="344" y="462.9" text-anchor="end" fill="#666666">10%</text>
+<line x1="350" x2="580" y1="403.3" y2="403.3" stroke="#e5e5e5"/>
+<text x="344" y="407.3" text-anchor="end" fill="#666666">15%</text>
+<text x="373.0" y="586" text-anchor="middle" fill="#666666">0</text>
+<text x="430.5" y="586" text-anchor="middle" fill="#666666">5</text>
+<text x="488.0" y="586" text-anchor="middle" fill="#666666">10</text>
+<text x="545.5" y="586" text-anchor="middle" fill="#666666">15</text>
+<line x1="442.0" x2="442.0" y1="370" y2="570" stroke="#999999" stroke-dasharray="4 3"/>
+<line x1="350" x2="580" y1="570" y2="570" stroke="#999999"/>
+<text x="465.0" y="604" text-anchor="middle" fill="#666666">canon cost (points)</text>
+<polyline points="373.0,560.7 367.2,563.5 390.2,526.5 413.2,483.0 442.0,420.9" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round"><title>A (earned relief)</title></polyline>
+<circle cx="373.0" cy="560.7" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>A (earned relief), night 0: cost 0.0, RET 0.8%</title></circle>
+<circle cx="367.2" cy="563.5" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>A (earned relief), night 1: cost -0.5, RET 0.6%</title></circle>
+<circle cx="390.2" cy="526.5" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>A (earned relief), night 2: cost 1.5, RET 3.9%</title></circle>
+<circle cx="413.2" cy="483.0" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>A (earned relief), night 4: cost 3.5, RET 7.8%</title></circle>
+<circle cx="442.0" cy="420.9" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>A (earned relief), night 8: cost 6.0, RET 13.4%</title></circle>
+<polyline points="373.0,560.7 373.0,561.7 384.5,549.6 442.0,552.4 522.5,537.6" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round"><title>B (surprise)</title></polyline>
+<rect x="369.0" y="556.7" width="8" height="8" rx="1" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>B (surprise), night 0: cost 0.0, RET 0.8%</title></rect>
+<rect x="369.0" y="557.7" width="8" height="8" rx="1" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>B (surprise), night 1: cost 0.0, RET 0.8%</title></rect>
+<rect x="380.5" y="545.6" width="8" height="8" rx="1" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>B (surprise), night 2: cost 1.0, RET 1.8%</title></rect>
+<rect x="438.0" y="548.4" width="8" height="8" rx="1" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>B (surprise), night 4: cost 6.0, RET 1.6%</title></rect>
+<rect x="518.5" y="533.6" width="8" height="8" rx="1" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>B (surprise), night 8: cost 13.0, RET 2.9%</title></rect>
+<polyline points="373.0,560.7 384.5,545.0 413.2,537.6 419.0,533.0 442.0,508.0" fill="none" stroke="#00b894" stroke-width="2" stroke-linejoin="round"><title>B′ (recurrence)</title></polyline>
+<path d="M373.0 555.2 L378.5 560.7 L373.0 566.2 L367.5 560.7 Z" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>B′ (recurrence), night 0: cost 0.0, RET 0.8%</title></path>
+<path d="M384.5 539.5 L390.0 545.0 L384.5 550.5 L379.0 545.0 Z" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>B′ (recurrence), night 1: cost 1.0, RET 2.2%</title></path>
+<path d="M413.2 532.1 L418.8 537.6 L413.2 543.1 L407.8 537.6 Z" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>B′ (recurrence), night 2: cost 3.5, RET 2.9%</title></path>
+<path d="M419.0 527.5 L424.5 533.0 L419.0 538.5 L413.5 533.0 Z" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>B′ (recurrence), night 4: cost 4.0, RET 3.3%</title></path>
+<path d="M442.0 502.5 L447.5 508.0 L442.0 513.5 L436.5 508.0 Z" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>B′ (recurrence), night 8: cost 6.0, RET 5.6%</title></path>
+<polyline points="373.0,560.7 367.2,548.7 407.5,542.2 447.8,521.9 493.8,478.3" fill="none" stroke="#f2a600" stroke-width="2" stroke-linejoin="round"><title>C (random)</title></polyline>
+<path d="M373.0 555.2 L378.5 565.2 L367.5 565.2 Z" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>C (random), night 0: cost 0.0, RET 0.8%</title></path>
+<path d="M367.2 543.2 L372.8 553.2 L361.8 553.2 Z" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>C (random), night 1: cost -0.5, RET 1.9%</title></path>
+<path d="M407.5 536.7 L413.0 546.7 L402.0 546.7 Z" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>C (random), night 2: cost 3.0, RET 2.5%</title></path>
+<path d="M447.8 516.4 L453.2 526.4 L442.2 526.4 Z" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>C (random), night 4: cost 6.5, RET 4.3%</title></path>
+<path d="M493.8 472.8 L499.2 482.8 L488.2 482.8 Z" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>C (random), night 8: cost 10.5, RET 8.2%</title></path>
+<text x="640" y="72" fill="#191919">v2 (pilot-v2), seed 0</text>
+<line x1="640" x2="870" y1="280.0" y2="280.0" stroke="#e5e5e5"/>
+<text x="634" y="284.0" text-anchor="end" fill="#666666">0%</text>
+<line x1="640" x2="870" y1="224.4" y2="224.4" stroke="#e5e5e5"/>
+<text x="634" y="228.4" text-anchor="end" fill="#666666">5%</text>
+<line x1="640" x2="870" y1="168.9" y2="168.9" stroke="#e5e5e5"/>
+<text x="634" y="172.9" text-anchor="end" fill="#666666">10%</text>
+<line x1="640" x2="870" y1="113.3" y2="113.3" stroke="#e5e5e5"/>
+<text x="634" y="117.3" text-anchor="end" fill="#666666">15%</text>
+<text x="663.0" y="296" text-anchor="middle" fill="#666666">0</text>
+<text x="720.5" y="296" text-anchor="middle" fill="#666666">5</text>
+<text x="778.0" y="296" text-anchor="middle" fill="#666666">10</text>
+<text x="835.5" y="296" text-anchor="middle" fill="#666666">15</text>
+<line x1="732.0" x2="732.0" y1="80" y2="280" stroke="#999999" stroke-dasharray="4 3"/>
+<line x1="640" x2="870" y1="280" y2="280" stroke="#999999"/>
+<polyline points="663.0,270.7 651.5,268.9 645.8,232.8 680.2,201.3 737.8,155.9" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round"><title>A (earned relief)</title></polyline>
+<circle cx="663.0" cy="270.7" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>A (earned relief), night 0: cost 0.0, RET 0.8%</title></circle>
+<circle cx="651.5" cy="268.9" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>A (earned relief), night 1: cost -1.0, RET 1.0%</title></circle>
+<circle cx="645.8" cy="232.8" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>A (earned relief), night 2: cost -1.5, RET 4.2%</title></circle>
+<circle cx="680.2" cy="201.3" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>A (earned relief), night 4: cost 1.5, RET 7.1%</title></circle>
+<circle cx="737.8" cy="155.9" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>A (earned relief), night 8: cost 6.5, RET 11.2%</title></circle>
+<polyline points="663.0,270.7 663.0,268.0 657.2,263.3 743.5,261.5 766.5,256.9" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round"><title>B (surprise)</title></polyline>
+<rect x="659.0" y="266.7" width="8" height="8" rx="1" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>B (surprise), night 0: cost 0.0, RET 0.8%</title></rect>
+<rect x="659.0" y="264.0" width="8" height="8" rx="1" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>B (surprise), night 1: cost 0.0, RET 1.1%</title></rect>
+<rect x="653.2" y="259.3" width="8" height="8" rx="1" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>B (surprise), night 2: cost -0.5, RET 1.5%</title></rect>
+<rect x="739.5" y="257.5" width="8" height="8" rx="1" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>B (surprise), night 4: cost 7.0, RET 1.7%</title></rect>
+<rect x="762.5" y="252.9" width="8" height="8" rx="1" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>B (surprise), night 8: cost 9.0, RET 2.1%</title></rect>
+<polyline points="663.0,270.7 668.8,254.1 674.5,228.1 714.8,214.3 755.0,180.0" fill="none" stroke="#00b894" stroke-width="2" stroke-linejoin="round"><title>B′ (recurrence)</title></polyline>
+<path d="M663.0 265.2 L668.5 270.7 L663.0 276.2 L657.5 270.7 Z" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>B′ (recurrence), night 0: cost 0.0, RET 0.8%</title></path>
+<path d="M668.8 248.6 L674.2 254.1 L668.8 259.6 L663.2 254.1 Z" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>B′ (recurrence), night 1: cost 0.5, RET 2.3%</title></path>
+<path d="M674.5 222.6 L680.0 228.1 L674.5 233.6 L669.0 228.1 Z" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>B′ (recurrence), night 2: cost 1.0, RET 4.7%</title></path>
+<path d="M714.8 208.8 L720.2 214.3 L714.8 219.8 L709.2 214.3 Z" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>B′ (recurrence), night 4: cost 4.5, RET 5.9%</title></path>
+<path d="M755.0 174.5 L760.5 180.0 L755.0 185.5 L749.5 180.0 Z" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>B′ (recurrence), night 8: cost 8.0, RET 9.0%</title></path>
+<polyline points="663.0,270.7 680.2,268.9 668.8,262.4 778.0,227.2 795.2,156.9" fill="none" stroke="#f2a600" stroke-width="2" stroke-linejoin="round"><title>C (random)</title></polyline>
+<path d="M663.0 265.2 L668.5 275.2 L657.5 275.2 Z" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>C (random), night 0: cost 0.0, RET 0.8%</title></path>
+<path d="M680.2 263.4 L685.8 273.4 L674.8 273.4 Z" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>C (random), night 1: cost 1.5, RET 1.0%</title></path>
+<path d="M668.8 256.9 L674.2 266.9 L663.2 266.9 Z" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>C (random), night 2: cost 0.5, RET 1.6%</title></path>
+<path d="M778.0 221.7 L783.5 231.7 L772.5 231.7 Z" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>C (random), night 4: cost 10.0, RET 4.8%</title></path>
+<path d="M795.2 151.4 L800.8 161.4 L789.8 161.4 Z" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>C (random), night 8: cost 11.5, RET 11.1%</title></path>
+<text x="640" y="362" fill="#191919">v2 (pilot-v2), seed 1</text>
+<line x1="640" x2="870" y1="570.0" y2="570.0" stroke="#e5e5e5"/>
+<text x="634" y="574.0" text-anchor="end" fill="#666666">0%</text>
+<line x1="640" x2="870" y1="514.4" y2="514.4" stroke="#e5e5e5"/>
+<text x="634" y="518.4" text-anchor="end" fill="#666666">5%</text>
+<line x1="640" x2="870" y1="458.9" y2="458.9" stroke="#e5e5e5"/>
+<text x="634" y="462.9" text-anchor="end" fill="#666666">10%</text>
+<line x1="640" x2="870" y1="403.3" y2="403.3" stroke="#e5e5e5"/>
+<text x="634" y="407.3" text-anchor="end" fill="#666666">15%</text>
+<text x="663.0" y="586" text-anchor="middle" fill="#666666">0</text>
+<text x="720.5" y="586" text-anchor="middle" fill="#666666">5</text>
+<text x="778.0" y="586" text-anchor="middle" fill="#666666">10</text>
+<text x="835.5" y="586" text-anchor="middle" fill="#666666">15</text>
+<line x1="732.0" x2="732.0" y1="370" y2="570" stroke="#999999" stroke-dasharray="4 3"/>
+<line x1="640" x2="870" y1="570" y2="570" stroke="#999999"/>
+<text x="755.0" y="604" text-anchor="middle" fill="#666666">canon cost (points)</text>
+<polyline points="663.0,560.7 680.2,561.7 686.0,527.4 737.8,483.0 795.2,401.5" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round"><title>A (earned relief)</title></polyline>
+<circle cx="663.0" cy="560.7" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>A (earned relief), night 0: cost 0.0, RET 0.8%</title></circle>
+<circle cx="680.2" cy="561.7" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>A (earned relief), night 1: cost 1.5, RET 0.8%</title></circle>
+<circle cx="686.0" cy="527.4" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>A (earned relief), night 2: cost 2.0, RET 3.8%</title></circle>
+<circle cx="737.8" cy="483.0" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>A (earned relief), night 4: cost 6.5, RET 7.8%</title></circle>
+<circle cx="795.2" cy="401.5" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>A (earned relief), night 8: cost 11.5, RET 15.2%</title></circle>
+<polyline points="663.0,560.7 686.0,557.0 686.0,557.0 743.5,547.8 766.5,540.4" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round"><title>B (surprise)</title></polyline>
+<rect x="659.0" y="556.7" width="8" height="8" rx="1" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>B (surprise), night 0: cost 0.0, RET 0.8%</title></rect>
+<rect x="682.0" y="553.0" width="8" height="8" rx="1" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>B (surprise), night 1: cost 2.0, RET 1.2%</title></rect>
+<rect x="682.0" y="553.0" width="8" height="8" rx="1" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>B (surprise), night 2: cost 2.0, RET 1.2%</title></rect>
+<rect x="739.5" y="543.8" width="8" height="8" rx="1" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>B (surprise), night 4: cost 7.0, RET 2.0%</title></rect>
+<rect x="762.5" y="536.4" width="8" height="8" rx="1" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>B (surprise), night 8: cost 9.0, RET 2.7%</title></rect>
+<polyline points="663.0,560.7 691.8,536.7 697.5,528.3 760.8,503.3 778.0,484.8" fill="none" stroke="#00b894" stroke-width="2" stroke-linejoin="round"><title>B′ (recurrence)</title></polyline>
+<path d="M663.0 555.2 L668.5 560.7 L663.0 566.2 L657.5 560.7 Z" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>B′ (recurrence), night 0: cost 0.0, RET 0.8%</title></path>
+<path d="M691.8 531.2 L697.2 536.7 L691.8 542.2 L686.2 536.7 Z" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>B′ (recurrence), night 1: cost 2.5, RET 3.0%</title></path>
+<path d="M697.5 522.8 L703.0 528.3 L697.5 533.8 L692.0 528.3 Z" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>B′ (recurrence), night 2: cost 3.0, RET 3.8%</title></path>
+<path d="M760.8 497.8 L766.2 503.3 L760.8 508.8 L755.2 503.3 Z" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>B′ (recurrence), night 4: cost 8.5, RET 6.0%</title></path>
+<path d="M778.0 479.3 L783.5 484.8 L778.0 490.3 L772.5 484.8 Z" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>B′ (recurrence), night 8: cost 10.0, RET 7.7%</title></path>
+<polyline points="663.0,560.7 663.0,553.3 663.0,551.5 714.8,520.0 778.0,482.0" fill="none" stroke="#f2a600" stroke-width="2" stroke-linejoin="round"><title>C (random)</title></polyline>
+<path d="M663.0 555.2 L668.5 565.2 L657.5 565.2 Z" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>C (random), night 0: cost 0.0, RET 0.8%</title></path>
+<path d="M663.0 547.8 L668.5 557.8 L657.5 557.8 Z" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>C (random), night 1: cost 0.0, RET 1.5%</title></path>
+<path d="M663.0 546.0 L668.5 556.0 L657.5 556.0 Z" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>C (random), night 2: cost 0.0, RET 1.7%</title></path>
+<path d="M714.8 514.5 L720.2 524.5 L709.2 524.5 Z" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>C (random), night 4: cost 4.5, RET 4.5%</title></path>
+<path d="M778.0 476.5 L783.5 486.5 L772.5 486.5 Z" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>C (random), night 8: cost 10.0, RET 7.9%</title></path>
+<circle cx="60.0" cy="618.0" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"></circle>
+<text x="70" y="622" fill="#191919">A (earned relief)</text>
+<rect x="226.0" y="614.0" width="8" height="8" rx="1" fill="#f47230" stroke="#ffffff" stroke-width="2"></rect>
+<text x="240" y="622" fill="#191919">B (surprise)</text>
+<path d="M400.0 612.5 L405.5 618.0 L400.0 623.5 L394.5 618.0 Z" fill="#00b894" stroke="#ffffff" stroke-width="2"></path>
+<text x="410" y="622" fill="#191919">B′ (recurrence)</text>
+<path d="M570.0 612.5 L575.5 622.5 L564.5 622.5 Z" fill="#f2a600" stroke="#ffffff" stroke-width="2"></path>
+<text x="580" y="622" fill="#191919">C (random)</text>
+</svg>

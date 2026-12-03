@@ -21,6 +21,11 @@ whichever way it goes.
 > clean null (0.6944), the day constants re-derived with it and days fed outside the evaluation
 > slices, under the same rule, the verdict is *not separated*. A is ahead of B on both seeds, but
 > not separated from B′ or C (seed 0: +2.2 [−0.2, +4.6] and +0.1 [−2.9, +3.2] points).
+>
+> **Re-read at equal canon spend (issue #54), at the end of this file**: post hoc, and no verdict
+> above is rewritten. The rule holds the number of folds, not what the arms spend on canon. Read at
+> a canon cost of 6 points, fixed by the issue before the reading, v2 is still *not separated*:
+> A leads B′ by +3.5 and +2.4 points and C by +7.3 and +2.0, under 3 points on seed 1.
 
 **Against the hypothesis, in this pilot: recurrence (B′) is ahead of earned relief (A).** Under the
 rule written before the jobs, B′ leads A on closed-book EM on RET at night 8 by 6.1 and 7.0 points
@@ -516,3 +521,212 @@ a10g-small hardware on night 1. The drivers' running time includes that wait.
 | night and evaluation jobs, 8 per seed | a10g-small | 16 jobs named `pilot-night-N` | 7,919 s in all (7.6–9.3 min each) | $2.20 |
 | report | cpu-basic | `6b1125292568543f63def962` | 51 s | $0.00 |
 | **issue #48, item 5** | | | | **about $2.33** (cap $2.50) |
+
+## Re-reading at equal canon spend (issue #54, post hoc)
+
+**Read after the fact, from runs already in the bucket. No job was run for it, and no verdict above
+is rewritten.** The comparison rule holds the number of folds (M = 48 pebbles a night). It does not
+hold what the arms spend on preservation. In a night that erodes canon at every learning rate
+(`docs/LR.md`), that rule may penalise the arm that learns the most. This section reads the three
+pilots with canon spend priced. Code: `scripts/pilot_canon.py` (numpy only); output:
+[`pilot/canon.json`](pilot/canon.json) and [`pilot/frontier.svg`](pilot/frontier.svg).
+
+### What the issue's numbers say, checked
+
+Every number of issue #54's first section was recomputed from `runs/pilot-x-tau/report.json`,
+`runs/pilot-v2/report.json` and `runs/pilot-x/report.json`. These match:
+- RET closed EM, canon cost and folds at night 8 for #42 and v2;
+- RET EM per point of canon lost (A 1.08, 2.24, 1.72 and 1.32; B′ 0.83, 0.93, 1.12 and 0.77;
+  C 0.66, 0.79, 0.96 and 0.79);
+- RET probes gained per pebble folded;
+- the ratios: A has 1.30–2.40 times B′'s EM per canon point and 1.64–2.85 times C's, with 62.8–88.0%
+  of their folds. In #37: A 1.63 and 1.44, B′ 0.89 and 1.03, C 0.60 and 0.65; twelve of twelve
+  pairs;
+- A's RET share of its folds in v2: 76.9% and 72.5%;
+- the commit scales of v2's seed 0;
+- the night-by-night table of v2;
+- the straight-line readings at 6 points: A 10.8 and 7.4, B′ 7.2 and 5.0, C 3.4 and 5.4. The
+  issue's 3.5 for C on seed 0 comes from interpolating rounded values. Its differences, +7.3 and
+  +2.0 against C, are right.
+
+Three statements are off:
+- "C's are 21–27% RET" in v2: they are 23.2% and 20.8%. The 27% is #42's seed 0 (27.3%). C also
+  folds one-shot facts, restatements and revisions, besides noise, boilerplate, lies and human
+  lines.
+- "The spend stands at $18.67": `docs/REPORT.md` gives $18.68 at list price (about $19.1 billed).
+- Section 4: the page did not keep its constants because of W3 alone. Section 10's rule
+  (`docs/DEMO-BUILD.md`) failed on two checks: W3 on dev, and the probe (11.1% against 11.5%, one
+  question of 314). See `docs/DEMO-BUILD.md` section 11.
+
+The issue also says arm A-u "has never been run". That holds. A-u is specified in SPEC §5.2 and
+implemented (`neoteny/arms.py`, `ArmSpec("A-u")`, tested in `tests/test_arms.py`). But no pilot
+lists it in its `--arms`, no report holds it, and the bucket holds no `arms/A-u/` directory under
+any run. The only arm directories there are A, B, Bprime, C, mass and F-lex.
+
+### The frontier
+
+Cumulative canon cost (canon EM of the gestation model minus the arm's, the same 200 canon facts,
+points) → RET closed-book EM, at evaluation nights 1, 2, 4 and 8. Night 0, the gestation model, is
+0 → 0.8% everywhere.
+
+| pilot, seed | A | B | B′ | C |
+|---|---|---|---|---|
+| #42, 0 | 0.5 → 0.8%; −0.5 → 3.4%; 8.5 → 9.8%; 15.0 → 16.2% | −2.0 → 1.4%; −0.5 → 1.7%; 1.5 → 2.0%; 7.5 → 2.5% | −1.0 → 1.8%; 2.5 → 2.5%; 3.0 → 2.2%; 4.5 → 3.8% | 0.5 → 1.1%; 2.5 → 2.7%; 8.5 → 4.5%; 12.0 → 7.9% |
+| #42, 1 | −0.5 → 0.6%; 1.5 → 3.9%; 3.5 → 7.8%; 6.0 → 13.4% | 0.0 → 0.8%; 1.0 → 1.8%; 6.0 → 1.6%; 13.0 → 2.9% | 1.0 → 2.2%; 3.5 → 2.9%; 4.0 → 3.3%; 6.0 → 5.6% | −0.5 → 1.9%; 3.0 → 2.5%; 6.5 → 4.3%; 10.5 → 8.2% |
+| v2, 0 | −1.0 → 1.0%; −1.5 → 4.2%; 1.5 → 7.1%; 6.5 → 11.2% | 0.0 → 1.1%; −0.5 → 1.5%; 7.0 → 1.7%; 9.0 → 2.1% | 0.5 → 2.3%; 1.0 → 4.7%; 4.5 → 5.9%; 8.0 → 9.0% | 1.5 → 1.0%; 0.5 → 1.6%; 10.0 → 4.8%; 11.5 → 11.1% |
+| v2, 1 | 1.5 → 0.8%; 2.0 → 3.8%; 6.5 → 7.8%; 11.5 → 15.2% | 2.0 → 1.2%; 2.0 → 1.2%; 7.0 → 2.0%; 9.0 → 2.7% | 2.5 → 3.0%; 3.0 → 3.8%; 8.5 → 6.0%; 10.0 → 7.7% | 0.0 → 1.5%; 0.0 → 1.7%; 4.5 → 4.5%; 10.0 → 7.9% |
+| #37, 0 | 1.5 → 0.9%; −0.5 → 2.2%; 5.0 → 5.6%; 5.0 → 8.2% | 2.0 → 2.0%; 3.0 → 1.8%; 4.0 → 1.9%; 9.0 → 3.5% | 2.0 → 3.8%; 7.5 → 5.8%; 13.5 → 8.8%; 16.0 → 14.2% | 2.5 → 1.7%; 4.0 → 2.6%; 6.5 → 4.0%; 16.0 → 9.6% |
+| #37, 1 | 0.5 → 0.8%; 1.0 → 2.4%; 3.0 → 4.3%; 3.0 → 4.3% | 2.0 → 1.8%; 3.5 → 1.8%; 6.0 → 1.8%; 11.5 → 3.9% | 0.5 → 2.3%; 5.0 → 4.8%; 7.5 → 7.2%; 11.0 → 11.3% | 0.5 → 2.0%; 1.5 → 2.2%; 4.0 → 3.6%; 13.0 → 8.4% |
+
+![RET closed-book EM against cumulative canon cost, per pilot and seed](pilot/frontier.svg)
+
+- From about 2 points of canon cost on, A's frontier lies above B's, B′'s and C's on all four
+  lineages of #42 and v2, wherever their costs overlap. Below that, the arms are within 2.4 points
+  of RET of each other. On #42's seed 1 and v2's seed 1, A starts below some of them: on v2's seed 1,
+  B′ and C are above A up to about 2 points.
+- Canon cost is not monotone in the nights: it falls on some nights (v2 A seed 0: −1.0, −1.5, then
+  1.5 and 6.5). Some of that is the noise of 200 facts (one fact is 0.5 points).
+- In #37, A spends little canon (5.0 and 3.0 points) because the canon check rejected 2 and 4 of
+  its nights. It never reaches the costs read below.
+
+### RET at a fixed canon cost
+
+**Method, fixed before the reading.** The cost is 6 points, as issue #54 states it, not tuned; 4 and
+8 points are the sensitivity. Along each frontier, from night 0, the reading takes the first
+evaluation night whose cost reaches c. It draws a straight line to the night before, and reads RET
+closed EM where that line crosses c. If an arm's cost does not reach c by night 8, it has no reading
+("not reached"), and its comparisons are *not readable*. The 95% interval comes from 10,000
+bootstrap draws (seed 0). Each draw resamples the 400 RET items (probe-weighted, as the rule's
+bootstrap) and the 200 canon facts independently, rebuilds every frontier, and interpolates again.
+Arms of a seed are paired on the same draws. The comparisons follow the rule above: ahead is a lead
+of at least 3 points with the interval above 0 on both seeds.
+
+**What was approximated.** The evaluation saved RET per item at every evaluation night
+(`eval_NNNN_rows.json`), but only canon EM per night, not canon per fact. Canon is therefore
+resampled under two couplings of the per-fact outcomes, which bracket its noise:
+- *comonotone*: every model answers the first k facts of one shared ranking. Models disagree on as
+  few facts as their counts allow, so canon noise is at its least.
+- *independent*: the gestation model and each arm have their own ranking, and an arm's nights stay
+  nested within it. Models disagree as if their errors were independent, which is more canon noise
+  than nested nights of one lineage should show.
+
+The true noise lies between the two. A draw where an arm does not reach c by night 8 gives no
+reading. The intervals are over the draws that do. Where under 90% of draws reach, the reading is
+marked *. Near the end of a frontier, the noise of 200 canon facts decides whether c is reached at
+all: v2's A on seed 0 reaches 6 points in 65% (comonotone) and 59% (independent) of draws.
+
+**At 6 points.** RET closed EM, % [95% interval, comonotone] / [independent]:
+
+| pilot, seed | A | B | B′ | C |
+|---|---|---|---|---|
+| #42, 0 | 8.1 [5.8, 11.6] / [1.1, 14.0] | 2.4* [1.3, 3.5] / [1.2, 3.5] | not reached (4.5 at night 8) | 3.7 [2.3, 6.0] / [1.1, 7.5] |
+| #42, 1 | 13.4* [6.6, 15.2] / [2.5, 14.8] | 1.6 [0.8, 2.9] / [0.8, 3.0] | 5.6* [2.3, 6.7] / [1.6, 6.5] | 4.1 [2.3, 7.6] / [1.7, 8.3] |
+| **v2, 0** | **10.8*** [7.7, 12.8] / [5.1, 12.5] | 1.6* [0.8, 2.8] / [0.8, 2.8] | 7.2* [4.6, 10.1] / [2.3, 9.9] | 3.4 [2.2, 5.3] / [0.8, 9.2] |
+| **v2, 1** | **7.4** [4.6, 12.6] / [0.8, 14.5] | 1.8* [0.8, 3.2] / [0.7, 3.2] | 5.0 [3.1, 7.5] / [2.1, 8.0] | 5.4 [3.3, 8.2] / [2.2, 8.5] |
+| #37, 0 | not reached (5.0) | 2.5* [1.3, 4.1] / [1.1, 4.1] | 5.2 [3.6, 7.6] / [2.8, 8.7] | 3.7 [1.8, 6.2] / [1.1, 8.0] |
+| #37, 1 | not reached (3.0) | 1.8 [1.0, 3.6] / [1.0, 4.0] | 5.8 [3.4, 10.1] / [2.4, 11.1] | 4.7 [2.8, 7.0] / [1.9, 8.1] |
+
+Differences in points at 6 points [comonotone] / [independent], and the rule's reading:
+
+| comparison | pilot | seed 0 | seed 1 | rule (comonotone / independent) |
+|---|---|---|---|---|
+| A − B | #42 | +5.7* [+3.5, +8.0] / [−1.2, +11.0] | +11.8* [+4.9, +13.7] / [+0.7, +13.0] | A ahead / not separated |
+| A − B | **v2** | +9.1* [+6.1, +11.2] / [+3.5, +10.8] | +5.6* [+3.1, +9.3] / [−0.7, +12.4] | A ahead / not separated |
+| A − B′ | #42 | — | +7.8* [+3.7, +9.8] / [−1.7, +11.3] | not readable / not readable |
+| A − B′ | **v2** | +3.5* [+1.2, +5.9] / [−1.8, +7.1] | +2.4* [+0.3, +6.0] / [−3.2, +9.2] | **not separated / not separated** |
+| A − C | #42 | +4.3 [+2.3, +6.8] / [−1.4, +9.6] | +9.3* [+3.9, +11.0] / [−1.6, +11.2] | A ahead / not separated |
+| A − C | **v2** | +7.3* [+4.5, +9.4] / [+0.4, +9.8] | +2.0* [−0.2, +5.4] / [−3.7, +9.1] | **not separated / not separated** |
+| B′ − C | v2 | +3.8* [+1.3, +6.4] / [−1.8, +6.9] | −0.5* [−2.5, +1.5] / [−4.1, +3.0] | not separated / not separated |
+
+In #37, A reaches 6 points on neither seed, so all of A's comparisons are not readable.
+
+**Sensitivity.** Verdict on the hypothesis under the rule (comonotone / independent):
+
+| canon cost | #37 | #42 | v2 |
+|---|---|---|---|
+| 4 points | not readable (A seed 1: 3.0) | supported / not separated | not separated / not separated |
+| **6 points** | not readable (A: 5.0, 3.0) | not readable (B′ seed 0: 4.5) | **not separated / not separated** |
+| 8 points | not readable | not readable (A seed 1, B seed 0, B′ both) | not readable (A seed 0: 6.5) |
+
+At 4 points in v2: A − B′ +3.4 [+1.1, +5.6] and +1.4 [−0.5, +4.2], and A − C +6.4 and +1.4
+(comonotone). At 4 points in #42, under the comonotone coupling, A is ahead of B, B′ and C on both
+seeds (A − B′ +3.4 [+1.5, +5.7] and +5.6 [+1.9, +8.9]). Under the independent coupling, every
+interval contains 0.
+
+### What the re-reading says
+
+Next to the three verdicts (#37 *against*, #42 *supported*, v2 *not separated*):
+- **Pilot v2 at equal canon spend is still *not separated*.** At 6 points the verdict does not
+  depend on the coupling, and it is the same at 4. Pricing canon moves A's lead from one seed to the
+  other. At night 8, A led B′ and C by +2.2 and +0.1 on seed 0, and by +7.5 and +7.2 on seed 1. At 6
+  points it leads them by +3.5 and +7.3 on seed 0, and by +2.4 and +2.0 on seed 1. On v2's seed 1, A
+  spent 11.5 points by night 8, against 6.5 on seed 0. Its night-8 lead there was bought with canon
+  the other arms did not spend. A leads at every reading, but never by 3 points with the interval
+  above 0 on both seeds.
+- **#42 at 6 points cannot be read against B′**: on seed 0, B′ had spent only 4.5 points by night
+  8. At 4 points the comonotone bracket gives *supported*, and the independent one *not separated*.
+  The record cannot choose between them, because canon per fact was not saved.
+- **#37 cannot be read at equal spend**: its A was stopped by the canon check before it spent 5
+  points.
+- So "not separated" is not an artefact of the rule's failure to price canon: priced, it holds. The
+  issue's other point stands: the dose was never varied (A-u was never run), and the readings above
+  do not touch it.
+
+## Proposed: pilot v3 at equal canon spend (issue #54, not run)
+
+**Not run, for budget.** The project has about $0.85 left of its $20 cap, and issue #5 needs most
+of it. This specifies the run so that it can be launched as written if a budget is found. It would
+be written and committed as `prereg/prereg-v3.md`, with its sha256, before any job.
+
+**Changes from v2 (`prereg/prereg-v2.md`), and nothing else:**
+1. **Arms A, A-u, B′ and C.** A-u is A's selection (eligible by earned returns, ranked by E) with a
+   uniform dose (SPEC §5.2, `neoteny/arms.py`). It isolates the dose. B is dropped: it is behind A
+   on both seeds of #42 and v2, and dropping it keeps four processes per night job. Under the first
+   explanation, the dose ∝ min(E, E_cap) concentrates each night on a few pebbles, which the canon
+   check scales down. Then A-u keeps A's purity (RET share of folds) with C's commit scales. Under
+   the second, RET facts cost more canon than noise and human lines. Then A-u pays like A.
+2. **The primary reading is the frontier at a canon cost fixed in advance, not a guard.** RET
+   closed-book EM at a canon cost of **6 points**, read as above (first crossing, straight line
+   between consecutive evaluation nights), with the paired bootstrap over RET items and canon facts
+   (10,000 draws) and the rule of this file (ahead: ≥ 3 points with the interval above 0 on both
+   seeds). An arm that does not reach 6 points by night 8 is reported at night 8 with its cost, and
+   its comparisons count as *not separated*. Two changes make this reading exact:
+   - the evaluation writes canon per fact (`old_abilities` rows next to `eval_NNNN_rows.json`), so
+     that the bootstrap resamples the facts, not a coupling;
+   - the evaluation runs on **every** night (1–8), so that the line is drawn between consecutive
+     nights.
+   Both are code changes, made and tested at fixture size before the plan is committed.
+3. **Secondary** (reported, no gate): RET closed EM at night 8 under v2's rule (the reading of the
+   three pilots), RET at 4 and 8 points, RET probes gained per pebble folded and per point of canon,
+   nights rejected and committed scales, and A − A-u at 6 points (the dose).
+
+**Why the frontier and not the absolute guard of issue #36** (`--guard-em`, one budget for every
+arm):
+- The guard holds the commit suite's 40 canon facts, not the 200 that are read. In `docs/NIGHTS.md`
+  (E30, night 4) the suite was 0.9 points below the base while the 200 facts read were 6.5 below.
+  A guard therefore does not equalise the spend that the reading measures.
+- A guard changes the night. Rejected nights and smaller scales would change what every arm folds,
+  so v3 would no longer be v2's night with the spend priced. The frontier leaves v2's night as it
+  is. A, B′ and C rerun v2's lineages, and the comparison with v2 stays direct.
+- The guard's own failure mode was seen in #36: once the budget is spent every a fails, and the
+  arm stops learning. At equal guard, the reading at night 8 would mostly measure how early each arm
+  hits the budget.
+
+**Unchanged from v2:** the stream (dev, days 0–7), the canonical base, M5a's night (guard and
+Fisher anchor off), M = 48, V = 24, 400 steps, seeds 0 and 1, 8 nights, τ_open = 0.6944 and the day
+constants of `prereg/gates.rederived-47.yaml` (sha256 `9a30b4de…a371`), `--day-human dev_disjoint`.
+
+**Cost**, at v2's measured cost ($2.33 for two seeds: $0.13 of drivers and $2.20 of night jobs):
+about **$1.2 for seed 0 only** and **$2.4 for both seeds**. Evaluating every night adds four
+evaluations per lineage, about 10% more night-job time, so budget $1.3 and $2.6. Seed 0 alone would
+be a pilot of the pilot. The rule needs both seeds.
+
+```sh
+# after prereg/prereg-v3.md is committed at <commit>; the same with --run pilot-v3/seed1 --seed 1
+uv run scripts/launch.py jobs/pilot.py --ref <commit> --detach --name pilot-v3-seed0 -- --run pilot-v3/seed0 \
+  --ckpt /mnt/runs/g0/seed0/base.q8_0.gguf --gates /mnt/runs/thr-47/gates.derived.yaml \
+  --gates-sha256 9a30b4dedebaaa65a2d894e48b5baaa86cc4c926405253771316bfaaef49a371 --day-human dev_disjoint \
+  --recipe x --guard-em 0 --guard-blimp 0 --arms "A,A-u,B',C" --nights 8 --eval-nights 1,2,3,4,5,6,7,8 \
+  --views 24 --steps 400 --capacity full --seed 0 --procs 4 \
+  --night-runner hf --night-flavor a10g-small --night-procs 4 --night-timeout 60m
+```

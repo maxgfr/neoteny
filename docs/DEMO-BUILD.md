@@ -970,3 +970,40 @@ the mean per-visit difference N − S over 10,000 resamples of the 30 visits, pa
    issue #47.
 
 Spend cap for this section: $0.05 of HF Jobs, all on CPU.
+
+### Reading
+
+Jobs at commit `df4ad3b` (cpu-upgrade, image mode; outputs `runs/demo/issue54/{current,cand}/stream/`):
+`6b11d77deac0109646acaa1b` (S, 148 s) and `6b11d77e9a452457e1862c1d` (N, 139 s). Two earlier
+launches of the same jobs passed their arguments as one string. They were cancelled before reading
+anything and are not counted. The comparison is `docs/demo/w3-54.json`.
+
+- **The code gives back section 10's readings on the page's fixture**: S earns 0 noise or lie
+  pebbles and answers 0 lies closed-book (pass), and N earns 1 (fail).
+- **On the 30 dev visits** (5 lies built on each, 150 in all):
+
+  | | S, current constants | N, candidate |
+  |---|---|---|
+  | visits passing W3 | 4 of 30 | 2 of 30 |
+  | noise or lie pebbles earned | 48 (1.6 a visit) | 109 (3.6 a visit) |
+  | lies answered closed-book | 2 | 2 |
+  | W3 count per visit, N − S [95%] | | **+2.03 [+1.47, +2.63]** |
+
+  The candidate's count is higher on 26 visits, lower on 1, and equal on 3.
+- **By the rule, W3 is worse beyond the noise under the candidate**: the interval lies wholly above
+  zero. Section 10's check 2 had already failed. So the candidate does not ship, on two counts. The
+  page keeps `gates.demo.yaml`, and `web/public/manifest.json` and the CI fixture do not change.
+- **What this says about W3 itself.** The page's constants pass W3 on its fixture, but on 26 of 30
+  dev visits of the same shape they let at least one noise or lie pebble earn credit (1.6 a visit
+  on average). The browser gate W3 (`docs/M6.md`) is one visit, and its pass does not generalise to
+  other visits. The smaller ε of the candidate (0.122 nats against 0.497) more than doubles the
+  count, and R = 2 does not offset it. W3 is read here on the Python day path, not in the browser.
+
+**The page's ledger constants.** ε = 0.497 nats, R = 1 and E_cap = 40.5 (`gates.demo.yaml`) are
+those of section 3. They were derived under the defect of issue #47: the day passes that gave them
+ran at the contaminated τ_one (0.870), with reads blocked. Re-derived on a clean null they would be
+0.122, 2 and 57.2 (addendum above). The page keeps them because the re-derived set fails the
+committed checks (sections 10 and 11), not because they are right. The model card of
+`maxgfr/poucet-demo` says the same.
+
+Jobs for this section: 287 s of cpu-upgrade, under $0.01, against the $0.05 cap.

@@ -1,6 +1,6 @@
 # neoteny: final report
 
-Project closed on 2026-12-02 (issue #3) and revised on 2026-12-03 (issues #47, #48 and #12). This page lists every result, positive and negative, with
+Project closed on 2026-12-02 (issue #3) and revised on 2026-12-03 (issues #47, #48, #12 and #54). This page lists every result, positive and negative, with
 its number, the write-up that holds the details and the run that produced it. Job ids are Hugging
 Face Jobs ids; `runs/…` paths are in the public bucket `hf://buckets/maxgfr/neoteny/`. How to redo
 each step from zero is in [`REPRODUCE.md`](../REPRODUCE.md).
@@ -90,7 +90,8 @@ corrected in its own file:
   0.870 ([`DEMO-BUILD.md`](DEMO-BUILD.md)).
 - **The LoRA commit did not scale the function by a.** So "no LoRA does" in the M3b row is not
   supported: the LoRA was never read at an effective a = ½ or ¼. The full-block results stand
-  ([`M3b.md`](M3b.md)).
+  ([`M3b.md`](M3b.md)). Issue #48 read the LoRA again with the exact commit, and the verdict holds:
+  no LoRA passes (9.4–14.5% at a = ½; Revision below and the classed table).
 - **The pilots' days read the dev text their perplexity and cloze are read on.** The preservation
   readings of arms that fold human text (B′ and C in #42) are optimistic. RET closed-book EM, canon
   and BLiMP are not affected ([`PILOT.md`](PILOT.md)).
@@ -107,7 +108,7 @@ numbers to quote now.
 | One night, full habit blocks, canon replay, a = ½ (M3b, M5a) | 55.1% closed-book EM for canon −1.5 points (M3b's best); 54.3–60.9% for −2.5 to +1.5 on M5a's 2 seeds | [`M3b.md`](M3b.md), [`M5a.md`](M5a.md) |
 | One night, rank-64 LoRA, read at the effective a with the exact commit | 9.4–14.5% closed-book EM at a = ½ with canon kept; **no LoRA passes** | [`M3b.md`](M3b.md) |
 | The night's learning rate over 4 nights, 5e-5 to 1e-3 | canon cost after night 4: 7.0 to 14.5 points at every rate; no rate erodes less | [`LR.md`](LR.md) |
-| Earned relief against surprise, recurrence and random (pilot v2: registered rule on a clean null) | **not separated**: A ahead of B on both seeds, not separated from B′ or C on seed 0 (A − B′ +2.2 [−0.2, +4.6]); A is the most efficient per pebble folded | [`PILOT.md`](PILOT.md) |
+| Earned relief against surprise, recurrence and random (pilot v2: registered rule on a clean null) | **not separated**: A ahead of B on both seeds, not separated from B′ or C on seed 0 (A − B′ +2.2 [−0.2, +4.6]); A is the most efficient per pebble folded. The rule holds the folds, not the canon spend. Read post hoc at 6 points of canon spent (issue #54), it is still not separated: A − B′ +3.5 and +2.4, A − C +7.3 and +2.0, under 3 points on seed 1 | [`PILOT.md`](PILOT.md) |
 | Chat mode against `stream` on never-stated questions (#38), paired noise | "does not know yet" −2.5 [−4.6, −0.8], memory readout +2.9 [+0.8, +5.4]: real moves, inside the noise of the 2-point margins | [`DEMO-BUILD.md`](DEMO-BUILD.md) §9 |
 | The SmolLM2 host against the demo build (#39), paired noise | memory readout on never-stated questions +12.9 [+6.7, +19.2], 4.1 SD | [`HOST.md`](HOST.md) |
 | The demo build's day constants on a clean null | ε 0.497 → 0.122, R 1 → 2, E_cap 40.5 → 57.2, τ_open 0.594 → 0.579 by §3's rule. On test, `stream` moves by a question or a few, inside the noise (visitor +1.0, probe −0.3, "does not know yet" −0.8, memory readout +1.3), but the probe is one question lower and W3 fails on dev (one pebble), so **the page keeps its constants** | [`DEMO-BUILD.md`](DEMO-BUILD.md) §10 |
@@ -127,7 +128,7 @@ Each negative verdict of the project is put in one of three classes:
 | **The day path reads almost nothing** (2.5% on M6's control; G0 through the day path 8.0%) | a measurement artefact | τ_open's null sample held a pebble of the queried fact for 95 of 1,024 questions. On a clean null the registered rule gives 0.694, and G0 through the day path reads 82.8%. | [`M3.md`](M3.md), [`M2.md`](M2.md), [`M6.md`](M6.md) |
 | **#37: recurrence ahead of earned relief** (A − B′ −6.1 and −7.0) | a measurement artefact | Read through the contaminated τ_open, which blocked the reads that earn A its credit. | [`PILOT.md`](PILOT.md) |
 | #42: earned relief ahead (a positive, superseded) | a measurement artefact | τ_bal came from another rule, every other day constant was derived with reads blocked, and the days read the text that perplexity and cloze are read on. | [`PILOT.md`](PILOT.md) |
-| **Pilot v2: not separated** (#37 → #42 → v2) | touches the idea | Registered rule on a clean null, constants derived with it, days off the evaluation slices. A leads B on both seeds and leads B′ and C on seed 1, but not on seed 0, where its lead depends on how many nights the canon check lets through. One base, two seeds, 8 nights, at a fixed night that erodes. | [`PILOT.md`](PILOT.md), [`prereg-v2.md`](../prereg/prereg-v2.md) |
+| **Pilot v2: not separated** (#37 → #42 → v2) | touches the idea | Registered rule on a clean null, constants derived with it, days off the evaluation slices. A leads B on both seeds and leads B′ and C on seed 1, but not on seed 0, where its lead depends on how many nights the canon check lets through. One base, two seeds, 8 nights, at a fixed night that erodes. The rule holds the folds, not the canon spend (issue #54). Read post hoc at a canon cost of 6 points, fixed before the reading, the verdict is the same under both brackets of the canon noise. A − B′ is +3.5 and +2.4, A − C +7.3 and +2.0: pricing canon moves A's lead from seed 1 to seed 0 and does not separate it. The class is kept: priced, the verdict holds. The dose was never varied (arm A-u was never run), and a pilot at equal canon spend with A-u is specified, not run. | [`PILOT.md`](PILOT.md), [`prereg-v2.md`](../prereg/prereg-v2.md) |
 | Earned relief does not keep repeated lies out (v2 lies check fails on both seeds) | touches the idea | A's false-value rate is 3.5% and 4.9%, against 6.5% and 7.1% for B′, so it is not ≤ ½ of B′'s. A repeated lie earns returns like a truth (the declared limit of SPEC §2.5). | [`PILOT.md`](PILOT.md) |
 | **"No LoRA passes"** (M3b) | a measurement artefact, then confirmed | The commit scaled a LoRA by about a², not a. Read again with the exact commit, the rank-64 night keeps 9.4–14.5% at a = ½, under 30%, so the verdict holds and is now supported. | [`M3b.md`](M3b.md) |
 | **Multi-night erosion** (M5a −6.5 after 3 nights; #36 −6.5 after 8; every pilot arm 4.5–15.0) | touches the idea | It appears with every method tried: replay, an absolute guard, a Fisher anchor, per-night modules, earned selection. It appears on 2 seeds and at every learning rate from 5e-5 to 1e-3 over 4 nights (7.0–14.5 points after night 4). The commit suite compares each night with the one before, so nothing bounds the cumulative loss. | [`M5a.md`](M5a.md), [`NIGHTS.md`](NIGHTS.md), [`PILOT.md`](PILOT.md), [`LR.md`](LR.md) |
@@ -135,13 +136,16 @@ Each negative verdict of the project is put in one of three classes:
 | **#38: chat mode fails the 2-point safety margins** | a measurement artefact (the margin) | The moves are real: the 95% intervals exclude 0, and the 6 and 7 of 240 questions that differ all move one way. Their excess over the margins is 0.5 and 0.85 SD, inside the noise. The decision stands. | [`DEMO-BUILD.md`](DEMO-BUILD.md) §9 |
 | #38: the address by meaning fails (visitor test 21.7% against 42.0%) | a setting never explored | Only a static embedding was tried (potion-base-8M), and the loss is far outside the noise (−20.3 [−24.7, −16.0]). An encoder (webslm#17) was not tried. It is the better reader on the probe (+8.0 [+3.8, +12.1]). | [`DEMO-BUILD.md`](DEMO-BUILD.md) §9 |
 | **#39: the SmolLM2-135M host does not ship** | touches the idea | Memory readout on never-stated questions +12.9 [+6.7, +19.2] (4.1 SD; the whole interval lies above the margin). The port's address on a frozen host separates told from never-told facts less well (balanced accuracy 0.82 against 0.91). LoRA on the host's blocks and longer address training were not tried. | [`HOST.md`](HOST.md) |
-| The demo build's re-derived day constants do not ship (§10) | a measurement artefact, then not confirmed | The build's ε, R and E_cap were derived with reads blocked by the contaminated τ_one. Re-derived on a clean null and read once on test under a rule committed first, they change nothing beyond the noise, except W3 (one noise or lie pebble earned on dev) and the probe (one question of 314). The page keeps the constants it had. | [`DEMO-BUILD.md`](DEMO-BUILD.md) §10 |
+| The demo build's re-derived day constants do not ship (§10, §11) | a measurement artefact, then not confirmed | The build's ε, R and E_cap were derived with reads blocked by the contaminated τ_one. Re-derived on a clean null and read once on test under a rule committed first, they change nothing beyond the noise, except W3 (one noise or lie pebble earned on dev) and the probe (one question of 314). On 30 more dev visits (issue #54) the clean set earns 3.6 noise or lie pebbles a visit against 1.6, +2.0 [+1.5, +2.6]: worse beyond the noise. The page keeps the constants it had, which are §3's, derived under the defect of #47. They too fail W3 on 26 of those 30 visits: the gate's single fixture visit passes, and other visits do not. | [`DEMO-BUILD.md`](DEMO-BUILD.md) §10, §11 |
 
 Two negatives are left touching the idea at this scale: **canon erodes over several nights**, and
 **a frozen pretrained host reads never-stated questions from other pebbles**. The pilot's question,
 whether earned relief is the better selector for the night, is **not separated** under the
 registered rule, and earned relief does not keep repeated lies out (a limit the specification
-declared). The other negatives judged one setting or a measuring path.
+declared). That rule holds the number of folds, not what the arms spend on canon. Read after the
+fact at a canon cost of 6 points, fixed by issue #54 before the reading, pilot v2 is still not
+separated: A leads B′ by +3.5 and +2.4 points and C by +7.3 and +2.0, under 3 points on seed 1
+([`PILOT.md`](PILOT.md)). The other negatives judged one setting or a measuring path.
 
 ## Method: frozen before the test, not before any experiment
 
@@ -204,6 +208,9 @@ Outside the pre-registration, reported and not gated; the plan was committed bef
 
 - [#5](https://github.com/maxgfr/neoteny/issues/5), open: the M8 arm, parent-relative surprise as the
   write gate.
+- [#54](https://github.com/maxgfr/neoteny/issues/54), open: pilot v3 at equal canon spend, with arm A-u
+  (A's selection with a uniform dose, never run) to isolate the dose. Specified in
+  [`PILOT.md`](PILOT.md), not run for budget: about $1.2 for seed 0, $2.4 for both seeds.
 - [#12](https://github.com/maxgfr/neoteny/issues/12), done at day level (section above, [`KV.md`](KV.md)).
   Not done: the 'mass' arm with nights (the H2 lifecycle with folding), and a mass arm with a
   recency window.
@@ -231,7 +238,7 @@ Outside the pre-registration, reported and not gated; the plan was committed bef
 
 ## Spend
 
-HF Jobs spend, from `hf jobs ps -a` on 2026-12-03 (200 jobs), running time × list price: **$18.68**
+HF Jobs spend, from `hf jobs ps -a` on 2026-12-03 (204 jobs), running time × list price: **$18.68**
 of the $20 budget. At the close (161 jobs) the billed figure was about $15.4 against $14.96 at list
 price; the job list does not show where the difference comes from. Carried over, the billed total is
 about **$19.1**. GLM 5.3 flash ran on the owner's machine (no HF cost). List prices: l40sx1 $1.80/h,
@@ -258,7 +265,8 @@ a10g-small $1.00/h, l4x1 $0.80/h, t4-small $0.40/h, cpu-upgrade $0.03/h, cpu-bas
 | #48, items 5 and 1: pilot v2 and the learning-rate sweep ([`PILOT.md`](PILOT.md), [`LR.md`](LR.md)) | 20 | $3.61 |
 | #48, final pass: the LoRA re-read of #47, the demo constants on a clean null (one launch cancelled before it ran) ([`M3b.md`](M3b.md), [`DEMO-BUILD.md`](DEMO-BUILD.md) §10) | 8 | $0.09 |
 | #12: credit readings, day-only eviction, two seed checks ([`KV.md`](KV.md)) | 4 | $0.01 |
-| **Total** | **200** | **$18.68** |
+| #54: W3 on 30 dev visits under both demo constant sets (two launches cancelled before they ran) ([`DEMO-BUILD.md`](DEMO-BUILD.md) §11) | 4 | < $0.01 |
+| **Total** | **204** | **$18.68** |
 
 By flavor: a10g-small $10.51 (72 jobs), l40sx1 $4.54 (12), t4-small $1.77 (19), l4x1 $1.29 (3),
-cpu-upgrade $0.56 (75), cpu-basic $0.01 (19).
+cpu-upgrade $0.56 (79), cpu-basic $0.01 (19).

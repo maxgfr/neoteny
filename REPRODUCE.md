@@ -144,6 +144,7 @@ L="uv run scripts/launch.py"                                              # in z
 | 25 | pilot v2 (#48, item 5; `prereg/prereg-v2.md`) and the night's learning rate over 4 nights (#48, item 1) | `pilot.py`, `pilot_x_report.py`, `m5a.py` | `5d6f39f`, `dc98f71` | cpu-upgrade + 16 a10g-small night jobs; a10g-small | 2.2 h; 4,575 s | $2.33; $1.27 | `runs/pilot-v2/`, `runs/lr-sweep/` |
 | 26 | #48, final pass: the rank-64 night of M3b with the exact LoRA commit; the demo constants on a clean null (dev, then test once) | `fold_dose.py`, `demo_chat.py` | `a20142b`; `c689824`, `78b1874` | a10g-small; cpu-upgrade | 295 s; 711 s (4 dev), 626 s (2 test) | $0.08; < $0.01 | `runs/m3b-lora47/`, `runs/demo/issue48/` |
 | 27 | #12: attention mass against exact relief over pilot v2's day passes; eviction by mass against the ledger, no night; seed checks (`docs/KV.md`) | `kv_mass.py` | `69257ff`; `81c88cb`, `7e9bf98` | cpu-upgrade; cpu-basic | 37 s, 18 min 43 s; 28 s, 27 s | about $0.01 | `runs/kv-mass/` |
+| 28 | #54: gate W3 on 30 dev visits under the demo's two constant sets; the pilots re-read at equal canon spend (no job: `scripts/pilot_canon.py` on the reports and rows) | `demo_chat.py` | `df4ad3b` | cpu-upgrade | 148 s, 139 s | < $0.01 | `runs/demo/issue54/`; `docs/pilot/canon.json`, `docs/demo/w3-54.json` |
 
 Commands. Steps 1–9 as run (full commits):
 
@@ -268,6 +269,19 @@ $L jobs/kv_mass.py --ref 69257fff0157d188ad2ddb5110b85b4fda25e386 --detach -- --
   --pilot-args /mnt/runs/pilot-v2/seed0/args.json --seeds 0 1 --days 8 --out /mnt/runs/kv-mass/evict
 $L jobs/kv_mass.py --ref 7e9bf98d316839fa3a62eba51fc268350077806b --flavor cpu-basic --timeout 30m -- --mode seeds \
   --pilot-args /mnt/runs/pilot-v2/seed0/args.json --seeds 0 1 --out /mnt/runs/kv-mass/seed_check.json
+# 28. issue #54 (docs/DEMO-BUILD.md section 11, docs/PILOT.md): W3 on 30 dev visits, then the paired
+#     bootstrap on the two summaries; the re-reading of the pilots needs no job
+R=df4ad3b603f6d0f587344d614566e7b8ad52e2b8; RAW=https://raw.githubusercontent.com/maxgfr/neoteny/$R
+M="--manifest $RAW/web/public/manifest.json --tau-emb 0.4977132932001571 --w3 $RAW/web/tests/fixtures/gates.json"
+$L jobs/demo_chat.py --ref $R --mode image --timeout 30m -- --stage dev --configs stream --w3-only --w3-visits 30 \
+  --out /mnt/runs/demo/issue54/current $M
+$L jobs/demo_chat.py --ref $R --mode image --timeout 30m -- --stage dev --configs stream --w3-only --w3-visits 30 \
+  --out /mnt/runs/demo/issue54/cand $M --gates $RAW/docs/demo/gates.demo-47.yaml \
+  --gates-sha256 e3324df50ccba4a79212735ec0a3ab5bd2ede15dc899d83a1228e1ce95c96803
+uv run --no-project --with numpy python scripts/paired_bootstrap.py w3 --ref <runs/demo/issue54/current/stream/summary.json> \
+  --new <runs/demo/issue54/cand/stream/summary.json> --out docs/demo/w3-54.json
+uv run --no-project --with numpy python scripts/pilot_canon.py --root <a copy of the bucket: runs/pilot-x*, runs/pilot-v2> \
+  --out docs/pilot/canon.json --svg docs/pilot/frontier.svg
 ```
 
 `<closure commit>`: the merge of issue #3 into `main`. The jobs of steps 10–22 read the dataset at a
