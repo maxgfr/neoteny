@@ -143,6 +143,7 @@ L="uv run scripts/launch.py"                                              # in z
 | 24 | three bugs (#47): τ_open and the day constants on a clean null (canonical base, demo build), G0 through the day path | `thresholds.py`, `g0_day.py` | `068ceeb` | cpu-upgrade | 441 s, 440 s, 118 s | < $0.01 | `runs/thr-47/` (= `prereg/gates.rederived-47.yaml`), `runs/demo-thr-47/`, `runs/g0-day-47/` |
 | 25 | pilot v2 (#48, item 5; `prereg/prereg-v2.md`) and the night's learning rate over 4 nights (#48, item 1) | `pilot.py`, `pilot_x_report.py`, `m5a.py` | `5d6f39f`, `dc98f71` | cpu-upgrade + 16 a10g-small night jobs; a10g-small | 2.2 h; 4,575 s | $2.33; $1.27 | `runs/pilot-v2/`, `runs/lr-sweep/` |
 | 26 | #48, final pass: the rank-64 night of M3b with the exact LoRA commit; the demo constants on a clean null (dev, then test once) | `fold_dose.py`, `demo_chat.py` | `a20142b`; `c689824`, `78b1874` | a10g-small; cpu-upgrade | 295 s; 711 s (4 dev), 626 s (2 test) | $0.08; < $0.01 | `runs/m3b-lora47/`, `runs/demo/issue48/` |
+| 27 | #12: attention mass against exact relief over pilot v2's day passes; eviction by mass against the ledger, no night; seed checks (`docs/KV.md`) | `kv_mass.py` | `69257ff`; `81c88cb`, `7e9bf98` | cpu-upgrade; cpu-basic | 37 s, 18 min 43 s; 28 s, 27 s | about $0.01 | `runs/kv-mass/` |
 
 Commands. Steps 1–9 as run (full commits):
 
@@ -260,6 +261,13 @@ $L jobs/demo_chat.py --ref $R --mode image -- --stage test --configs stream,chat
 $L jobs/demo_chat.py --ref $R --mode image -- --stage test --configs stream,chat --out /mnt/runs/demo/issue48/test/cand \
   --manifest $RAW/web/public/manifest.json --gates $RAW/docs/demo/gates.demo-47.yaml \
   --gates-sha256 e3324df50ccba4a79212735ec0a3ab5bd2ede15dc899d83a1228e1ce95c96803
+# 27. issue #12 (docs/KV.md): credit readings over pilot v2, day-only eviction (ledger, mass), seed check
+$L jobs/kv_mass.py --ref 69257fff0157d188ad2ddb5110b85b4fda25e386 --detach -- --mode credit \
+  --runs /mnt/runs/pilot-v2/seed0 /mnt/runs/pilot-v2/seed1 --arms "A,B,B',C" --night 8 --out /mnt/runs/kv-mass/credit_pilot_v2.json
+$L jobs/kv_mass.py --ref 69257fff0157d188ad2ddb5110b85b4fda25e386 --detach -- --mode evict \
+  --pilot-args /mnt/runs/pilot-v2/seed0/args.json --seeds 0 1 --days 8 --out /mnt/runs/kv-mass/evict
+$L jobs/kv_mass.py --ref 7e9bf98d316839fa3a62eba51fc268350077806b --flavor cpu-basic --timeout 30m -- --mode seeds \
+  --pilot-args /mnt/runs/pilot-v2/seed0/args.json --seeds 0 1 --out /mnt/runs/kv-mass/seed_check.json
 ```
 
 `<closure commit>`: the merge of issue #3 into `main`. The jobs of steps 10–22 read the dataset at a

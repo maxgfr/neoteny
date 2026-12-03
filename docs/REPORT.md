@@ -1,6 +1,6 @@
 # neoteny: final report
 
-Project closed on 2026-12-02 (issue #3) and revised on 2026-12-03 (issues #47 and #48). This page lists every result, positive and negative, with
+Project closed on 2026-12-02 (issue #3) and revised on 2026-12-03 (issues #47, #48 and #12). This page lists every result, positive and negative, with
 its number, the write-up that holds the details and the run that produced it. Job ids are Hugging
 Face Jobs ids; `runs/…` paths are in the public bucket `hf://buckets/maxgfr/neoteny/`. How to redo
 each step from zero is in [`REPRODUCE.md`](../REPRODUCE.md).
@@ -50,7 +50,7 @@ each step from zero is in [`REPRODUCE.md`](../REPRODUCE.md).
 | **G0t read with raw windows** (addendum; the registered fail stands) | ratio **1.11** instead of 2.43, still above 1.05; the twin's learning-rate schedule still confounds it | [`M2-addendum-g0t.md`](M2-addendum-g0t.md) | `6b0ebc016c5d61fff1931c31`, `runs/twin/g0t_raw/` |
 | **#36: the multi-night criteria are not met** (absolute guard, Fisher anchor, per-night modules) | best variant E30 after 8 nights: canon −6.5 points, own-night EM 10.2, 14.1, 17.2 and 5.1%, nights 5–8 rejected | [`NIGHTS.md`](NIGHTS.md) | `6b0ee43054072e8b7174c637`, `6b0eea9354072e8b7174d9f2`, `runs/nights/` |
 | **#37: against the hypothesis, then superseded** | recurrence ahead of earned relief: A − B′ = −6.1 and −7.0 points of RET closed-book EM; the one-sided τ_open (0.879) blocked the reads that earn A its credit | [`PILOT.md`](PILOT.md) | `runs/pilot-x/report.json` |
-| **#42: earned relief wins** under the two-sided τ_open (0.644), same rule | RET closed-book EM at night 8: A 16.2% and 13.4%, B′ 3.8% and 5.6%; A − B′ = +12.5 [9.8, 15.4] and +7.8 [5.2, 10.5]; A ahead of B, B′ and random on both seeds | [`PILOT.md`](PILOT.md) | `runs/pilot-x-tau/report.json` |
+| **#42: earned relief wins** under the two-sided τ_open (0.644), same rule | RET closed-book EM at night 8: A 16.2% and 13.4%, B′ 3.8% and 5.6%; A − B′ = +12.5 [9.8, 15.4] and +7.8 [5.2, 10.5]; A ahead of B, B′ and random on both seeds. **Superseded** by pilot v2 (registered rule on a clean null): *not separated* (Revision below) | [`PILOT.md`](PILOT.md) | `runs/pilot-x-tau/report.json` |
 | …and canon erodes in every arm | canon cost at night 8: 4.5 to 15.0 points; no lineage passes the keep check | [`PILOT.md`](PILOT.md) | same |
 
 **The demo** (exploratory; https://maxgfr.github.io/neoteny/ and
@@ -170,12 +170,43 @@ What to do instead: freeze the test set and the rule before the test, not the se
 explored on dev; measure the noise on dev before fixing a margin; check every derived sample's
 invariants; test functions, not parameters.
 
+## Issue #12 (exploratory): attention mass against exact relief, and eviction by mass
+
+Outside the pre-registration, reported and not gated; the plan was committed before any job
+([`KV.md`](KV.md)). CPU only, no night, about $0.01.
+
+- **Attention mass ranks the size of a pebble's effect, not its sign.** Over every pebble read in
+  pilot v2's day passes (8 lineages, about 3,000 pebbles each), Spearman(mass, relief) is 0.00–0.05,
+  but Spearman(mass, |relief|) is 0.85–0.86. The top 10% by mass hold 70–73% of the top 10% by
+  relief (chance 10%), and 95–97% of them help. Read count is weak (ρ 0.21–0.25), and surprise at
+  write does not predict later relief (ρ 0.06–0.08).
+- **Credit is not stable from day to day.** The relief a pebble earns on day d does not rank what it
+  earns on day d + 2 (Spearman −0.27 to +0.04).
+- **Eviction by accumulated mass (the H2O analogue, without H2O's recency window) loses to the
+  ledger's eviction** at the same cap, day-level only. Open-book EM on RET items through the day path
+  at the end of day 7 is 26.7% for the ledger and 14.3% for mass, −12.4 points [−17.0, −7.8]. On all
+  400 RET items it is 21.5% against 11.6%. Mass keeps human text (373 live pebbles against 182),
+  one-shot facts (135 against 57), noise and one-shot lies, and drops returning facts (168 against
+  283) and revisions. It keeps fewer repeated lies (68 against 106). Days 0–5 are one run for both
+  seeds by design: the seed reaches the day only through the human text of days 6–7.
+- **Related work** ([`KV.md`](KV.md#related-work)): to our knowledge, no published method evicts a
+  persistent store by exact, online, loss-level leave-one-out relief summed over later text. The
+  nearest are HOLA, SP-KV, LORE-KV and GateSight.
+
+| Reading (issue #12) | Number | Words fixed in the plan |
+|---|---|---|
+| Spearman mass ~ relief / mass ~ \|relief\| | 0.005–0.047 / 0.85–0.86 | no rank relation / strong |
+| Top 10% overlap with relief: mass, reads, surprise (chance 0.10) | 0.70–0.73, 0.23–0.27, 0.06–0.13 | mass and reads above chance |
+| Credit stability, relief on day d against d + 2 | −0.27 to +0.04 | no rank relation to weak negative |
+| Mass − ledger eviction, open-book EM on RET stated by day 7 | −12.4 [−17.0, −7.8] | **mass behind** (from day 4 on) |
+
 ## Future work
 
 - [#5](https://github.com/maxgfr/neoteny/issues/5), open: the M8 arm, parent-relative surprise as the
   write gate.
-- [#12](https://github.com/maxgfr/neoteny/issues/12), open: the store as a credit-evicted KV memory;
-  attention mass against exact leave-one-out relief.
+- [#12](https://github.com/maxgfr/neoteny/issues/12), done at day level (section above, [`KV.md`](KV.md)).
+  Not done: the 'mass' arm with nights (the H2 lifecycle with folding), and a mass arm with a
+  recency window.
 - [maxgfr/webslm#45](https://github.com/maxgfr/webslm/issues/45) (a Q8_0 checkpoint downloaded at
   Q8_0 size) was **closed as completed** on 2026-12-02 by webslm 0.5.0 (a GGUF reader and
   pre-quantized Q8_0 checkpoints). The page now pins webslm 0.5.0
@@ -200,7 +231,7 @@ invariants; test functions, not parameters.
 
 ## Spend
 
-HF Jobs spend, from `hf jobs ps -a` on 2026-12-03 (196 jobs), running time × list price: **$18.67**
+HF Jobs spend, from `hf jobs ps -a` on 2026-12-03 (200 jobs), running time × list price: **$18.68**
 of the $20 budget. At the close (161 jobs) the billed figure was about $15.4 against $14.96 at list
 price; the job list does not show where the difference comes from. Carried over, the billed total is
 about **$19.1**. GLM 5.3 flash ran on the owner's machine (no HF cost). List prices: l40sx1 $1.80/h,
@@ -226,7 +257,8 @@ a10g-small $1.00/h, l4x1 $0.80/h, t4-small $0.40/h, cpu-upgrade $0.03/h, cpu-bas
 | #47: τ_open and the day constants on a clean null, G0 through the day path ([`M3.md`](M3.md), [`M2.md`](M2.md)) | 3 | $0.01 |
 | #48, items 5 and 1: pilot v2 and the learning-rate sweep ([`PILOT.md`](PILOT.md), [`LR.md`](LR.md)) | 20 | $3.61 |
 | #48, final pass: the LoRA re-read of #47, the demo constants on a clean null (one launch cancelled before it ran) ([`M3b.md`](M3b.md), [`DEMO-BUILD.md`](DEMO-BUILD.md) §10) | 8 | $0.09 |
-| **Total** | **196** | **$18.67** |
+| #12: credit readings, day-only eviction, two seed checks ([`KV.md`](KV.md)) | 4 | $0.01 |
+| **Total** | **200** | **$18.68** |
 
 By flavor: a10g-small $10.51 (72 jobs), l40sx1 $4.54 (12), t4-small $1.77 (19), l4x1 $1.29 (3),
-cpu-upgrade $0.55 (73), cpu-basic $0.01 (17).
+cpu-upgrade $0.56 (75), cpu-basic $0.01 (19).
