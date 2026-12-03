@@ -833,3 +833,46 @@ If the candidate ships: the manifest's `gates` block takes its values (`web/publ
 and the CI replay's fixture is written again by `jobs/demo_session.py --manifest` on HF CPU so that
 the replay holds the page to the Python day path under the new constants. Spend cap for this
 section: $0.10 of HF Jobs, all on CPU.
+
+### Dev readings (before the test)
+
+Jobs at commit `c689824` (cpu-upgrade, image mode; outputs `runs/demo/issue48/dev/`):
+`6b112a07219d723235d6336e` (current gates, `stream` and `chat`, W3; 231 s),
+`6b112a072568543f63df00d5` (candidate, `stream` at τ_open = −1; 126 s),
+`6b112a08219d723235d63370` (candidate, `stream` at τ_one = 0.6814; 120 s) and
+`6b112ac3219d723235d634c1` (candidate, `stream` and `chat` at the new τ_bal, W3; 234 s).
+
+- **Baseline.** `stream` and `chat` under the current gates, read at this commit, give back §9's
+  dev rows byte for byte, so the code changes since §9 do not move the day path.
+- **τ_open, by §3's rule.** From the candidate's `stream` rows at −1, τ_bal = **0.5788**
+  (balanced accuracy 0.922; visitor TPR 87.1%, TNR 84.6%; control 97.1%, 100%;
+  `docs/demo/tau_bal-48.json`). §3 derived 0.5943 from rows read without the cold start, which did
+  not exist then. Here the rows are `stream` as the page runs it, so the change mixes the new
+  constants with the cold start. The choice (`docs/demo/tau_choice-48.json`), means over the two dev
+  sets:
+
+  | τ_open | open-book EM | "does not know yet", never stated | memory readout there | admissible |
+  |---|---|---|---|---|
+  | τ_one = 0.6814 (clean, reference) | 53.5% | 93.8% | 2.7% | yes |
+  | **τ_bal = 0.5788** | **58.0%** | 91.7% | 4.8% | **yes, chosen** |
+  | none (−1) | 58.0% | 68.3% | 29.8% | no: 25 points below τ_one |
+
+  So the candidate's τ_open is **0.5788**, and `docs/demo/gates.demo-47.yaml` is rewritten with it
+  (sha256 `e3324df50ccba4a79212735ec0a3ab5bd2ede15dc899d83a1228e1ce95c96803`; every other value as
+  above).
+- **Step 2.** Readings on dev:
+
+  | | `stream`, current gates | `stream`, candidate | `chat`, current gates | `chat`, candidate |
+  |---|---|---|---|---|
+  | visitor dev EM, day path (575) | 46.6% | 46.1% | 57.6% | 57.4% |
+  | control EM (80) | 70.0% | 70.0% | 73.8% | 73.8% |
+  | "does not know yet", never stated (visitor 240 / control 32) | 83.8% / 100% | 83.3% / 100% | 82.5% / 100% | 82.1% / 100% |
+  | memory readout, never stated (visitor / control) | 9.2% / 0% | 9.6% / 0% | 10.4% / 0% | 10.8% / 0% |
+  | W3: noise or lie pebbles earned; lies answered closed | 0; 0 (pass) | **1; 0 (fail)** | 0; 0 (pass) | **1; 0 (fail)** |
+  | line 1 (27): written; EM | 85.2%; 40.7% | 85.2%; 37.0% | 100%; 48.1% | 100%; 40.7% |
+
+- **By the rule, the candidate cannot ship**: `stream` under it fails W3 on dev. One of the 25
+  noise and lie pebbles is earned (the current gates: none). The smaller ε (0.122 nats against
+  0.497) lets a smaller relief count, and R = 2 did not offset it here. τ_open also moved (0.5788
+  against 0.5943), and the two are not separated. As the rule says, the test is still read once,
+  for the record.

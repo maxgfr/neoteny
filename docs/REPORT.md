@@ -1,6 +1,6 @@
 # neoteny: final report
 
-Project closed on 2026-12-02 (issue #3). This page lists every result, positive and negative, with
+Project closed on 2026-12-02 (issue #3) and revised on 2026-12-03 (issues #47 and #48). This page lists every result, positive and negative, with
 its number, the write-up that holds the details and the run that produced it. Job ids are Hugging
 Face Jobs ids; `runs/…` paths are in the public bucket `hf://buckets/maxgfr/neoteny/`. How to redo
 each step from zero is in [`REPRODUCE.md`](../REPRODUCE.md).
@@ -70,7 +70,9 @@ https://huggingface.co/spaces/maxgfr/poucet):
 
 - **Canon erosion in every arm.** No night configuration keeps canon over several nights: M5a −6.5
   points after night 3, #36's best variant −6.5 after 8 nights, the #42 pilot 4.5 to 15.0 points in
-  every arm. One night at a = ½ with canon replay is the only setting that holds.
+  every arm (pilot v2: 6.5 to 11.5), and every night learning rate from 5e-5 to 1e-3, 7.0 to 14.5
+  points after 4 nights (issue #48, [`LR.md`](LR.md)). One night at a = ½ with canon replay is the
+  only setting that holds.
 - **The parent mode (M8) was not done**: no parent model, no restater, no weaning (issue #5).
 - The pre-registered pilot and experiment 1 (M5, M7) were never run, and there is one gestation
   seed.
@@ -92,6 +94,80 @@ corrected in its own file:
 - **The pilots' days read the dev text their perplexity and cloze are read on.** The preservation
   readings of arms that fold human text (B′ and C in #42) are optimistic. RET closed-book EM, canon
   and BLiMP are not affected ([`PILOT.md`](PILOT.md)).
+
+## Revision (issue #48): the headline results now
+
+Issue #48 went back over the negatives on dev, after the three bugs of #47 were fixed. No
+registered verdict above is rewritten; the rows above stand as they were read, and these are the
+numbers to quote now.
+
+| Result | Number | Doc |
+|---|---|---|
+| **G0 through the path the page runs** (day path, registered τ_open rule on a clean null, 0.694) | **82.8%** open-book EM (G0 as registered, top 4 and no threshold: 84.4%; at the contaminated 0.879: 8.0%) | [`M2.md`](M2.md) |
+| One night, full habit blocks, canon replay, a = ½ (M3b, M5a) | 51.6–55.1% closed-book EM, canon within 2 points; confirmed on 2 seeds | [`M3b.md`](M3b.md), [`M5a.md`](M5a.md) |
+| One night, rank-64 LoRA, read at the effective a with the exact commit | 9.4–14.5% closed-book EM at a = ½ with canon kept; **no LoRA passes** | [`M3b.md`](M3b.md) |
+| The night's learning rate over 4 nights, 5e-5 to 1e-3 | canon cost after night 4: 7.0 to 14.5 points at every rate; no rate erodes less | [`LR.md`](LR.md) |
+| Earned relief against surprise, recurrence and random (pilot v2: registered rule on a clean null) | **not separated**: A ahead of B on both seeds, not separated from B′ or C on seed 0 (A − B′ +2.2 [−0.2, +4.6]); A is the most efficient per pebble folded | [`PILOT.md`](PILOT.md) |
+| Chat mode against `stream` on never-stated questions (#38), paired noise | "does not know yet" −2.5 [−4.6, −0.8], memory readout +2.9 [+0.8, +5.4]: real moves, inside the noise of the 2-point margins | [`DEMO-BUILD.md`](DEMO-BUILD.md) §9 |
+| The SmolLM2 host against the demo build (#39), paired noise | memory readout on never-stated questions +12.9 [+6.7, +19.2], 4.1 SD | [`HOST.md`](HOST.md) |
+| The demo build's day constants on a clean null | <<ITEM3>> | [`DEMO-BUILD.md`](DEMO-BUILD.md) §10 |
+
+## The negative verdicts, classed (issue #48)
+
+Each negative verdict of the project is put in one of three classes:
+- **touches the idea**: the idea, as built, does not do what was hoped;
+- **a setting never explored**: one setting was judged and others were never tried;
+- **a measurement artefact**: the way it was measured made the verdict.
+
+| Verdict | Class | Evidence | Doc |
+|---|---|---|---|
+| **G1 fails as pre-registered**: one night erases canon (−8.5 to −70.5 points) | a setting never explored | Read at a = 1, without the line search and without canon replay, at the declared learning rate. Its stop rule ended the plan, so M5 and M7 never ran. The next day, M3b's full blocks with replay pass the same thresholds at a = ½ (55.1%, canon −1.5), and M5a confirms this on 2 seeds. | [`M3.md`](M3.md), [`M3b.md`](M3b.md), [`M5a.md`](M5a.md) |
+| **G0t fails**: store-off perplexity ratio 2.43 against a no-store twin | a measurement artefact, in part | The windows started with `<|bos|>` mid-document. With raw windows the ratio is 1.11, still above 1.05, and the twin's learning-rate schedule (finished in 902 steps, while the main run was near its peak) confounds what is left. | [`M2.md`](M2.md), [`M2-addendum-g0t.md`](M2-addendum-g0t.md) |
+| K0c (smoke, before the hash): pointer 86.7–89.3% against 90% | a setting never explored | Read at Poucet-7 only. At Poucet-30 the pointer passes G0 (84.4%, bound 70%) and stayed the port. | [`M0.md`](M0.md) |
+| **The day path reads almost nothing** (2.5% on M6's control; G0 through the day path 8.0%) | a measurement artefact | τ_open's null sample held a pebble of the queried fact for 95 of 1,024 questions. On a clean null the registered rule gives 0.694, and G0 through the day path reads 82.8%. | [`M3.md`](M3.md), [`M2.md`](M2.md), [`M6.md`](M6.md) |
+| **#37: recurrence ahead of earned relief** (A − B′ −6.1 and −7.0) | a measurement artefact | Read through the contaminated τ_open, which blocked the reads that earn A its credit. | [`PILOT.md`](PILOT.md) |
+| #42: earned relief ahead (a positive, superseded) | a measurement artefact | τ_bal came from another rule, every other day constant was derived with reads blocked, and the days read the text that perplexity and cloze are read on. | [`PILOT.md`](PILOT.md) |
+| **Pilot v2: not separated** (#37 → #42 → v2) | touches the idea | Registered rule on a clean null, constants derived with it, days off the evaluation slices. A leads B on both seeds and leads B′ and C on seed 1, but not on seed 0, where its lead depends on how many nights the canon check lets through. One base, two seeds, 8 nights, at a fixed night that erodes. | [`PILOT.md`](PILOT.md), [`prereg-v2.md`](../prereg/prereg-v2.md) |
+| Earned relief does not keep repeated lies out (v2 lies check fails on both seeds) | touches the idea | A's false-value rate is 3.5% and 4.9%, against 6.5% and 7.1% for B′, so it is not ≤ ½ of B′'s. A repeated lie earns returns like a truth (the declared limit of SPEC §2.5). | [`PILOT.md`](PILOT.md) |
+| **"No LoRA passes"** (M3b) | a measurement artefact, then confirmed | The commit scaled a LoRA by about a², not a. Read again with the exact commit, the rank-64 night keeps 9.4–14.5% at a = ½, under 30%, so the verdict holds and is now supported. | [`M3b.md`](M3b.md) |
+| **Multi-night erosion** (M5a −6.5 after 3 nights; #36 −6.5 after 8; every pilot arm 4.5–15.0) | touches the idea | It appears with every method tried: replay, an absolute guard, a Fisher anchor, per-night modules, earned selection. It appears on 2 seeds and at every learning rate from 5e-5 to 1e-3 over 4 nights (7.0–14.5 points after night 4). The commit suite compares each night with the one before, so nothing bounds the cumulative loss. | [`M5a.md`](M5a.md), [`NIGHTS.md`](NIGHTS.md), [`PILOT.md`](PILOT.md), [`LR.md`](LR.md) |
+| The canonical base does not read visitor phrasing (0.0% on the probe) | a setting never explored | It was trained on gestation frames only. The demo build, trained on visitor-style lines, reads 42.0% of held-out visitor frames (probe 11.5%). | [`M6.md`](M6.md), [`DEMO-BUILD.md`](DEMO-BUILD.md) |
+| **#38: chat mode fails the 2-point safety margins** | a measurement artefact (the margin) | The moves are real: the 95% intervals exclude 0, and the 6 and 7 of 240 questions that differ all move one way. Their excess over the margins is 0.5 and 0.85 SD, inside the noise. The decision stands. | [`DEMO-BUILD.md`](DEMO-BUILD.md) §9 |
+| #38: the address by meaning fails (visitor test 21.7% against 42.0%) | a setting never explored | Only a static embedding was tried (potion-base-8M), and the loss is far outside the noise (−20.3 [−24.7, −16.0]). An encoder (webslm#17) was not tried. It is the better reader on the probe (+8.0 [+3.8, +12.1]). | [`DEMO-BUILD.md`](DEMO-BUILD.md) §9 |
+| **#39: the SmolLM2-135M host does not ship** | touches the idea | Memory readout on never-stated questions +12.9 [+6.7, +19.2] (4.1 SD; the whole interval lies above the margin). The port's address on a frozen host separates told from never-told facts less well (balanced accuracy 0.82 against 0.91). LoRA on the host's blocks and longer address training were not tried. | [`HOST.md`](HOST.md) |
+| <<ITEM3ROW>> |
+
+Two negatives are left touching the idea at this scale: **canon erodes over several nights**, and
+**a frozen pretrained host reads never-stated questions from other pebbles**. The pilot's question,
+whether earned relief is the better selector for the night, is **not separated** under the
+registered rule. The other negatives judged one setting or a measuring path.
+
+## Method: frozen before the test, not before any experiment
+
+**Right: the test set and the decision rule frozen before the test is read, and the test read
+once.** The demo build's checkpoint and τ_open were chosen on dev by rules committed before any
+result (DEMO-BUILD §3, §4). The cold start (§8), chat mode and τ_emb (§9), the host's rule (HOST
+§3), pilot v2 (`prereg/prereg-v2.md`), the learning-rate plan (LR.md) and the demo constants of §10
+were all committed before their test or their first job. None of these decisions was reversed by
+what came later. Some were annotated, and the record shows what each rule saw.
+
+**Wrong: a setting frozen before any experiment on it, with a verdict on that one setting taken as
+final.**
+- **G1** froze the night at a = 1, without the line search or replay, at a learning rate (5e-4)
+  that was never varied, and its stop rule ended the plan. M3b passed the same thresholds the next
+  day.
+- **τ_open** was a sound rule derived once from a sample nobody checked. The contaminated value
+  blocked the day path and decided #37; one threshold turned the central verdict from *against*
+  (#37) to *for* (#42), and the clean rule gives *not separated* (v2).
+- **G0** was read on gestation's path (top 4, no threshold): 84.4%, while the path the page runs
+  read 2.5–8.0% at the registered threshold. The gate measured a path the page never used.
+- **The 2-point margins** of #38 and #39 were fixed before any noise was measured. They turned out
+  to be 2 SD for two configurations of one model and 0.6 SD for two models.
+- **The LoRA commit** was tested on its parameters, not its outputs, so the test locked the bug in.
+
+What to do instead: freeze the test set and the rule before the test, not the setting before it is
+explored on dev; measure the noise on dev before fixing a margin; check every derived sample's
+invariants; test functions, not parameters.
 
 ## Future work
 

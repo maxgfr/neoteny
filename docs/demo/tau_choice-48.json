@@ -1,0 +1,70 @@
+{
+ "candidates": {
+  "tau_one": {
+   "tau_open": 0.6813702583312988,
+   "visitor_dev": {
+    "em": 0.4191304347826087,
+    "flag_unknown": 0.875,
+    "memory_readout_unknown": 0.05416666666666667,
+    "answered_known": 0.648695652173913
+   },
+   "control": {
+    "em": 0.65,
+    "flag_unknown": 1.0,
+    "memory_readout_unknown": 0.0,
+    "answered_known": 0.6875
+   },
+   "mean": {
+    "em": 0.5345652173913044,
+    "flag_unknown": 0.9375,
+    "memory_readout_unknown": 0.027083333333333334
+   },
+   "admissible": true
+  },
+  "tau_bal": {
+   "tau_open": 0.5788248479366302,
+   "visitor_dev": {
+    "em": 0.4608695652173913,
+    "flag_unknown": 0.8333333333333334,
+    "memory_readout_unknown": 0.09583333333333334,
+    "answered_known": 0.7234782608695652
+   },
+   "control": {
+    "em": 0.7,
+    "flag_unknown": 1.0,
+    "memory_readout_unknown": 0.0,
+    "answered_known": 0.75
+   },
+   "mean": {
+    "em": 0.5804347826086956,
+    "flag_unknown": 0.9166666666666667,
+    "memory_readout_unknown": 0.04791666666666667
+   },
+   "admissible": true
+  },
+  "none": {
+   "tau_open": -1.0,
+   "visitor_dev": {
+    "em": 0.47304347826086957,
+    "flag_unknown": 0.42916666666666664,
+    "memory_readout_unknown": 0.5333333333333333,
+    "answered_known": 0.8434782608695652
+   },
+   "control": {
+    "em": 0.6875,
+    "flag_unknown": 0.9375,
+    "memory_readout_unknown": 0.0625,
+    "answered_known": 0.7375
+   },
+   "mean": {
+    "em": 0.5802717391304348,
+    "flag_unknown": 0.6833333333333333,
+    "memory_readout_unknown": 0.29791666666666666
+   },
+   "admissible": false
+  }
+ },
+ "chosen": "tau_bal",
+ "tau_open": 0.5788248479366302,
+ "gates": "docs/demo/gates.demo-47.yaml"
+}

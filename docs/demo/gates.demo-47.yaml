@@ -1,6 +1,7 @@
 # Demo build, issue #48 (docs/DEMO-BUILD.md section 10, exploratory): gates.demo.yaml with the day
 # constants that jobs/thresholds.py gives on a clean null (issue #47, runs/demo-thr-47/): epsilon,
-# returns_required, relief_cap and the experiment caps; every other value as in gates.demo.yaml.
+# returns_required, relief_cap and the experiment caps, and tau_open chosen again by the rule of section 3
+# on dev under these constants; every other value as in gates.demo.yaml.
 #
 # Pre-registered constants and gate thresholds (docs/SPEC.md §2.9, §4, §5.7).
 #
@@ -25,7 +26,7 @@ port:
   sentinel_bias:  {kind: learned,  value: null}   # b_0, init 7; frozen after gestation
 
 day:
-  tau_open:          {kind: derived, value: 0.5942675769329071}  # demo build (issue #24, exploratory): two-sided rule of docs/DEMO-BUILD.md, chosen on dev; kept by issue #48 (section 10)
+  tau_open:          {kind: derived, value: 0.5788248479366302}  # demo build (issue #48, exploratory): two-sided rule of docs/DEMO-BUILD.md section 3, chosen on dev again under these constants (section 10)
   tau_same:          {kind: derived, value: 0.5659371614456177}  # rule: threshold giving <= 1% false conflicts between sibling facts (same entity, other relation)
   epsilon:           {kind: derived, value: 0.12210559844970703}  # rule: 99th percentile of |relief| under the permutation null (a random pebble swapped into the read set)
   jaccard_max:       {kind: derived, value: 0.5714285969734192}  # rule: 99th percentile of bigram Jaccard between two different frames of the same fact
