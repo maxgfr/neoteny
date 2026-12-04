@@ -229,7 +229,7 @@ Everything after G1 is exploratory and outside \texttt{prereg-v1}. Each explorat
 \begin{figure}[t]
 \centering
 \adjustbox{max width=\linewidth}{\input{figure-timeline.tex}}
-\caption[The protocol in time, and the threshold that moved.]{The protocol in time (top; the date of the commit that adds each document) and the threshold that moved (bottom). Blue: pre-registrations and corrections; red: what the contaminated null decided. The registered rule for $\tau_{\mathrm{open}}$ was right and its sample was not: on a clean null it gives 0.6944, near the 99th percentile of the clean quantiles drawn in green (\repo{docs/M3.md}, addendum), where the registered 0.8787 sat among the 95 contaminated questions. The two-sided 0.6441 of \#42 is \repo{docs/PILOT.md}'s.}\label{fig:timeline}
+\caption[The protocol in time, and the threshold that moved.]{The protocol in time (top; the date of the commit that records each result) and the threshold that moved (bottom). Blue: pre-registrations and corrections; red: a reading decided by a defect, and the reruns that did not reproduce. The registered rule for $\tau_{\mathrm{open}}$ was right and its sample was not: on a clean null it gives 0.6944, near the 99th percentile of the clean quantiles drawn in green (\repo{docs/M3.md}, addendum), where the registered 0.8787 sat among the 95 contaminated questions. The two-sided 0.6441 of \#42 is \repo{docs/PILOT.md}'s.}\label{fig:timeline}
 \end{figure}
 
 \section{Pre-registered results}\label{sec:prereg}
@@ -464,7 +464,7 @@ The lessons were not tests; they are patterns in the readings, as \repo{docs/REP
 \begin{itemize}
 \item \textbf{One gestation seed and one base.} Every reading after gestation is on the same checkpoint. The pilots have two night seeds, eight nights and one stream of about 300 RET facts seen by night 8; the learning-rate sweep has one seed.
 \item \textbf{The registered experiment was never run.} The pilot M5 and experiment M7, with three gestation seeds, thirty nights, the full set of arms and a test world read once, did not run, because G1 failed. Every verdict about selection is exploratory, read on the dev world.
-\item \textbf{Low absolute levels.} RET closed-book EM at night 8 is 2--17\% in the pilots: the comparison is between ways of filling 48 slots a night at a scale where even the best selector folds a few facts a night into the weights (\repo{docs/PILOT.md}).
+\item \textbf{Low absolute levels.} RET closed-book EM at night 8 ranges from 2.1\% to 16.6\% over the arms of the four pilot runs (computed here from the tables of \repo{docs/PILOT.md}): the comparison is between ways of filling 48 slots a night at a scale where even the best selector folds a few facts a night into the weights (\repo{docs/PILOT.md}).
 \item \textbf{A synthetic world.} The facts are invented and rendered from frames; the model has no world knowledge and BLiMP around 70\%. Nothing here says how a pretrained model with real knowledge would behave, except the one host graft of issue \issue{39}.
 \item \textbf{Constants derived under the defect.} The registered verdicts G0 and G1 were read with the constants of \texttt{prereg-v1}; G1's night teacher read through the contaminated $\tau_{\mathrm{open}}$, as did M3b, M5a and \#36, and none of these was rerun (\repo{docs/M3.md}, addendum). The page still runs ledger constants derived under the defect.
 \item \textbf{GPU nondeterminism.} The night's lineages are not reproducible bit for bit, and the run-to-run spread was not measured beyond one crude replicate.

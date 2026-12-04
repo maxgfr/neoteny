@@ -1,4 +1,4 @@
-% The protocol over time, drawn by hand. Dates: the commit that adds each document (git log); the
+% The protocol over time, drawn by hand. Dates: the commit that records each result (git log); the
 % pre-registration commits are those of docs/PILOT.md and REPRODUCE.md. The tau_open numbers are those
 % of docs/M3.md (addendum), docs/PILOT.md and docs/M2.md (addendum).
 \begin{tikzpicture}[
@@ -22,20 +22,22 @@
 \node[bad,below=of a2] (a3) {\textbf{M3}: $\tau_{\mathrm{open}} = 0.8787$, derived from a null holding 95 contaminated questions of 1,024};
 \node[ev,below=of a3] (a4) {\textbf{G1 fails}: M5 and M7 never run. M3b: one night holds};
 % 1 December.
-\node[ev,anchor=north] (b1) at (4.55,-0.25) {M5a; \#36 nights; the demo build};
-\node[bad,below=of b1] (b2) {pilot \#37 through 0.879: \emph{against}};
-\node[ev,below=of b2] (b3) {pilot \#42 through a two-sided 0.644: \emph{supported}};
+\node[ev,anchor=north] (b1) at (4.55,-0.25) {M5a: the night confirmed on 2 seeds, erosion over 5 nights};
+\node[ev,below=of b1] (b2) {\#36: guard, anchor and modules do not stop it};
+\node[ev,below=of b2] (b3) {the demo build; the pilot planned};
 % 2 December.
-\node[ev,anchor=north] (c1) at (7.7,-0.25) {host build (\#39); \textbf{project closed} (\#3), final report};
-\node[reg,below=of c1] (c2) {\textbf{\#47}: the null re-drawn clean, $\tau_{\mathrm{open}} = 0.6944$; the LoRA commit; the day text};
-\node[reg,below=of c2] (c3) {\textbf{prereg-v2} at \texttt{5d6f39f}, then pilot v2: \emph{not separated}; the learning-rate sweep};
+\node[bad,anchor=north] (c1) at (7.7,-0.25) {pilot \#37 through 0.879: \emph{against}};
+\node[ev,below=of c1] (c2) {pilot \#42 through a two-sided 0.644: \emph{supported}};
+\node[ev,below=of c2] (c3) {host build (\#39); \textbf{project closed} (\#3)};
+\node[reg,below=of c3] (c4) {\textbf{\#47}: the null re-drawn clean, $\tau_{\mathrm{open}} = 0.6944$; the LoRA commit; the day text};
+\node[reg,below=of c4] (c5) {\textbf{prereg-v2} at \texttt{5d6f39f}};
 % 3 December.
-\node[ev,anchor=north] (d1) at (10.85,-0.25) {\#12: attention mass against relief; \#5: the parent's write gate};
-\node[ev,below=of d1] (d2) {\#54: v2 re-read at 6 points of canon, post hoc: \emph{not separated}};
+\node[ev,anchor=north] (d1) at (10.85,-0.25) {pilot v2: \emph{not separated}; the learning-rate sweep: canon erodes at every rate};
+\node[ev,below=of d1] (d2) {\#12: attention mass against relief; \#5: the parent's write gate};
+\node[ev,below=of d2] (d3) {\#54: v2 re-read at 6 points of canon, post hoc: \emph{not separated}};
 % 4 December.
 \node[reg,anchor=north] (e1) at (14.0,-0.25) {\textbf{prereg-v3} at \texttt{9dfd787}, then pilot v3 at equal canon spend: \emph{not separated}};
 \node[bad,below=of e1] (e2) {v3's reruns of v2's arms diverge from night 1: GPU nondeterminism};
-\draw[arr,armMass] (a3.east) to[out=0,in=180] (b2.west);
 
 % The thresholds on one line, under the lowest box.
 \path (0,0 |- current bounding box.south) coordinate (low);
