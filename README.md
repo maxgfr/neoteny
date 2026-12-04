@@ -21,6 +21,31 @@ registered rule, nor in pilot v3, pre-registered at equal canon spend (issue #54
 [`docs/PILOT.md`](docs/PILOT.md)). The report classes every negative as touching the idea, a setting never
 explored, or a measurement artefact (issues #47 and #48).
 
+## The paper
+
+[![Technical report DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24843308.svg)](https://doi.org/10.5281/zenodo.24843308)
+
+**Pebbles by day, habit by night: pre-registered tests of an episodic memory and nightly
+self-distillation in a 30M-parameter language model, and what failed** (technical report, not
+peer-reviewed, version 1, 4 December 2026): the
+[PDF](https://maxgfr.github.io/neoteny/paper/neoteny-technical-report.pdf) on the site, and the
+Zenodo record [10.5281/zenodo.24843308](https://doi.org/10.5281/zenodo.24843308) with its LaTeX
+source; later versions are deposited as new versions of the same record. Every
+number in it is copied from the documents of this repository and links to its evidence.
+
+Its LaTeX source is in [`paper/`](paper/) (`neoteny.tex`, `references.bib` and the TikZ figures
+`figure-*.tex`; the data figures are written by `scripts/paper_figures.py` from the repository's
+documents and data). Build it with [Tectonic](https://tectonic-typesetting.github.io):
+
+```sh
+scripts/build-paper.sh            # target/paper/neoteny.pdf, copied to web/public/paper/
+scripts/build-paper.sh --arxiv    # also target/paper/neoteny-arxiv.tar.gz (.tex, .bib, .bbl, figures)
+```
+
+How to cite it is in [`CITATION.cff`](CITATION.cff).
+
+## Documents
+
 The authoritative specification is [`docs/SPEC.md`](docs/SPEC.md). Implementation notes on the
 specification are in [`docs/SPEC-NOTES.md`](docs/SPEC-NOTES.md); data provenance is in
 [`docs/DATA.md`](docs/DATA.md); Mac-side gate results are in [`docs/M0.md`](docs/M0.md); the

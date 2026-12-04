@@ -1,0 +1,40 @@
+cff-version: 1.2.0
+message: "If you use neoteny or its results, please cite its technical report (preferred-citation below)."
+title: neoteny
+type: software
+authors:
+  - given-names: Maxime
+    family-names: Golfier
+    alias: maxgfr
+repository-code: "https://github.com/maxgfr/neoteny"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.24843308"
+    description: "The technical report on Zenodo, all versions"
+url: "https://maxgfr.github.io/neoteny/"
+license: Apache-2.0
+abstract: "Poucet, a 30M-parameter language model raised from scratch with an episodic memory: by day it writes verbatim pebbles and earns an exact leave-one-out credit for each, by night it folds the pebbles that kept helping into its weights by self-distillation. Pre-registered gates, every result published, positive and negative; the model runs in the browser through WebAssembly. The licence applies to the code; generated data and models carry their own cards."
+keywords:
+  - small language model
+  - episodic memory
+  - continual learning
+  - self-distillation
+  - pre-registration
+  - negative results
+  - WebAssembly
+preferred-citation:
+  type: report
+  title: "Pebbles by day, habit by night: pre-registered tests of an episodic memory and nightly self-distillation in a 30M-parameter language model, and what failed"
+  authors:
+    - given-names: Maxime
+      family-names: Golfier
+      alias: maxgfr
+  year: 2026
+  month: 12
+  version: "1"
+  doi: "10.5281/zenodo.24843308"
+  publisher:
+    name: Zenodo
+  url: "https://doi.org/10.5281/zenodo.24843308"
+  repository-code: "https://github.com/maxgfr/neoteny"
+  notes: "Technical report, not peer-reviewed"

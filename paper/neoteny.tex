@@ -1,0 +1,654 @@
+\RequirePackage{iftex}\ifPDFTeX\pdfoutput=1\relax\fi
+% neoteny technical report. Every number is copied from a document or a data file of the
+% repository (https://github.com/maxgfr/neoteny) and links to it; numbers computed here say so.
+% Built by scripts/build-paper.sh (Tectonic); compiles with pdfLaTeX and BibTeX too. The data
+% figures (figure-fold, figure-frontier, figure-verdicts, figure-eviction) are written by
+% scripts/paper_figures.py; the other figures are drawn by hand.
+\documentclass[10pt]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage{newtxtext,newtxmath}
+\usepackage[letterpaper,margin=1in]{geometry}
+\usepackage{microtype}
+\usepackage{array,booktabs,tabularx}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usepackage{adjustbox}
+\usepackage{placeins}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds,calc,shapes.geometric,decorations.pathreplacing}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{caption}
+\DeclareCaptionType{boxfloat}[Box][List of boxes]
+\usepackage{fancyvrb}
+\usepackage{xurl}
+\definecolor{linkblue}{rgb}{0.10,0.25,0.55}
+\usepackage[colorlinks=true,linkcolor=linkblue,citecolor=linkblue,urlcolor=linkblue,
+  pdftitle={Pebbles by day, habit by night: pre-registered tests of an episodic memory and
+  nightly self-distillation in a 30M-parameter language model, and what failed},
+  pdfauthor={Maxime Golfier}]{hyperref}
+
+% The palette (one colour per arm, one tint per component) and the TikZ styles of every figure.
+\input{style.tex}
+
+\captionsetup{font=small,labelfont=bf,labelsep=period,skip=6pt}
+\captionsetup[table]{position=top}
+\setlist{itemsep=2pt,topsep=4pt,parsep=0pt}
+\setlength{\emergencystretch}{4em}
+% Floats: let a page carry more figure and less text before a float page is made, and make a float
+% page only when it is mostly full; float pages stack their floats from the top.
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.6}
+\renewcommand{\textfraction}{0.1}
+\renewcommand{\floatpagefraction}{0.85}
+\setcounter{topnumber}{3}
+\setcounter{bottomnumber}{1}
+\setcounter{totalnumber}{4}
+\setlength{\floatsep}{14pt plus 4pt minus 2pt}
+\setlength{\textfloatsep}{16pt plus 4pt minus 4pt}
+\makeatletter
+\setlength{\@fptop}{0pt}
+\setlength{\@fpsep}{14pt plus 4pt}
+\setlength{\@fpbot}{0pt plus 1fil}
+\makeatother
+\setlength{\fboxsep}{5pt}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\renewcommand{\arraystretch}{1.15}
+\urlstyle{same}
+
+% A file of the repository, linked to its page on GitHub.
+\DeclareUrlCommand\filepath{\urlstyle{tt}\def\UrlBreaks{\do\/\do\.\do\-\do\_}\def\UrlBigBreaks{}}
+\newcommand{\repo}[1]{\href{https://github.com/maxgfr/neoteny/blob/main/#1}{\filepath{#1}}}
+\newcommand{\issue}[1]{\href{https://github.com/maxgfr/neoteny/issues/#1}{\##1}}
+\newcommand{\Bp}{B\ensuremath{'}}
+\newcommand{\swatch}[1]{\textcolor{#1}{\rule[-0.1ex]{1.6ex}{1.6ex}}}
+\newcommand{\doi}{10.5281/zenodo.24843308}
+
+\title{Pebbles by day, habit by night: pre-registered tests of an episodic memory and nightly
+self-distillation in a 30M-parameter language model, and what failed}
+\author{Maxime Golfier\\[2pt]
+\normalsize\url{https://github.com/maxgfr/neoteny}\\[1pt]
+\normalsize DOI \href{https://doi.org/10.5281/zenodo.24843308}{\nolinkurl{10.5281/zenodo.24843308}} (version 1)}
+\date{4 December 2026}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+\noindent Poucet-30 is a 30-million-parameter language model trained from scratch on simple English text and an invented world of facts, with an episodic memory. By day it stores short verbatim passages (pebbles), reads them back through a pointer, and, because that read mixes probabilities linearly, measures exactly how much each pebble helped predict the text that followed. By night, selected pebbles are distilled into its upper layers, from template sentences restating each pebble's fact, not from the stored text. Which pebbles should a night keep: those that earned the most help, those that recur most, or a random draw? The reading gate, fixed before training, passes: with a fact's statement in its store, the model answers 84.4\% of held-out questions about it. The registered fold gate fails: one night learns new facts but erases facts learned in training (canon), so the registered pilot never ran. Replaying canon makes one night hold; over several nights canon erodes with every method and learning rate tried. Four pilots of the selection question read \emph{against}, \emph{supported}, and twice \emph{not separated}; in the last, pre-registered at equal canon cost, earned help with a uniform dose led recurrence and random, a hint only. After the close we found a contaminated threshold, a LoRA scaling bug, evaluation text read by day, a gate read on one visit, and a GPU night that did not reproduce. It cost \$21.34 of cloud jobs, its synthetic text comes from one open-weights model, and it runs in the browser.
+\end{abstract}
+
+\begin{center}
+\fbox{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{\small
+\textbf{Technical report, not peer-reviewed. Version 1, DOI \href{https://doi.org/10.5281/zenodo.24843308}{\nolinkurl{10.5281/zenodo.24843308}}.} This report has not been peer-reviewed, nor reviewed by anyone outside the project. Every number in it is copied from a document or a data file of the repository, and each one links to its evidence. Where a number is computed here (a count, a sum, or the difference of two published numbers), the text says so; the one toy example (Figure~\ref{fig:pebble}b) says that it is one. Repository: \url{https://github.com/maxgfr/neoteny}. The browser demo: \url{https://maxgfr.github.io/neoteny/}. Models, data set and demo on Hugging Face: \url{https://huggingface.co/collections/maxgfr/neoteny-6b12fef5515611af368a47da}. Run outputs: the public bucket \texttt{hf://\allowbreak{}buckets/\allowbreak{}maxgfr/\allowbreak{}neoteny/}. Milestones, gates and issue numbers are listed in Appendix~\ref{app:terms} (Table~\ref{tab:names}).}}
+\end{center}
+
+\section{Introduction}\label{sec:intro}
+
+A language model learns in two ways that rarely meet. Its weights change slowly, in training, and forget what is not rehearsed~\cite{kirkpatrick2017ewc}; its context changes at once, at inference, and forgets everything when the context ends. Retrieval-augmented models add a store that persists without changing the weights~\cite{khandelwal2020knnlm,borgeaud2022retro,wu2022memorizing,lewis2020rag}. Complementary learning systems theory proposes how the brain joins a fast store to a slow one: a fast episodic system holds experiences and replays them, so that a slow system can absorb what is regular without overwriting what it knows~\cite{mcclelland1995cls,kumaran2016cls}. The question neoteny asked is a narrow version of that: \emph{when a small model keeps an episodic store and consolidates part of it into its weights each night, which memories should it consolidate?}
+
+The project's answer was to be \emph{earned relief}. Poucet, a 30.2M-parameter decoder, writes pebbles (verbatim spans of at most 32 tokens, with an address and keys) as it reads, and reads them back through a pointer port placed after its four reader blocks (\repo{docs/SPEC.md}, \S{}2.3; \repo{docs/REPORT.md}). Because the port mixes the closed-book distribution with copy distributions linearly in probability, removing one pebble from the read set changes one softmax, and the exact leave-one-out change in the log-probability of the text that follows comes out of the same forward pass. A ledger adds that \emph{relief} to a pebble's account on every later event where it helps or harms beyond a noise floor, and counts the distinct occasions on which it helped as \emph{returns}. The night folds pebbles into \emph{habit}, the weights of blocks 5--8, by self-distillation from the open-book model (the pebble forced into the read set) into the closed-book model (the port closed). The claim under test was that selecting by earned relief puts the right facts into the weights better than selecting by surprise at write, by recurrence, or at random, at an equal fold budget (\repo{prereg/PREREG.md}, \S{}1). Figure~\ref{fig:overview} shows one day and one night of the model's life.
+
+\begin{figure}[tbp]
+\centering
+\adjustbox{max width=\linewidth}{\input{figure-overview.tex}}
+\caption[One day and one night of Poucet's life.]{One day and one night of Poucet's life. By day (in the page, or in the pilots' driver) the model reads text forward only, reads its pebbles through the port, credits each pebble read with its exact leave-one-out relief $u$, and writes surprising events as new pebbles. The night, a GPU job, selects pebbles by the arm's score, folds them into the habit blocks by self-distillation on \emph{views} (template renderings of each pebble's fact, section~\ref{sec:night}), and commits the largest scale $a$ that passes the commit suite. Grey: frozen weights; yellow: habit; blue: port and pebbles. Names and constants are those of \repo{docs/SPEC.md} (\S{}2.3--2.6) as amended (\repo{docs/AMENDMENTS.md}); the canon replay was added in M3b (\repo{docs/M3b.md}).}\label{fig:overview}
+\end{figure}
+
+The whole system was specified, pre-registered, built, trained and read in five days, from 30 November to 4 December 2026 (commit dates of the repository), for \$21.34 of Hugging Face Jobs at list price (\repo{docs/REPORT.md}, ``Spend''). It mostly did not work as hoped, and this report is about what was measured. Box~\ref{box:summary}, at the head of the results, lists what held and what did not.
+
+This report contributes:
+\begin{enumerate}
+\item \textbf{A from-scratch small model with an exact credit ledger}, published with its port, store format and a WebAssembly engine held to PyTorch by fixture parity gates, running in the browser at 328--526 tokens per second on the CPU (Apple M5, headless Chromium, one thread; \repo{docs/M6.md}, \S{}3). The pointer read, the fold loss, the consolidation of a fast memory into slow weights and counterfactual credit for memories are not new (section~\ref{sec:related}); the combination in a sub-40M model that earns its ledger forward-only in a browser tab is what was built.
+\item \textbf{Pre-registered verdicts, positive and negative}: the reading gate passes, the fold gate fails, and the registered pilot and experiment were therefore never run (section~\ref{sec:prereg}).
+\item \textbf{Exploratory readings, each classed} as touching the idea, as a setting never explored, or as a measurement artefact (section~\ref{sec:explore}): one night that holds, multi-night erosion that nothing tried prevents, four pilot runs of the selection question, and three day-level studies.
+\item \textbf{A record of what went wrong after the close} (section~\ref{sec:bugs}) and a checklist drawn from it (Box~\ref{box:checklist}): a threshold derived from a contaminated sample, a LoRA commit tested on its parameters rather than its outputs, evaluation text read by the days, a night that did not reproduce on the GPU, and a gate read on one visit.
+\end{enumerate}
+
+Its claim to being a result rests on the record, not on a number: the gates, the rules that read them and the stop rules were committed before the runs they governed, and the failures are published with their files.
+
+\section{Related work}\label{sec:related}
+
+Every work cited here was checked against its arXiv page, its publisher's or proceedings page, or its repository. The project's own literature search was a set of research passes recorded in \repo{docs/research/05-novelty-check.md} and \repo{docs/research/kv-cache-report.md}, not a systematic review; several of the works it found are 2026 preprints read at the level of their abstracts.
+
+\paragraph{External memories and retrieval.} Memory networks~\cite{weston2015memnet} and neural Turing machines~\cite{graves2014ntm} couple a network to a memory it reads and writes; REALM~\cite{guu2020realm} and RAG~\cite{lewis2020rag} retrieve text for a language model. Pointer networks select input positions as outputs~\cite{vinyals2015pointer}, and the pointer sentinel mixture lets a language model mix a copy distribution over its context with its vocabulary distribution through a sentinel~\cite{merity2017pointer}. kNN-LM interpolates a language model with a nearest-neighbour distribution over a datastore~\cite{khandelwal2020knnlm}, TRIME trains the model with such a memory in the loop~\cite{zhong2022trime}, Memorizing Transformers attend to a memory of past keys and values~\cite{wu2022memorizing}, and RETRO conditions on retrieved chunks through cross-attention~\cite{borgeaud2022retro}. Poucet's port is a sentinel pointer over stored spans placed after the reader blocks; it is adopted, not contributed (\repo{docs/SPEC.md}, \S{}1.3, ``Not claimed''). What follows from the late, linear placement is that every leave-one-out counterfactual over the read set is closed-form.
+
+\paragraph{Putting knowledge into weights.} Knowledge editing writes single facts into weights (ROME~\cite{meng2022rome}, MEMIT~\cite{meng2023memit}), keeps a side memory for lifelong edits (WISE~\cite{wang2024wise}), or adds an episodic memory for one-shot updates (Larimar~\cite{das2024larimar}). For injecting new knowledge, retrieval generally beats unsupervised fine-tuning~\cite{ovadia2024injection}; the specification expected the same, from two 2026 preprints read at abstract level, for weight memory against retrieval~\cite{fang2026route,tu2026externalise} (\repo{docs/SPEC.md}, \S{}5.5). Continual learning of language models is surveyed in~\cite{wu2024clsurvey}; LAMOL replays pseudo-samples the model generates itself~\cite{sun2020lamol}, as M3b's generative canon replay does.
+
+\paragraph{Consolidation, distillation and forgetting.} Complementary learning systems~\cite{mcclelland1995cls,kumaran2016cls} motivate a fast store replayed into a slow one, and prioritised replay asks which experiences are worth replaying~\cite{mattar2018prioritized}. Catastrophic forgetting~\cite{kirkpatrick2017ewc} is what the night meets; the Fisher anchor tried in the multi-night variants follows elastic weight consolidation~\cite{kirkpatrick2017ewc}, and the canon replay follows experience replay~\cite{rolnick2019replay} and deep generative replay~\cite{shin2017generative}. The fold is a distillation~\cite{hinton2015distilling} of the model with its context into the model without it, as in context distillation~\cite{snell2022context} and its use to train knowledge modules~\cite{caccia2025dcd,eyuboglu2026cartridges}; self-distillation supports continual learning~\cite{shenfeld2026sdft}. \textbf{The closest prior work} is a sleep stage that distils a model with its fast memory into slower weights~\cite{behrouz2026sleep}: the project's novelty check recorded that idea as done before this work (\repo{docs/research/05-novelty-check.md}), so neither the fold loss nor consolidation by distillation is claimed. A dual-layer agent memory, also after complementary learning systems, periodically fine-tunes high-value memories into the weights~\cite{duallayer2026}; ENGRAM consolidates verified agent experience into weights with a release rule~\cite{yang2026engram}; and a blog post discusses the limits of replay in fast-to-slow transfer~\cite{sieve2026}. Test-time memorisation in the weights~\cite{behrouz2025titans,feng2026inplace} is a different substrate: what persists here across visits is a slot memory with its ledger, not a test-time-training state (\repo{docs/SPEC.md}, Appendix~B). LoRA~\cite{hu2022lora} is one of the two habit capacities tried.
+
+\paragraph{Credit for individual memories.} Counterfactual credit per memory is not new either. MemCredit estimates how much each memory changes a web agent's action through counterfactual interventions and keeps memories by that utility~\cite{memcredit2026}; HiMPO gives memory writes their own credit in agent reinforcement learning by comparing the target's likelihood under the old and the updated memory~\cite{himpo2026}; ConMem decides what to keep by simulating counterfactual scenarios~\cite{conmem2026}; MEMOIR raises the priority of the memories that supported an answer~\cite{memoir2026}. Influence functions approximate the leave-one-out effect of a \emph{training} example~\cite{koh2017influence}. What differs here is the setting, not the idea of credit: the leave-one-out is exact, it is over the read set at inference (the other pebbles read stay fixed), it is taken on the loss of the text that actually follows, it costs one softmax, and it is used to choose what a night folds into the weights of a small model. Whether that choice beats simpler ones is exactly what section~\ref{sec:pilots} could not separate. Surprise alone as a write gate admits lies~\cite{metales2026surprise}, which the parent-relative gate of section~\ref{sec:daylevel} tried to address.
+
+\paragraph{Eviction in key-value caches.} H2O keeps recent tokens and accumulated-attention ``heavy hitters''~\cite{zhang2023h2o}, Scissorhands and TOVA keep tokens by attention~\cite{liu2023scissorhands,oren2024tova}, SnapKV by an observation window~\cite{li2024snapkv}, and StreamingLLM keeps attention sinks with a recent window~\cite{xiao2024streamingllm}. The eviction study of section~\ref{sec:daylevel} runs H2O's analogue on the pebble store. The project's review (\repo{docs/KV.md}, ``Related work'') found no published method that evicts a persistent store by exact, online, loss-level leave-one-out relief summed over later text; its nearest works are 2026 preprints read through that review: a bounded exact memory beside a linear-attention state, written by surprise (HOLA~\cite{cui2026hola}), a learned write gate (SP-KV~\cite{szilvasy2026spkv}), and leave-one-out on attention outputs rather than on the loss (LORE-KV~\cite{bilal2026lorekv}, GateSight~\cite{li2026gatesight}). The claim is bounded by that review's search.
+
+\paragraph{The model, its data, and pre-registration.} The backbone is a plain llama decoder~\cite{touvron2023llama} with SwiGLU~\cite{shazeer2020glu} and rotary positions~\cite{su2021rope}, exported as GGUF~\cite{gguf} and loadable by llama.cpp~\cite{llamacpp}. The human text is the BabyLM strict corpus~\cite{warstadt2023babylm} in its 2026 release~\cite{babylm2026}, and grammar is read on BLiMP minimal pairs~\cite{warstadt2020blimp}. The pretrained host of section~\ref{sec:daylevel} is SmolLM2-135M~\cite{allal2025smollm2}, the parent is LFM3-1.7B-Base~\cite{lfm3,lfm3report}, and the static embedding tried for chat by meaning is Model2Vec's potion-base-8M~\cite{model2vec,potion8m}. Pre-registration is not new in machine learning: NeurIPS held workshops on it in 2020 and 2021~\cite{prereg2020,prereg2021}, and Hofman et al.\ propose it for predictive modelling~\cite{hofman2023prereg}. The project followed the protocol of the author's earlier project skycmd~\cite{golfier2026skycmd}, whose lessons its specification lists against its own design (\repo{docs/SPEC.md}, \S{}2.10).
+
+\section{The system}\label{sec:system}
+
+\subsection{Poucet-30}\label{sec:model}
+
+Poucet-30 is a pre-norm llama decoder: $d = 512$, 8 blocks of which 4 are \emph{reader} blocks and 4 \emph{habit} blocks, 8 heads, SwiGLU MLP of width 1,408, RoPE base 10,000, tied embeddings, context 256, an 8,192-token byte-level BPE, and 30,221,696 parameters with the port (\repo{prereg/PREREG.md}, \S{}2; \repo{docs/AMENDMENTS.md}, Amendment~1; \repo{docs/GGUF.md}). It is a plain \texttt{llama} checkpoint that \texttt{transformers}, llama.cpp and webslm load, with the port as a sidecar on \texttt{hidden\_states[4]} (Figure~\ref{fig:architecture}). The reader and the port are frozen after gestation, so that stored keys stay valid while the habit changes (\repo{docs/SPEC.md}, \S{}2.1).
+
+\begin{figure}[tbp]
+\centering
+\adjustbox{max width=\linewidth}{\input{figure-architecture.tex}}
+\caption[The architecture of Poucet-30.]{The architecture of Poucet-30. The port reads the residual stream after the four reader blocks; the four habit blocks are what the nights change. The parameter counts are computed here from the tensor shapes of \repo{docs/GGUF.md} and sum to the 30,221,696 it gives.}\label{fig:architecture}
+\end{figure}
+
+\textbf{Data.} The human text is BabyLM 2026 strict (CHILDES, BNC spoken, Gutenberg, OpenSubtitles, Simple English Wikipedia, Switchboard) and Simple English Wikipedia de-duplicated against it: 413,800 training documents and 209,051,847 training tokens (\repo{docs/DATA.md}). The world is programmatic and seeded: 8 entity types and 40 relations, a closed inventory of 192 syllables for names, and worlds \emph{train} (60,000 entities, 200,000 facts), \emph{canon} (2,000 facts, taught into the weights in gestation), \emph{dev} and \emph{test}, with entity names disjoint across train, dev and test (\repo{docs/SPEC.md}, \S{}3.1; \repo{docs/DATA.md}). \emph{Canon} is how the project measures what a night erases: the closed-book exact match (EM) on held-out questions about canon facts, which the gestation model answers at 91.5--97.0\% depending on the set read (\repo{docs/PILOT.md}; \repo{docs/M5a.md}). Every natural-language string of the world was written by GLM 5.3 flash, an open-weights model under the MIT licence: 40 relations, 3,086 sentence frames and 1,296 dev paraphrases; entities, facts, values, lies, the day schedule and every gold answer are rendered by a seeded program, so every gold answer is exact (\repo{docs/DATA.md}; \repo{REPRODUCE.md}, \S{}4). No training, validation or test string comes from a proprietary model.
+
+\textbf{Gestation.} One run, seed 0, 6,000 steps of 256 sequences of 256 tokens, 154 of human text with the store off and 102 episodes with the store on, on one L40S in 75 minutes 27 seconds (\repo{docs/M2.md}). An episode is about ten occasions about facts whose pebbles are in an in-batch store that grows from 64 to 512 pebbles, with sibling distractors and \emph{store dropout}; the loss adds closed-book and open-book cross-entropy, an InfoNCE loss on the address and a read-back loss, and the closed-book model is never asked to guess the value of a non-canon fact (\repo{docs/SPEC.md}, \S{}3.5). The model saw 237M human tokens (\repo{docs/REPORT.md}). The canonical base is the Q8\_0 GGUF of the final checkpoint (32,715,808 bytes), published as \href{https://huggingface.co/maxgfr/poucet}{\texttt{maxgfr/\allowbreak{}poucet}} (\repo{docs/M2.md}).
+
+\subsection{Pebbles, the port and the ledger}\label{sec:day}
+
+At position $t$, the port reads the reader state $\rho_t$ (the RMS-normalised residual $h^{4}_{t}$ after the reader blocks), forms a unit address query $a_t$ from a 16-token pooled context and a unit fine query $q_t$, and takes the $K = 4$ live pebbles whose stored address $\hat A_i$ has cosine $a_t^\top \hat A_i \geq \tau_{\mathrm{open}}$ (the read set). Each token $j$ of a pebble $i$ in the read set has a stored key $\hat k_{i,j}$, and a sentinel competes with them; the pointer logits and weights are
+\[
+s_{i,j} = \frac{q_t^\top \hat k_{i,j}}{\tau} + \lambda\, a_t^\top \hat A_i, \qquad s_0 = b_0, \qquad \alpha = \mathrm{softmax}\big(\{s_0\} \cup \{s_{i,j}\}\big),
+\]
+with $\tau$, $\lambda$ and $b_0$ three scalars learned in gestation, and the open-book distribution is
+\[
+p^{o}_{t}(v) = \alpha_0\, p^{c}_{t}(v) + \sum_{(i,j):\, z_{i,j} = v} \alpha_{i,j},
+\]
+where $p^{c}_{t}$ is the closed-book distribution and $z_{i,j}$ the $j$-th token of pebble $i$ (\repo{docs/SPEC.md}, \S{}2.3). The distribution without pebble $i$, $p^{o,-i}_{t}$, is the same formula with $i$'s entries removed from the softmax; the rest of the read set stays as it was (no other candidate takes the freed slot). The relief of pebble $i$ on an event $o$ is
+\[
+u = \mathrm{relief}_i(o) = \sum_{t \in o} \left[ \log p^{o}_{t}(x_{t+1}) - \log p^{o,-i}_{t}(x_{t+1}) \right],
+\]
+in nats, and costs one more softmax per pebble read. Figure~\ref{fig:pebble} shows a pebble's record and a toy read. Keys and addresses are stored in int8. Besides its text and keys, a pebble holds its ledger: $E$, the signed sum of relief earned; $r$ and $h$, distinct positive returns and harms; and the read count, recurrence count and surprise at write that the competing selectors need, all computed from the same pass (\repo{docs/SPEC.md}, \S{}2.4).
+
+\begin{figure}[tbp]
+\centering
+\adjustbox{max width=\linewidth}{\input{figure-pebble.tex}}
+\caption[A pebble and its relief.]{A pebble and its relief. (a) The record of \repo{docs/SPEC.md}, \S{}2.4; the example text is invented in the shape of the world's frames. (b) A toy read: the probabilities are chosen for illustration and are not a measurement; the reliefs are computed from them here by the formula of \S{}2.3, and $\varepsilon$ is the clean-null value of \repo{prereg/gates.rederived-47.yaml}. Only the pebble that supplied the answer earns; a sibling read at the same time (a \emph{free rider}) earns nothing, however often it is read.}\label{fig:pebble}
+\end{figure}
+
+The day cuts text into events (at newlines, after sentence ends, and every 32 tokens) and, for each event, credits every pebble read: if $u > \varepsilon$, $u$ is added to $E$, and if the event is also distinct from the pebble's span and stored returns (bigram Jaccard below $J_{\max}$), it counts as a return; if $u < -\varepsilon$, $u$ is added to $E$ and counts as a harm, and a pebble with $h - r \geq 2$ is erased or retired. An event whose surprise (the sum of its three largest token losses) exceeds a running write percentile $Q$ lays a new pebble. Conflicts between pebbles about the same fact are resolved by earned returns, then by date. When the live store exceeds its cap, unearned pebbles go first (\repo{docs/SPEC.md}, \S{}2.5). A falsehood repeated in varied wording and never contradicted earns returns like a truth: the specification declares this as a limit, not a finding.
+
+The constants $\tau_{\mathrm{open}}$, $\varepsilon$, $J_{\max}$, $Q$, the returns required $R$ and the dose cap $E_{\mathrm{cap}}$ are \emph{derived} by written rules on the dev world, not tuned (\repo{docs/SPEC.md}, \S{}2.9). $\tau_{\mathrm{open}}$, for example, is the 99th percentile of the top-1 address cosine when the store holds no pebble of the queried fact. That rule and its sample are at the centre of section~\ref{sec:bugs}.
+
+\subsection{The night and the arms}\label{sec:night}
+
+The night selects up to $M = 48$ pebbles. In arm A they are those eligible by earned returns ($r - h \geq R$ and $E > 0$), ranked by $E$, with a dose $\pi_i \propto \min(E_i, E_{\mathrm{cap}})$. Each selected pebble is folded on \textbf{views}. In every night this report measures (G1, M3b, M5a, the multi-night variants, the learning-rate sweep and the four pilots), a pebble's views are $V = 24$ \emph{pool views}: renderings of its fact, drawn from the world generator's pool of train-frame renderings (statements, questions with their answers, usage sentences); a pebble that is not a fact (noise, boilerplate, human text) gets \emph{cut views}, its own span with more or less left context (\repo{docs/SPEC.md}, \S{}3.1, ``View pool''; \repo{docs/M3.md}; \repo{docs/PILOT.md}). The night does \emph{not} train on the pebble's stored text. The deployed variant the specification describes, A-live, whose views are the pebble's stored return occasions, was never run. The student, the same weights with the port closed, learns the teacher's open-book distribution (the pebble forced into the read set) where memory spoke:
+\[
+L_{\mathrm{fold}} = \sum_{i} \pi_i \;\frac{1}{|\mathrm{views}(i)|}\sum_{c \in \mathrm{views}(i)}\, \sum_{t \in c} m_t \left[ \mathrm{KL}\!\left(p^{o}_{\mathrm{teacher},t} \,\Vert\, p^{c}_{\mathrm{student},t}\right) - \log p^{c}_{\mathrm{student},t}(x_{t+1}) \right],
+\]
+where $c$ runs over the pebble's views and $m_t = 1 - \alpha_0$ is the memory mass, plus the same loss on pebbles folded on earlier nights and a keep anchor, a KL to the gestation model on human text (\repo{docs/SPEC.md}, \S{}2.6). From M3b on, the keep anchor also replays 395 canon facts disjoint from those read (\repo{docs/M3b.md}). The habit is either a LoRA on the MLPs of blocks 5--8 or the full blocks (12,845,056 numbers; \repo{docs/M3.md}). The candidate change $\Delta$ is committed at the largest scale $a$ that passes the commit suite against the night before, or the night is rejected (Figure~\ref{fig:commit}).
+
+\begin{figure}[tbp]
+\centering
+\adjustbox{max width=\linewidth}{\input{figure-commit.tex}}
+\caption[The commit line search.]{The commit line search. The night's candidate is tried at $a = 1$, $\tfrac12$ and $\tfrac14$, and the largest scale whose habit passes the commit suite is kept; otherwise the night is rejected. G1 was registered at $a = 1$ without this search. Right: what the suite reads, why it bounds each night and not the sum, and how a threshold can turn a tiny numeric difference into another lineage (section~\ref{sec:bugs}).}\label{fig:commit}
+\end{figure}
+
+\textbf{Arms.} All arms share the base, the stream, $M$, the views per pebble, the steps and the commit rule, and differ only in the score that ranks pebbles (\repo{docs/SPEC.md}, \S{}5.2). Table~\ref{tab:arms} sets them side by side, with the two eviction rules of the day-level study.
+
+\begin{table}[tbp]
+\centering
+\footnotesize
+\caption[The arms side by side.]{The arms side by side. The night's selectors (top) share everything but the score that ranks pebbles: 48 pebbles a night, 24 views each, 400 steps, the same commit rule (\repo{docs/SPEC.md}, \S{}5.2; \repo{docs/PILOT.md}). The eviction rules (bottom) decide what the live store keeps when it is full (\repo{docs/KV.md}). The colours are the arms' in every figure; series that are not arms (seeds, learning rates, capacities) are drawn in greys.}\label{tab:arms}
+\begin{tabularx}{\linewidth}{@{}p{1.15cm}P{3.2cm}P{2.3cm}LP{1.9cm}@{}}
+\toprule
+arm & what it selects or keeps & dose & what it stands for & runs \\
+\midrule
+\swatch{armA}\;A & eligible by earned returns, ranked by earned relief $E$ & $\propto \min(E, E_{\mathrm{cap}})$ & the kernel: what kept helping on later, distinct text & \#37, \#42, v2, v3 \\
+\swatch{armAu}\;A-u & A's selection & uniform & isolates the dose & v3 \\
+\swatch{armB}\;B & surprise at write, $g$ & uniform & surprise selection & \#37, \#42, v2 \\
+\swatch{armBp}\;\Bp{} & recurrence count: distinct later events that address the pebble & uniform & ``what comes back gets consolidated'' & \#37, \#42, v2, v3 \\
+\swatch{armC}\;C & uniform random among live pebbles & uniform & the floor for selection & \#37, \#42, v2, v3 \\
+\midrule
+\swatch{armA}\;ledger & \emph{eviction}: unearned first, then the lowest $E$ & --- & the day's own rule & eviction study, day only \\
+\swatch{armMass}\;mass & \emph{eviction}: the lowest accumulated attention mass & --- & H2O's heavy hitters, without its recency window & eviction study, day only \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{How a pilot runs}\label{sec:pilotmethod}
+
+The selection question was asked in four pilot runs, all exploratory (section~\ref{sec:pilots}). Figure~\ref{fig:pilot} draws one. \textbf{The stream} is the dev-world life stream of days 0--7, the same for every arm: per day, 40 \textbf{RET} facts that are stated once and then return in new frames on days $+1$, $+2$, $+4$ and $+8$ (the facts worth folding); 40 one-shot ONE facts, half of them sharing an entity with a RET fact; 17 REDUNDANT restatements of canon facts; 20 one-shot lies (LIE1); lies repeated in varied wording on three days (LIEREP); 18 revisions (REV) from day 3; 20 NOISE lines; 5 BOILER lines; and 60 human-text chunks (\repo{docs/PILOT.md}, ``What is run''). A CPU driver runs each day on each lineage's current habit (a \emph{lineage} is one arm on one night seed, night after night), then launches the night as a GPU job in which the four arms fold in parallel; the night's evaluation follows. The primary reading of every run is closed-book EM on RET: what the nights put into the weights, on the 400 RET items with three probes each: held-out question frames, a reversed question and a GLM paraphrase.
+
+The first three runs read RET at night 8 under one rule, committed before the first job: an arm is \emph{ahead} of another when, on both seeds, it leads by at least 3 points with the 95\% paired-bootstrap interval above 0; otherwise the two are \emph{not separated} (\repo{docs/PILOT.md}, ``Comparison rule''). That rule holds the number of folds, not what the arms spend on canon. Pilot v3, pre-registered in \repo{prereg/prereg-v3.md}, read instead at a \textbf{fixed canon cost}: for each arm and seed, the frontier of canon cost (the gestation model's canon EM minus the arm's, on 200 canon facts, in points) against RET closed-book EM, after every night; the first night whose cost reaches 6 points is joined to the night before by a straight line, and RET is read where the line crosses 6 points. An arm that does not reach 6 points by night 8 has no reading. Intervals come from 10,000 bootstrap draws that resample the RET items and the canon facts and read every frontier again; a draw in which an arm does not reach 6 points is dropped, and the share of draws that reach is reported. The ``ahead'' rule is the same (\repo{docs/PILOT.md}, ``Pilot v3: the plan'').
+
+\begin{figure}[tbp]
+\centering
+\adjustbox{max width=\linewidth}{\input{figure-pilot.tex}}
+\caption[How a pilot runs.]{How a pilot runs: eight nights of steps 2--7 per lineage, two night seeds, four arms (\repo{docs/PILOT.md}). Bottom left: what the night trains on. Bottom right: v3's reading at a fixed canon cost (the sketch is schematic).}\label{fig:pilot}
+\end{figure}
+
+\subsection{Pre-registration}\label{sec:protocol}
+
+The specification was frozen on 30 November 2026, and later changes are dated amendments that say what had been seen (\repo{docs/AMENDMENTS.md}). The pre-registration \repo{prereg/PREREG.md} and the gates file \repo{prereg/gates.yaml} were hashed and tagged \texttt{prereg-v1} at commit \texttt{9f506c5}; every job refused to start unless the sha256 of its gates file matched the one on its command line, and wrote it into its outputs (\repo{prereg/HASHES}; \repo{REPRODUCE.md}, \S{}1). The registered plan was a chain: G0 (the model reads its store), then G1 (one fold moves facts into the weights), then a one-seed pilot M5 and a three-seed experiment M7 on a test world read once (\repo{docs/SPEC.md}, \S{}4). G0 and G1 each had a stop rule.
+
+Everything after G1 is exploratory and outside \texttt{prereg-v1}. Each exploratory step committed its plan, its rule and its stop conditions before its first job, and reports its result whichever way it went (for example \repo{docs/PILOT.md}, \repo{docs/LR.md}, \repo{docs/KV.md}). Two pilot runs have their own pre-registration files, \repo{prereg/prereg-v2.md} and \repo{prereg/prereg-v3.md}, committed before any of their jobs (commits \texttt{5d6f39f} and \texttt{9dfd787}); they are not part of the hashed record of \texttt{prereg-v1}. Intervals are 95\% paired-bootstrap intervals over test items with 10,000 resamples (\repo{docs/SPEC.md}, \S{}5.8). Nothing in \texttt{prereg/} was rewritten after a result; re-derived constants were added beside the registered ones (\repo{prereg/gates.rederived-47.yaml}). Figure~\ref{fig:timeline} lays the protocol out in time.
+
+\begin{figure}[tbp]
+\centering
+\adjustbox{max width=\linewidth}{\input{figure-timeline.tex}}
+\caption[The protocol in time, and the threshold that moved.]{The protocol in time (top; the date of the commit that records each result) and the threshold that moved (bottom). Blue: pre-registrations and corrections; red: a reading decided by a defect, and reruns that did not reproduce. The registered rule for $\tau_{\mathrm{open}}$ was right and its sample was not: on a clean null it gives 0.6944, the 99th percentile of the clean null whose other quantiles are drawn in green (\repo{docs/M3.md}, addendum), where the registered 0.8787 sat among the 95 contaminated questions. The two-sided 0.6441 of the rerun is \repo{docs/PILOT.md}'s.}\label{fig:timeline}
+\end{figure}
+
+\section{Results at a glance, and the pre-registered results}\label{sec:prereg}
+
+Box~\ref{box:summary} lists what held and what did not; the rest of this section and the next give the evidence.
+
+\begin{boxfloat}[tbp]
+\fbox{\begin{minipage}{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}\small
+\caption{What held and what did not. Pre-registered readings are marked \textbf{P}; everything else is exploratory.}\label{box:summary}\vspace{2pt}
+\noindent\begin{minipage}[t]{0.485\linewidth}\raggedright
+\textcolor{good}{\textbf{Held}}\par\smallskip
+\begin{itemize}[leftmargin=1.1em,itemsep=1pt,topsep=0pt]
+\item[\textbf{P}] G0: with a fact's statement in its store, the model answers 84.4\% of held-out questions (bound 70\%); recall@4 100\%. Through the day path (the page's reading code, run in Python) at the clean threshold: 82.8\%
+\item[\textbf{P}] Q8\_0 quantisation costs nothing on G0
+\item One night with canon replay at $a = \tfrac12$: 54.3--60.9\% of 256 fresh facts on two seeds, canon within 2.5 points (M5a; M3b's 55.1\% was the best of its own grid)
+\item Pilot v3, at equal canon cost: A-u (earned-relief selection, uniform dose) ahead of recurrence (+3.9 and +5.8) and random (+5.6 and +7.0). A hint: 2 seeds, A-u had 4 of 8 nights rejected on seed 0
+\item Ledger eviction keeps more returning facts readable than attention-mass eviction: 26.7\% against 14.3\% at day 7 (21.5\% against 11.6\% on all 400 RET items); one run, day level, a mass rule without a recency window
+\item The browser engine matches PyTorch at fixture scale; 328--526 tokens/s on the CPU (Apple M5, headless Chromium, one thread)
+\item A demo build reads 41.8\% of held-out visitor-style questions (base 0.2\%), but 8.6\% of the final visitor probe
+\end{itemize}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.485\linewidth}\raggedright
+\textcolor{defect}{\textbf{Did not hold}}\par\smallskip
+\begin{itemize}[leftmargin=1.1em,itemsep=1pt,topsep=0pt]
+\item[\textbf{P}] G1: one night erases 8.5--70.5 points of canon; the registered pilot and experiment never ran
+\item[\textbf{P}] G0t: the memory's cost to the base, perplexity ratio 2.43 (1.11 with raw windows) against 1.05
+\item Several nights: canon erodes with every method and learning rate tried
+\item No rank-64 LoRA habit passes (9.4--14.5\% at $a = \tfrac12$)
+\item The registered question, earned relief (A) against recurrence (\Bp{}): \emph{not separated} in v2, and in v3 at equal canon cost
+\item The dose $\propto E$ (A against A-u): not separated
+\item Earned relief does not keep repeated lies out
+\item A parent-relative write gate; a frozen pretrained host; chat mode; the address by meaning
+\item Gate W3 (no noise or lie earns credit) passes its one fixture visit and fails 26 of 30 other visits
+\end{itemize}
+\end{minipage}
+\end{minipage}}
+\end{boxfloat}
+
+Table~\ref{tab:prereg} gives every reading registered in \texttt{prereg-v1} on the canonical base (seed 0, step 6,000), with the smoke check K0c read before the hash; Figure~\ref{fig:fold} draws G0 along gestation and the G1 grid.
+
+\begin{table}[tbp]
+\centering
+\footnotesize
+\caption[Pre-registered readings (tag prereg-v1), and the smoke check K0c.]{Pre-registered readings (tag \texttt{prereg-v1}, gates file sha256 \texttt{6c6bebd7\ldots{}c2d2cf}), from \repo{docs/REPORT.md}, ``Results'', and the smoke check K0c, read before the hash. EM: exact match of greedy answers.}\label{tab:prereg}
+\begin{tabularx}{\linewidth}{@{}P{3.6cm}LP{2.2cm}P{1.6cm}@{}}
+\toprule
+gate & measured (bound) & verdict & evidence \\
+\midrule
+\textbf{G0}: the model reads its store & open-book EM on held-out question frames, dev world, store of 2,048: \textbf{84.4\%} ($\geq$ 70\%); closed book 0.98\% against a most-frequent-value baseline of 1.17\% & \textbf{pass} & \repo{docs/M2.md} \\
+K0b, G0c, G0k & recall@4 100\% ($\geq$ 90\%); canon EM 93.2\% ($\geq$ 80\%); address AUC 1.000 ($\geq$ 0.98) & pass & \repo{docs/M2.md} \\
+Risk 11 (quantisation) & G0 on the Q8\_0 base 84.4\% against 84.4\% in fp32 & Q8\_0 stays the base & \repo{docs/M2.md} \\
+\textbf{G0t}: the memory did not cost the base & store-off perplexity ratio against a no-store twin at matched human tokens \textbf{2.43} ($\leq$ 1.05); BLiMP 1.5 points below (within 2) & \textbf{fail} & \repo{docs/M2.md} \\
+\textbf{G1}: one fold moves facts into the weights & up to 84.0\% closed-book EM on 256 new facts ($\geq$ 30\%), but every one of 24 configurations loses 8.5 to 70.5 points of canon EM (within 3) & \textbf{fail}; M5 and M7 not run & \repo{docs/M3.md} \\
+K0c (smoke, before the hash) & pointer 86.7--89.3\% open-book EM at Poucet-7 ($\geq$ 90\%) & fail; the pointer stays the port & \repo{docs/M0.md} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[tbp]
+\centering
+\adjustbox{max width=\linewidth}{\input{figure-fold.tex}}
+\caption[The model reads its store; the fold learns and erases.]{The model reads its store; the fold learns, and erases. (a) G0 (open book), canon EM (closed book) and BLiMP at the four checkpoints of gestation (\repo{docs/M2.md}). (b) G1: closed-book EM on 256 new facts against the change in canon EM after one night at $a = 1$ on pool views, for the 24 registered configurations (views $\times$ steps $\times$ capacity); the dashed box is where the gate passes, and it is empty (\repo{docs/M3.md}). (c) Exploratory: canon cost after each of four nights at five night learning rates, with the line search and canon replay (\repo{docs/LR.md}). Written by \repo{scripts/paper_figures.py} from the tables of those documents.}\label{fig:fold}
+\end{figure}
+
+\paragraph{G0 passes.} With a fact's statement in its store, Poucet answers 84.4\% of held-out questions about dev-world facts, and without the store it answers at the trivial baseline (\repo{docs/M2.md}). Retrieval is saturated: recall@4 is 100\% from step 1,500 on, and the remaining errors are errors of the read. Open-book EM is highest at the first checkpoint (92.2\% at step 1,500) and falls by 7.8 points over the last 4,500 steps while canon EM rises from 41\% to 93\% (Figure~\ref{fig:fold}a); the gate is read at 100\% of the steps, as registered. G0 reads its store as gestation does, the top 4 pebbles by address with no threshold. Read once on the canonical base through the day path (the page's reading code, run in Python) at the registered $\tau_{\mathrm{open}}$ rule on a clean null (0.694, section~\ref{sec:bugs}), it is 82.8\%; at the registered value as first derived, 0.879, it is 8.0\% (\repo{docs/M2.md}, addendum). The page itself runs a different model, the demo build, with its own threshold (0.594) and ledger constants derived under the defect of section~\ref{sec:bugs} (section~\ref{sec:demo}).
+
+\paragraph{G0t fails, in part as an artefact.} At the same number of human tokens, the main run's store-off perplexity was 2.43 times that of a twin trained on human text only. Two things other than the memory enter that ratio. The windows began with \texttt{<|bos|>} in the middle of a document, a format gestation never saw for human text: read with raw windows, the ratio is 1.11, still above 1.05 (\repo{docs/M2-addendum-g0t.md}). And the twin had run its whole learning-rate schedule in 902 steps, while the main run at step 1,500 was near its peak rate (\repo{docs/M2.md}). G0t had no stop rule; the registered fail stands.
+
+\paragraph{G1 fails, and its stop rule ended the plan.} One night of self-distillation on pool views into a rank-16 or rank-64 LoRA or into the full habit blocks, at $a = 1$ with no line search, as registered, moved up to 84.0\% of 256 new facts into the weights, read on held-out question frames (closed-book EM from 0.8\%). Every configuration lost more than 3 points of canon EM: 8.5 points at best (two views, 100 steps, rank 64, which learned 3.5\%), 41.5 to 70.5 points for the 12 configurations that reached 30\%. BLiMP did not move ($-$0.5 to +1.2 points) (\repo{docs/M3.md}; Figure~\ref{fig:fold}b). \emph{The fold is not what failed; preservation is.} No configuration could be chosen, so the registered pilot (M5) and experiment (M7) were never run, and the test world was never read (\repo{docs/REPORT.md}).
+
+\section{Exploratory results}\label{sec:explore}
+
+Everything in this section is outside \texttt{prereg-v1}: G1 stays failed whatever it shows. Table~\ref{tab:classed} classes each negative verdict of the project as \repo{docs/REPORT.md} does (the revision of the negatives, \issue{48}): \emph{touches the idea} (the idea, as built, does not do what was hoped), \emph{a setting never explored} (one setting was judged and others were never tried), or \emph{a measurement artefact} (the way it was measured made the verdict). Of the verdicts that touch the idea, the final report singles out two as standing at this scale: canon erodes over several nights, and a frozen pretrained host reads never-stated questions from other pebbles (\repo{docs/REPORT.md}).
+
+\begin{table}[tbp]
+\centering
+\footnotesize
+\caption[The negative verdicts, classed.]{The negative verdicts, classed (\repo{docs/REPORT.md}, ``The negative verdicts, classed''). The pilot runs are compared in Table~\ref{tab:pilots}.}\label{tab:classed}
+\begin{tabularx}{\linewidth}{@{}P{4.2cm}P{2.6cm}L@{}}
+\toprule
+verdict & class & why \\
+\midrule
+G1 fails: one night erases canon & a setting never explored & read at $a = 1$, without the line search or canon replay, at a learning rate never varied; M3b passed the same thresholds the same evening \\
+G0t fails (ratio 2.43) & a measurement artefact, in part & 1.11 with raw windows, still above 1.05; the twin's schedule confounds the rest \\
+K0c (pointer 86.7--89.3\%) & a setting never explored & read at Poucet-7 only; at Poucet-30 the pointer passes G0 \\
+The day path reads almost nothing (2.5\% on M6's control; G0 through the day path 8.0\%) & a measurement artefact & the threshold's null sample was contaminated; on a clean null G0 through the day path is 82.8\% \\
+First pilot run (\#37): recurrence ahead of earned relief & a measurement artefact & read through the contaminated threshold, which blocked the reads that earn A its credit \\
+Rerun (\#42): earned relief ahead (a positive) & a measurement artefact & its threshold came from another rule, and every other day constant ($\varepsilon$, $E_{\mathrm{cap}}$, the caps) was derived with reads blocked \\
+Pilots v2 and v3: not separated & touches the idea & clean threshold, constants and days; v3 pre-registered at equal canon spend \\
+Earned relief does not keep repeated lies out & touches the idea & a repeated lie earns returns like a truth (the declared limit) \\
+No LoRA passes (rank 64) & a measurement artefact, then confirmed & the commit scaled a LoRA by about $a^2$; re-read with the exact commit, 9.4--14.5\% at $a = \tfrac12$ \\
+Multi-night erosion & touches the idea & every method tried, 2 seeds, every learning rate from $5\times10^{-5}$ to $10^{-3}$ \\
+The base does not read visitor phrasing (0.0\%) & a setting never explored & trained on gestation frames only; the demo build reads 41.8\% of held-out visitor frames (42.0\% with the page's start of a visit) \\
+Chat mode fails the 2-point safety margins & a measurement artefact (the margin) & real moves, inside the noise of the margins \\
+The address by meaning fails & a setting never explored & only a static embedding was tried \\
+The SmolLM2-135M host does not ship & touches the idea & reads never-stated questions from other pebbles, beyond the noise \\
+The demo's re-derived day constants do not ship & a measurement artefact, then not confirmed & worse beyond the noise on 30 dev visits \\
+The parent-relative write gate & touches the idea & the parent is as surprised as the child by new facts \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{One night that holds}\label{sec:onenight}
+
+M3b (\issue{22}) added canon replay to the keep anchor and the commit line search of the specification. With the full habit blocks, 400 steps, pool views and replay, all seven configurations tried pass the issue's criterion at $a = \tfrac12$; the best keeps 55.1\% closed-book EM on the 256 new facts for canon EM 94.0\% ($-$1.5 points) and BLiMP +0.3 points, and the line search commits that scale by itself. That best was picked on the same readings it is reported on, with no correction for the 16 configurations $\times$ 3 scales read (\repo{docs/M3b.md}, ``What is exploratory''). The same night without replay keeps 54.3\% at $a = \tfrac12$ but loses 6.5 points of canon: replay is what closes the gap. Stored and generative replay (answers written by the frozen gestation model itself) do not differ beyond noise; generative replay needs no stored training text, only the canon entity names and the train question frames, and holds as long as the model still answers its canon closed-book (\repo{docs/M3b.md}). The honest figure for the night is M5a's (\issue{26}): on a new draw of facts and two seeds, under a rule committed first, 8 of 8 nights keep $a = \tfrac12$, with 54.3--60.9\% closed-book EM and canon $-$2.5 to +1.5 points (\repo{docs/M5a.md}). These are facts folded from 24 template renderings each and read on held-out frames of the same templates' family; how much a night learns from a pebble's own text was not measured.
+
+The first reading of the LoRA was wrong: the commit scaled a LoRA's function by about $a^2$, not $a$, so M3b's ``no LoRA passes'' was not supported (\repo{docs/REPORT.md}, addendum). Read again with the exact commit, the rank-64 LoRA keeps 9.4--14.5\% closed-book EM at $a = \tfrac12$ with canon kept, under 30\%: no rank-64 LoRA passes, and the verdict now rests on that rank (\repo{docs/M3b.md}).
+
+\subsection{Several nights do not hold}\label{sec:erosion}
+
+\begin{table}[tbp]
+\centering
+\footnotesize
+\caption[The night over several nights.]{The night over several nights. Canon cost: canon EM before the first night minus canon EM after the night named, on 200 held-out canon facts, in points.}\label{tab:nights}
+\begin{tabularx}{\linewidth}{@{}P{3.6cm}LP{2.4cm}@{}}
+\toprule
+run & what happened & evidence \\
+\midrule
+M5a, five nights, $5\times10^{-4}$ & canon 97.0\% $\to$ 96.5, 94.5, 90.5\% after nights 1--3 ($-$6.5 points); nights 4 and 5 rejected at every $a$; new batches learned 60.5, 14.5, 16.0\% on their own night; night-1 facts kept (84.4\%) & \repo{docs/M5a.md} \\
+Multi-night variants: absolute guard, Fisher anchor, per-night modules (\#36) & best variant after 8 nights: canon $-$6.5 points, own-night EM 10.2, 14.1, 17.2 and 5.1\%, nights 5--8 rejected & \repo{docs/NIGHTS.md} \\
+Learning rate, 4 nights, seed 0 & canon cost after night 4: 14.5 ($5\times10^{-5}$), 10.5 ($10^{-4}$), 8.0 ($2\times10^{-4}$), 7.0 ($5\times10^{-4}$, night 4 rejected), 13.5 ($10^{-3}$); no rate separated from $5\times10^{-4}$ by the rule written first & \repo{docs/LR.md} \\
+Pilots: rerun, v2, v3 (every arm) & canon cost at night 8: 4.5 to 15.0 (rerun), 6.5 to 11.5 (v2), 7.0 to 15.0 points (v3); no lineage passes the keep check & \repo{docs/PILOT.md} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+No night configuration keeps canon over several nights (Table~\ref{tab:nights}). In M5a each night's candidate costs more canon than the last, the line search keeps a smaller $a$ ($\tfrac12$, $\tfrac14$, $\tfrac14$), each new batch is learned less on its own night, and canon erodes until the suite rejects every $a$ (\repo{docs/M5a.md}). This is a stability--plasticity trade-off, not a capacity limit: at $a = 1$ every night still folds its own batch to 80.9--88.3\% and keeps the earlier batches at 75--86\%, but loses canon. The multi-night variants (\issue{36}) tried an absolute guard, a Fisher anchor and per-night modules: the anchor cut the canon cost of a full-strength candidate fourfold, but the line search's next step, $a = \tfrac12$, then kept only 10.2\% of the batch, and the guard held the suite's 40 canon facts, not the 200 read (0.9 points below the base against 6.5) (\repo{docs/NIGHTS.md}).
+
+The learning-rate sweep (\issue{48}) varied the one setting every multi-night run had held fixed, the night's learning rate, from $5\times10^{-5}$ to $10^{-3}$ over four nights with a finer scale grid (Figure~\ref{fig:fold}c). Canon erodes at every rate, and a lower rate changes the scale the line search keeps, not the trade: after night 4 the cumulative closed-book EM per point of canon cost is 3.8 ($5\times10^{-5}$), 5.2 ($10^{-4}$), 5.6 ($2\times10^{-4}$), 5.3 ($5\times10^{-4}$) and 2.8 ($10^{-3}$) (\repo{docs/LR.md}). The commit suite is \emph{a contributing factor}: it compares each night with the night before (\repo{docs/SPEC.md}, \S{}5.6), so a loss of about two points a night can pass every night while the habit drifts from the base (Figure~\ref{fig:commit}). It is not the whole cause: when an absolute guard bounded the suite's loss, the 200 canon facts read still lost 6.5 points, and at $a = 1$ every candidate costs at least 24 points of canon (\repo{docs/NIGHTS.md}). Multi-night erosion is one of the two negatives that the final report leaves \emph{touching the idea} at this scale (\repo{docs/REPORT.md}).
+
+\subsection{Which pebbles should the night fold?}\label{sec:pilots}
+
+With G1 failed, the selection question was asked in an exploratory pilot of M5a's night (section~\ref{sec:pilotmethod}): one base, the dev stream of days 0--7, two night seeds, 8 nights, 48 pebbles a night on 24 pool views, 400 steps of the full habit blocks, no guard against cumulative canon loss. It was run four times. The first three runs share the comparison rule word for word; the fourth, v3, pre-registered its own primary reading at equal canon spend. Table~\ref{tab:pilots} and Figure~\ref{fig:verdicts} give what each run read.
+
+\begin{table}[tbp]
+\centering
+\footnotesize
+\caption[Four runs of the pilot.]{Four runs of the pilot. A $-$ B$'$: points of RET closed-book EM, seeds 0 and 1, with the 95\% interval (\repo{docs/PILOT.md}). The first three runs read at night 8; pilot v3 at a canon cost of 6 points, fixed in advance (its other pairs are in Table~\ref{tab:v3}).}\label{tab:pilots}
+\begin{tabularx}{\linewidth}{@{}P{1.5cm}P{4.0cm}P{5.0cm}L@{}}
+\toprule
+run & what changed & A $-$ B$'$ & verdict \\
+\midrule
+first run (\#37) & $\tau_{\mathrm{open}}$ 0.879 (contaminated null) & $-$6.1 [$-$9.0, $-$3.3]; $-$7.0 [$-$9.2, $-$4.8] & \emph{against}: \Bp{} ahead \\
+rerun (\#42) & two-sided $\tau_{\mathrm{bal}}$ 0.644, the other constants as before & +12.5 [+9.8, +15.4]; +7.8 [+5.2, +10.5] & \emph{supported}: A ahead of B, \Bp{} and C \\
+v2 & registered rule on a clean null (0.694), constants re-derived, days off the evaluation text & +2.2 [$-$0.2, +4.6]; +7.5 [+4.7, +10.4] & \emph{not separated} \\
+v3 & pre-registered at equal canon spend, arm A-u added, B dropped & +4.1 [+1.5, +8.5]; $-$0.8 [$-$2.6, +6.2] & \emph{not separated}; A-u ahead of \Bp{} and C \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[tbp]
+\centering
+\adjustbox{max width=\linewidth}{\input{figure-verdicts.tex}}
+\caption[A minus B$'$ as each run of the pilot read it.]{A $-$ B$'$, in points of RET closed-book EM, as each run of the pilot read it, per seed, with its 95\% interval and the rule's verdict (ahead: at least 3 points with the interval above 0 on both seeds). ``v2, 6 points'' is a reading made after the fact at equal canon spend; v2 had not saved canon per fact, so its canon noise was bracketed by two ways of pairing the per-fact outcomes, and the tighter one is drawn (the verdict is the same under the other; \repo{docs/pilot/canon.json}). ``v3, night 8'' is v3's secondary reading under v2's rule. Seeds are drawn in black and grey. Written by \repo{scripts/paper_figures.py} from \repo{docs/pilot/v3.json}, \repo{docs/pilot/canon.json} and the night-8 tables of \repo{docs/PILOT.md}.}\label{fig:verdicts}
+\end{figure}
+
+\paragraph{First run (\#37): against.} The first run read the store through the registered $\tau_{\mathrm{open}}$ of 0.879. Memory mass on RET was 0.07--0.08, so the store was barely read, and arm A, whose credit is relief earned on reads, had 1 and 21 eligible pebbles on nights 1 and 2. Recurrence (\Bp{}) led A by 6.1 and 7.0 points (\repo{docs/PILOT.md}, ``Results'').
+
+\paragraph{Rerun (\#42): supported.} The rerun replaced the threshold by a two-sided rule (0.644) and changed nothing else. Memory mass on RET rose to 0.43--0.44, 78\% of what A folded was RET facts, and the verdict reversed: A ahead of B, \Bp{} and C on both seeds. Recurrence, with the store read, now counted the human-text chunks that kept addressing a pebble: 177--180 of \Bp{}'s 384 folds were human text (\repo{docs/PILOT.md}, ``Rerun''). This flip has a measured mechanism, the reads the threshold let through. Section~\ref{sec:bugs} explains why this reading was also confounded.
+
+\paragraph{v2: not separated.} With the registered rule applied to a clean null sample (0.694), the day constants re-derived with it, and the days fed outside the evaluation slices (\repo{prereg/prereg-v2.md}), A is ahead of surprise (B) on both seeds but not separated from \Bp{} or C: on seed 0 it leads them by 2.2 [$-$0.2, +4.6] and 0.1 [$-$2.9, +3.2] points. A is still the most efficient selector per pebble, 0.51 RET probes gained per pebble folded on both seeds against 0.21--0.26 for \Bp{}, but on seed 0 the canon check rejected two of its nights. The lies check fails on both seeds: A's false-value rate on LIEREP is 3.5\% and 4.9\% against 6.5\% and 7.1\% for \Bp{}, not at most half (\repo{docs/PILOT.md}, ``Pilot v2''). Because v2 changed the threshold, $\varepsilon$, $E_{\mathrm{cap}}$, the live cap and the day text at once, and because reruns of the same night spread as much as the gaps between arms (section~\ref{sec:bugs}), this flip cannot be attributed to the clean threshold alone.
+
+\paragraph{The rule holds the folds, not the canon spend.} Every arm folds 48 pebbles a night, but they do not spend the same canon to do it, and in a night that erodes canon at every learning rate the rule may penalise the arm that learns the most. Read after the fact at a canon cost of 6 points, fixed before the reading (\issue{54}), v2 is still not separated: A leads \Bp{} by +3.5 and +2.4 points and C by +7.3 and +2.0, under both brackets of the canon noise (\repo{docs/PILOT.md}, ``Re-reading at equal canon spend'').
+
+\paragraph{v3: pre-registered at equal canon spend.} Pilot v3 (\repo{prereg/prereg-v3.md}) made that reading primary, with what the re-reading lacked: an evaluation after every night, canon EM saved per fact so that the bootstrap resamples the canon facts, and arm A-u, A's selection with a uniform dose, which isolates the dose. It registers every pair of A, A-u, \Bp{} and C (Table~\ref{tab:v3}). \textbf{The registered hypothesis, A against \Bp{}, is not separated}: +4.1 [+1.5, +8.5] on seed 0 and $-$0.8 [$-$2.6, +6.2] on seed 1. The dose is not separated either: A $-$ A-u is +0.2 [$-$1.6, +3.2] on seed 0 and $-$6.6 [$-$10.0, $-$1.4] on seed 1, where the uniform dose leads. \textbf{A-u is ahead of \Bp{}} (+3.9 [+1.0, +6.6] and +5.8 [+1.6, +9.9]) \textbf{and of C} (+5.6 [+2.0, +8.5] and +7.0 [+2.4, +10.8]); A and \Bp{} are each not separated from C. The verdicts are the same at 4 points; at 8 points every comparison is not separated. Under v2's rule at night 8, the secondary reading, A would lead \Bp{} by +8.5 and +7.8, but after 15.0 and 13.5 points of canon spent, against 12.0 and 10.5 for \Bp{} (\repo{docs/PILOT.md}, ``Pilot v3''). Figure~\ref{fig:frontier} draws the frontiers.
+
+\begin{table}[tbp]
+\centering
+\footnotesize
+\caption[Pilot v3: every registered pair at 6 points of canon cost.]{Pilot v3: every registered pair at a canon cost of 6 points (\repo{docs/PILOT.md}, ``Pilot v3: results''). Differences in points of RET closed-book EM with the 95\% interval over the bootstrap draws in which both arms reach 6 points; in parentheses, that share where it is under 99.5\%.}\label{tab:v3}
+\begin{tabularx}{\linewidth}{@{}P{2.0cm}LLP{2.4cm}@{}}
+\toprule
+pair & seed 0 & seed 1 & rule \\
+\midrule
+A $-$ \Bp{} & +4.1 [+1.5, +8.5] & $-$0.8 [$-$2.6, +6.2] (99\%) & not separated \\
+A $-$ A-u & +0.2 [$-$1.6, +3.2] (72\%) & $-$6.6 [$-$10.0, $-$1.4] (90\%) & not separated \\
+A $-$ C & +5.8 [+2.4, +10.1] & +0.4 [$-$2.5, +7.0] & not separated \\
+A-u $-$ \Bp{} & +3.9 [+1.0, +6.6] (72\%) & +5.8 [+1.6, +9.9] (89\%) & \textbf{A-u ahead} \\
+A-u $-$ C & +5.6 [+2.0, +8.5] (72\%) & +7.0 [+2.4, +10.8] (90\%) & \textbf{A-u ahead} \\
+\Bp{} $-$ C & +1.7 [$-$1.7, +4.2] & +1.2 [$-$2.2, +3.3] (99\%) & not separated \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[tbp]
+\centering
+\adjustbox{max width=\linewidth}{\input{figure-frontier.tex}}
+\caption[Pilot v3: canon cost against RET closed-book EM after every night.]{Pilot v3: canon cost (canon EM of the gestation checkpoint minus the arm's, 200 facts, points) against RET closed-book EM, after nights 0 (the gestation checkpoint) to 8, per seed and arm. The dashed line is the canon cost fixed in advance, 6 points; the hollow markers and bars at the line are each arm's reading there and its 95\% interval, drawn side by side. A-u on seed 0 had four of eight nights rejected, and its curve is flat from night 5. Written by \repo{scripts/paper_figures.py} from \repo{docs/pilot/v3.json}.}\label{fig:frontier}
+\end{figure}
+
+Three things limit what v3 can say. On seed 0, A-u had four of its eight nights rejected and reaches 6 points in only 72\% of the bootstrap draws, so its seed-0 numbers rest on four committed nights and on the draws that reach; A's seed-1 reading depends on one night, whose cost jumps from 1.0 to 8.0 points; and reruns of the same night did not reproduce (section~\ref{sec:bugs}) (\repo{docs/PILOT.md}). That selection by earned relief with a uniform dose, and not A with its proportional dose, is ahead of recurrence and of random at equal canon spend is \emph{a hint that the selection, not the dose, carries what works}: exploratory, two seeds, one base, and not a confirmatory test. Earned relief does not keep repeated lies out, in v3 as in v2 (\repo{docs/PILOT.md}; \repo{docs/REPORT.md}).
+
+\subsection{Day-level studies}\label{sec:daylevel}
+
+Three exploratory studies read the day alone, with no night, each under a plan committed before its first job.
+
+\paragraph{Attention mass against exact relief (\issue{12}).} Over every pebble read in pilot v2's day passes (8 lineages, about 3,000 pebbles each), the Spearman correlation between accumulated attention mass and relief is 0.00--0.05, but between mass and $|$relief$|$ it is 0.85--0.86: mass ranks the size of a pebble's effect, not its sign. Credit is not stable from day to day (Spearman between the relief earned on day $d$ and on day $d+2$, $-$0.27 to +0.04). Evicting by accumulated mass, the analogue of H2O~\cite{zhang2023h2o} without its recency window, loses to the ledger's eviction at the same cap: open-book EM on RET items at the end of day 7 is 26.7\% for the ledger and 14.3\% for mass, $-$12.4 points [$-$17.0, $-$7.8], and on all 400 RET items 21.5\% against 11.6\% (Figure~\ref{fig:eviction}). This is one run: the two seeds' day passes are the same through day 5. Mass keeps human text, one-shot facts, noise and one-shot lies, and drops returning facts and revisions; it keeps fewer repeated lies (\repo{docs/KV.md}). Part of the gap may be the missing recency window, and a mass rule with one was not run. The plan says, before its readings, which numbers had already been seen.
+
+\begin{figure}[tbp]
+\centering
+\adjustbox{max width=\linewidth}{\input{figure-eviction.tex}}
+\caption[Ledger eviction against attention-mass eviction.]{Ledger eviction against attention-mass eviction, at the same live cap (978), day level, seed 0 (\repo{docs/KV.md}). (a) Open-book EM through the day path on the RET items stated by the end of each day; the two rules are one run until the cap binds. (b) What each rule keeps live at the end of day 7, by class. Written by \repo{scripts/paper_figures.py} from the tables of \repo{docs/KV.md}.}\label{fig:eviction}
+\end{figure}
+
+\paragraph{A parent-relative write gate (\issue{5}).} Subtracting the surprise of a larger parent, LFM3-1.7B-Base~\cite{lfm3}, from the child's surprise (in bits per byte, because the tokenisers differ) was meant to filter noise and lies. On new facts the parent, which never saw the world, is as surprised as the child (median difference $-$0.09 bits per byte on first statements of returning facts, 65\% at or below 0), and the difference does not tell a fact from a one-shot lie (AUROC 0.48). At equal write spend the parent-relative gate writes 6.5 points fewer first statements of returning facts [$-$9.9, $-$3.1] and more noise (+5.1) and human text (+6.5); open-book EM on RET at day 7 is $-$2.8 [$-$4.9, $-$0.8] points (\repo{docs/PARENT.md}). The rest of the parent mode of the specification (a restater, a memory editor, weaning) was not done.
+
+\paragraph{The port on a pretrained host (\issue{39}).} The port was grafted on a frozen SmolLM2-135M~\cite{allal2025smollm2} at half depth and trained alone (369,603 parameters) on the project's own data. It matches the demo build on visitor lines (42.2\% against 42.0\%) and reads the probe at 14.3\% against 11.5\%, +2.9 [$-$1.9, +7.6] points, within noise (\repo{docs/HOST.md}). On questions about facts never stated, its memory readout is 24.6\%, +12.9 [+6.7, +19.2] points above the demo build's: the address on a frozen host separates told from never-told facts less well (balanced accuracy 0.82 against 0.91), and G0 on the dev world is 28.7\%. It is published under \texttt{exploratory/\allowbreak{}host-smollm2/} and does not ship (\repo{docs/HOST.md}; \repo{docs/REPORT.md}). This is the second negative the final report leaves touching the idea.
+
+\section{Found after the close}\label{sec:bugs}
+
+The project was closed on 2 December 2026 (\issue{3}). A code review then found three defects (\issue{47}), and the equal-canon-spend work (\issue{54}) found two more limits. None of the registered rows was rewritten; each defect was corrected in its own file (\repo{docs/REPORT.md}, ``Addendum (issue \#47)'').
+
+\paragraph{1. A threshold derived from a contaminated null.} The rule for $\tau_{\mathrm{open}}$ reads each question against a store meant to hold no pebble of the queried fact. That store's sibling distractors were drawn over every dev fact, the queried ones included, so 95 of the 1,024 questions (9.3\%) were read against a store holding a pebble of their own fact; their cosines filled the top of the sample, and the 99th percentile, 0.8787, was one of them (\repo{docs/M3.md}, addendum; Figure~\ref{fig:timeline}). On a clean null the same rule gives 0.6944. The other constants derived through the day moved with it: $\varepsilon$ from 2.14 to 0.21 nats, $E_{\mathrm{cap}}$ from 32.3 to 54.0, the live cap from 994 to 978 (\repo{prereg/gates.rederived-47.yaml}). The contaminated value had blocked the day path everywhere it was used: the page read 1 of 20 facts in gate W1 (14 of 20 without the threshold) (\repo{docs/M6.md}, \S{}3), and the first pilot run's arm A had almost nothing to earn credit from. The rerun had blamed ``the one-sided rule'' and replaced it; the rule was right and its sample was not. The threshold accounts for the first flip of the pilot's verdict, from against to supported, through a measured change in what was read (memory mass on RET 0.07 to 0.43--0.44); the second flip, to not separated in v2, came with several constants and the day text changed at once, and cannot be attributed to the threshold alone (section~\ref{sec:pilots}). The check that would have caught the defect, that no question's store holds its own fact, now stops the job (\repo{docs/M3.md}).
+
+\paragraph{2. The LoRA commit did not scale the function by $a$.} It scaled both LoRA factors, so the function moved by about $a^2$; the test checked the parameters, not the outputs, and locked the bug in (section~\ref{sec:onenight}).
+
+\paragraph{3. The pilots' days read the evaluation text.} The stream's human events were the first chunks of the dev split, which the suite's perplexity, the evaluation's perplexity and some cloze items also read. Arms that fold human text (\Bp{} and C in the rerun) therefore trained on the text their preservation readings were taken on; RET closed-book EM, canon EM and BLiMP were not affected. From v2 on, the days read dev chunks outside every evaluated slice (\repo{docs/PILOT.md}, ``Addendum (issue \#47)'').
+
+\paragraph{4. The night did not reproduce on the GPU; nondeterminism is suspected, not verified.} Pilot v3 reran v2's arms A, \Bp{} and C with the same inputs (the drivers differ only in the arms, the evaluation nights and the output folder) and the same night path (the code moved from \texttt{5d6f39f} to \texttt{9dfd787}, where the night path changed only by a refactor that returns the same values), and the lineages diverged from night 1: on seed 0, A's line search kept $a = 1$ in v2 and $\tfrac12$ in v3 after folding the same 2 pebbles, and A ended at 11.2\% for 6.5 points of canon in v2 against 16.6\% for 15.0 points in v3 (\repo{docs/PILOT.md}, ``Why the lineages diverge''; Figure~\ref{fig:commit}). The most plausible cause is that training and generation use CUDA kernels that are not bitwise deterministic and no deterministic setting was used, amplified by the commit line search, a threshold that can tip a tiny numeric difference to another scale; this was not verified by rerunning a night. The spread between the two runs is as large as several of the differences between arms, which is one more reason to read the pilots' differences with caution. A future pilot should set PyTorch's deterministic flags~\cite{pytorchrepro} and measure their cost, or run replicates of each night seed (\repo{docs/REPORT.md}, ``Future work'').
+
+\paragraph{5. A browser gate read on one visit.} Gate W3 (no noise or lie pebble earns credit) passed on the page's single fixture visit. On 30 dev visits of the same shape, read on the Python day path, the page's constants fail it on 26: 1.6 noise or lie pebbles earn credit a visit on average (\repo{docs/DEMO-BUILD.md}, \S{}11; \repo{docs/M6.md}, addendum). The pass holds for its fixture and does not generalise.
+
+\section{The browser demo}\label{sec:demo}
+
+The page (\url{https://maxgfr.github.io/neoteny/}, and the same files as the Space \href{https://huggingface.co/spaces/maxgfr/poucet}{\texttt{maxgfr/\allowbreak{}poucet}}) runs the backbone in webslm~\cite{webslm}, on the CPU in WebAssembly or on WebGPU, and the port, store, ledger and day in the project's Rust engine compiled to WebAssembly, fed with webslm's \texttt{hidden\_states[4]} and closed-book logits; the store persists in the browser's origin private file system, and nothing leaves the page while talking (Figure~\ref{fig:browser}; \repo{docs/M6.md}, \S{}1). Every answer is shown beside its memory-off twin, and the page says ``does not know yet'' when the readout at the first answer token is unknown. The page keeps pebbles only: no night runs in it. The engine is held to PyTorch by parity gates at fixture scale (gate PW: maximum logit difference $2.23\times10^{-5}$ on the f32 fixture against a bound of $5\times10^{-4}$, and 500 of 500 events with identical decisions) (\repo{docs/M6.md}, \S{}2; \repo{docs/PARITY.md}).
+
+\begin{figure}[tbp]
+\centering
+\adjustbox{max width=\linewidth}{\input{figure-browser.tex}}
+\caption[The browser stack.]{The browser stack (\repo{docs/M6.md}, \S{}1 and \S{}3). The backbone runs in webslm, the memory in the project's WebAssembly engine, and the store in the browser's origin private file system (OPFS); the model files are downloaded once from the Hub at pinned revisions and checked against their sha256.}\label{fig:browser}
+\end{figure}
+
+Table~\ref{tab:demo} gives the browser gates and the demo's readings. The canonical base does not read what visitors type: on 314 facts and questions typed the way a visitor types them, generated by GLM 5.3 flash, its open-book EM is 0.0\%, because the address finds the pebble but the pointer does not read it (memory mass 0.004 against 0.95 in the dev world) (\repo{docs/M6.md}, \S{}4). The page therefore loads a separate \emph{demo build}, the same model continued on visitor-style lines under rules committed before any checkpoint was read, with its own threshold, $\tau_{\mathrm{open}} = 0.594$ (\repo{docs/DEMO-BUILD.md}).
+
+\begin{table}[tbp]
+\centering
+\footnotesize
+\caption[The browser gates and the demo build.]{The browser gates (\repo{docs/M6.md}, \S{}3, run of 30 November 2026 on the author's Mac, an Apple M5, headless Chromium) and the demo build (\repo{docs/DEMO-BUILD.md}). All exploratory.}\label{tab:demo}
+\begin{tabularx}{\linewidth}{@{}P{3.0cm}LP{3.1cm}@{}}
+\toprule
+reading & result & evidence \\
+\midrule
+W1 persistence & state hash and 20 of 20 answers identical after closing and reopening the browser; open EM equal to PyTorch's on the same items & \repo{docs/M6.md} \\
+W2 the fold is visible & deferred: there is no night on the page & \repo{docs/M6.md} \\
+W3 forgetting & pass on its one fixture visit; fails on 26 of 30 dev visits of the same shape & \repo{docs/DEMO-BUILD.md} \S{}11 \\
+W4 speed ($\geq$ 30 tokens/s) & webslm CPU 328--526 tokens/s (one thread), WebGPU 401--489; port and ledger 0.09 ms a token & \repo{docs/M6.md} \\
+W5 honesty & first screen states the scope, every answer has its memory-off twin & \repo{docs/M6.md} \\
+Demo build & visitor test frames 41.8\% open-book EM (base 0.2\%), final visitor probe 8.6\%; G0 85.9\%, canon 94.3\%, BLiMP 70.5\% & \repo{docs/DEMO-BUILD.md} \S{}4 \\
+\texttt{stream}, the page's start of a visit & visitor test 42.0\%, probe 11.5\%; a fact typed first is read back 50.0\% of the time (0\% before) & \repo{docs/DEMO-BUILD.md} \S{}8 \\
+Chat mode (\texttt{?mode=chat}) & visitor test 55.3\%, but ``does not know yet'' 78.8\% against 81.2\% and the memory readout 14.6\% against 11.7\% on never-stated questions, outside the 2-point margins & \repo{docs/DEMO-BUILD.md} \S{}9 \\
+Address by meaning & visitor test 21.7\% against 42.0\% (static embedding~\cite{model2vec}) & \repo{docs/DEMO-BUILD.md} \S{}9 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Two decisions on the page were taken by rules committed before their test was read, and both kept the status quo. Chat mode stays behind a flag because it fails its safety margins, although its moves were later found to be real but inside the noise of those margins (``does not know yet'' $-$2.5 [$-$4.6, $-$0.8] points), margins that had been fixed before any noise was measured. And the demo build's day constants, derived like the base's under the contaminated null, were re-derived on a clean null; under a rule committed first, the re-derived set failed two of its checks, and on 30 more dev visits it lets more noise and lie pebbles earn credit (+2.0 [+1.5, +2.6] a visit), so the page keeps constants that are known to be derived under the defect (\repo{docs/DEMO-BUILD.md}, \S{}10--11). Not measured: Safari, a 2020-class x86 laptop, and a night in the browser (\repo{docs/REPORT.md}).
+
+\section{Lessons}\label{sec:lessons}
+
+The lessons were not tests; they are patterns in the readings, as \repo{docs/REPORT.md} (``Method: frozen before the test, not before any experiment'') states them. What the project did right was to freeze the test set and the decision rule before the test was read, and to read the test once: the demo build's checkpoint and threshold, its start of a visit, chat mode, the host's rule, pilots v2 and v3, the learning-rate plan and the demo constants were all committed before their test or their first job, and none of these decisions was reversed by what came later. What it did wrong was to freeze a \emph{setting} before any experiment on it, and to take a verdict on that one setting as final. Box~\ref{box:checklist} turns both into a checklist.
+
+\begin{boxfloat}[tbp]
+\fbox{\begin{minipage}{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}\small
+\caption{Checklist for pre-registering a small continual-learning experiment.}\label{box:checklist}\vspace{2pt}
+\noindent Each rule is one this project applied or should have applied, with the reading that taught it.
+\begin{enumerate}[leftmargin=1.6em,itemsep=1pt,topsep=3pt]
+\item \textbf{Freeze the test and the rule before the test, not the setting before it is explored on dev.} G1 froze the night at $a = 1$, with no line search or replay and a learning rate never varied, and its stop rule ended the plan; M3b passed the same thresholds the same evening (section~\ref{sec:prereg}).
+\item \textbf{Check every derived sample's invariants}, and make the job stop if they fail. 95 of 1,024 null questions held their own fact; the threshold they set blocked the day path and decided the first pilot run (section~\ref{sec:bugs}).
+\item \textbf{Read the gate on the path that ships.} G0 read 84.4\% on gestation's path while the day path read 2.5--8.0\% at the registered threshold (section~\ref{sec:prereg}).
+\item \textbf{Bound the cumulative cost, not only each step's.} A suite that compares each night with the one before let canon erode by about two points a night with no night failing, one contributing factor of the erosion (section~\ref{sec:erosion}).
+\item \textbf{Price what the comparison does not hold.} A rule that holds the number of folds let arms spend different canon; v3 read them at equal spend (section~\ref{sec:pilots}).
+\item \textbf{Change one thing per rerun.} v2 changed the threshold, three constants and the day text at once, so its flip cannot be attributed (section~\ref{sec:pilots}).
+\item \textbf{Measure the noise before fixing a margin.} The demo's 2-point margins were 2 standard deviations for two configurations of one model and 0.6 for two models (section~\ref{sec:demo}).
+\item \textbf{Test functions, not parameters.} The LoRA commit's test checked the parameters and locked the $a^2$ bug in (section~\ref{sec:onenight}).
+\item \textbf{Replicate the stochastic step, or make it deterministic.} Two night seeds did not capture the run-to-run spread of the night, which was as large as the differences between arms (section~\ref{sec:bugs}).
+\item \textbf{Read zero-tolerance gates on many units.} W3 passed its one fixture visit and failed 26 of 30 others (section~\ref{sec:bugs}).
+\item \textbf{Keep evaluation text out of what the system reads.} The pilots' days fed the dev chunks that perplexity and cloze were read on (section~\ref{sec:bugs}).
+\item \textbf{Say what the system trains on.} Every night measured here folds template renderings of each fact, not the stored text; the deployed variant was never run (section~\ref{sec:night}).
+\item \textbf{Say which numbers were seen before a plan.} The eviction study's plan names the correlations it had already read (section~\ref{sec:daylevel}).
+\end{enumerate}
+\end{minipage}}
+\end{boxfloat}
+
+\section{Limitations}\label{sec:limits}
+
+\begin{itemize}
+\item \textbf{One gestation seed and one base.} Every reading after gestation is on the same checkpoint. The pilots have two night seeds, eight nights and one stream of about 300 RET facts seen by night 8; the learning-rate sweep has one seed.
+\item \textbf{The registered experiment was never run.} The pilot M5 and experiment M7, with three gestation seeds, thirty nights, the full set of arms and a test world read once, did not run, because G1 failed. Every verdict about selection is exploratory, read on the dev world.
+\item \textbf{The nights trained on template views, not on what the model stored.} Every measured night folds 24 pool views a pebble, renderings of its fact in the world's train frames, and is read on held-out frames of the same world; the deployed variant (A-live, views = the pebble's stored returns) was never run. The 84.0\% of G1 and the 54.3--60.9\% of M5a say what a night learns from such views, not from a pebble's own text.
+\item \textbf{Low absolute levels.} RET closed-book EM at night 8 ranges from 2.1\% to 16.6\% over the arms of the four pilot runs (computed here from the tables of \repo{docs/PILOT.md}): the comparison is between ways of filling 48 slots a night at a scale where even the best selector folds a few facts a night into the weights.
+\item \textbf{A synthetic world.} The facts are invented and rendered from frames; the model has no world knowledge and BLiMP around 70\%. Nothing here says how a pretrained model with real knowledge would behave, except the one host graft of section~\ref{sec:daylevel}.
+\item \textbf{Constants derived under the defect.} The registered verdicts G0 and G1 were read with the constants of \texttt{prereg-v1}; G1's night teacher read through the contaminated $\tau_{\mathrm{open}}$, as did M3b, M5a and the multi-night variants, and none of these was rerun (\repo{docs/M3.md}, addendum). The page still runs ledger constants derived under the defect.
+\item \textbf{Suspected GPU nondeterminism.} The night's lineages did not reproduce bit for bit; the cause is suspected, not verified, and the run-to-run spread was not measured beyond one crude replicate.
+\item \textbf{One project, no outside review.} The specification, the pre-registrations, the runs and their readings were written and applied within the same project; nobody independent froze the plans or checked the amendments. The dates are commit dates, with no outside time-stamp. Nothing here has been peer-reviewed.
+\item \textbf{The literature search was not systematic}, and several of the nearest works are 2026 preprints read at the level of their abstracts (section~\ref{sec:related}).
+\end{itemize}
+
+\section{Reproducibility and artefacts}\label{sec:repro}
+
+\begin{itemize}
+\item \textbf{Code and documents.} \url{https://github.com/maxgfr/neoteny}, Apache-2.0. \repo{docs/REPORT.md} lists every result with its document and job; \repo{REPRODUCE.md} says how to redo every step from zero, with every revision pinned: the pre-registration tag \texttt{prereg-v1} at \texttt{9f506c5}, the gates file and its sha256, the data set and model revisions, the human corpora at their Hub revisions, the job image (\texttt{pytorch/\allowbreak{}pytorch:2.15.0-cuda13.2-cudnn9-runtime}) and the lockfiles.
+\item \textbf{Jobs.} Every heavy step ran on Hugging Face Jobs from a script with a PEP~723 header, launched at a pinned commit by \repo{scripts/launch.py}; each write-up gives its jobs' ids, commits, flavours, running times and costs. The fixture-scale dry run of every job is \texttt{bash scripts/\allowbreak{}dry\_run\_all.sh}.
+\item \textbf{Run outputs.} Every \texttt{runs/\ldots} path of the documents is in the public bucket \texttt{hf://\allowbreak{}buckets/\allowbreak{}maxgfr/\allowbreak{}neoteny/} (\url{https://huggingface.co/buckets/maxgfr/neoteny}). The small readings behind the pilot figures are committed: \repo{docs/pilot/v3.json} and \repo{docs/pilot/canon.json}, written by \repo{scripts/pilot_frontier.py} and \repo{scripts/pilot_canon.py} from the bucket's \texttt{report.json} files.
+\item \textbf{Models and data.} The canonical base \href{https://huggingface.co/maxgfr/poucet}{\texttt{maxgfr/\allowbreak{}poucet}} (GGUF in Q8\_0, f16 and f32, a Hugging Face llama export, the port, and the exploratory habits under \texttt{exploratory/}), the demo build \href{https://huggingface.co/maxgfr/poucet-demo}{\texttt{maxgfr/\allowbreak{}poucet-demo}}, and the data set \href{https://huggingface.co/datasets/maxgfr/neoteny-world}{\texttt{maxgfr/\allowbreak{}neoteny-world}} with every GLM prompt, reply and validation record. The data set was recreated on 2 December 2026 to drop raw error text from the synthetic-data tooling that an early commit of its history held; every file a job reads is byte-identical to the earlier revisions (\repo{REPRODUCE.md}, \S{}7).
+\item \textbf{Continuous integration.} Every push runs the Rust, WebAssembly, Python and web builds and tests, the fixture-scale parity gate across PyTorch, the native engine, WebAssembly and webslm, and a replay of the page's session code in Node against the Python day path (\repo{REPRODUCE.md}, \S{}8). The browser gates need the real model and a browser and ran on the author's machine.
+\item \textbf{This report.} \texttt{scripts/\allowbreak{}build-paper.sh} builds it with Tectonic; \repo{scripts/paper_figures.py} rewrites Figures~\ref{fig:fold}, \ref{fig:verdicts}, \ref{fig:frontier} and~\ref{fig:eviction} from the committed documents and data. Its versions are deposited on Zenodo under DOI \href{https://doi.org/10.5281/zenodo.24843308}{\nolinkurl{10.5281/zenodo.24843308}}.
+\end{itemize}
+
+\FloatBarrier
+{\footnotesize\raggedright\setlength{\bibsep}{1.5pt plus 0.5pt}
+\bibliographystyle{unsrtnat}
+\bibliography{references}
+}
+
+\appendix
+
+\section{Terms and names}\label{app:terms}
+
+\begin{description}[leftmargin=0pt,itemsep=1pt]
+\item[Pebble] one episodic memory: a verbatim span with its cue, int8 address and keys, and its ledger.
+\item[Port] where pebbles are read: a sentinel pointer on the residual after the reader blocks.
+\item[Relief] the exact leave-one-out change $u$, in nats, of the log-probability of the text that follows when a pebble is removed from the read set (the rest of the read set fixed); $E$ is its signed sum over events with $|u| > \varepsilon$, and a \emph{return} is such an event, with $u > \varepsilon$, distinct from the pebble's own text.
+\item[Habit] the weights of blocks 5--8 that the night changes; \emph{fold}, the nightly self-distillation; \emph{view}, one template rendering of a pebble's fact that the fold trains on.
+\item[Canon] the 2,000 facts taught into the weights in gestation; \emph{canon EM}, the closed-book EM on held-out questions about them; \emph{canon cost}, the gestation model's canon EM minus a lineage's, in points.
+\item[Open book, closed book] reading with the port open, or with the port closed (the weights alone).
+\item[RET, ONE, LIEREP] facts that return on later days, facts stated once, and lies repeated in varied wording (section~\ref{sec:pilotmethod}).
+\item[Lineage] one arm on one night seed, night after night.
+\item[Day path] the reading the page runs: events fed through the day, the store read through $\tau_{\mathrm{open}}$ and the conflict rule.
+\item[Demo build] \texttt{maxgfr/\allowbreak{}poucet-demo}, the base continued on visitor-style lines for the page; \emph{canonical base}, \texttt{maxgfr/\allowbreak{}poucet}, the model of every pre-registered reading.
+\end{description}
+
+\begin{table}[h!]
+\centering
+\footnotesize
+\caption[Milestones, gates and issues named in the text.]{Milestones, gates and issues named in the text. Issues are those of \url{https://github.com/maxgfr/neoteny/issues}.}\label{tab:names}
+\begin{tabularx}{\linewidth}{@{}P{1.6cm}L@{\hspace{1em}}P{1.4cm}L@{}}
+\toprule
+name & what it is & name & what it is \\
+\midrule
+M0 & checks on the author's machine before any GPU minute, including K0c & K0b & the right pebble is retrieved (recall@4) \\
+M1 & smoke runs: throughput, then the step budgets & K0c & smoke: the port can be learned, at Poucet-7 \\
+M2 & gestation of Poucet-30 and its reading gates & G0 & the model reads its store (open-book EM) \\
+M3 & derived constants and the fold gate G1 & G0c & the weights hold canon (closed-book EM) \\
+M3b & one night with canon replay (\#22) & G0k & conflict detection is usable (address AUC) \\
+M4 & the Rust engine, WebAssembly and the parity gate & G0t & the memory did not cost the base (no-store twin) \\
+M5 & the registered one-seed pilot: never run & G1 & one fold moves facts into the weights \\
+M5a & the M3b night on fresh facts and over five nights (\#26) & risk 11 & Q8\_0 against fp32 on G0 \\
+M6 & the browser demo and its gates & PW & parity of the browser path with PyTorch \\
+M7 & the registered three-seed experiment: never run & W1--W5 & browser gates: persistence, the fold visible, forgetting, speed, honesty \\
+M8 & the parent mode: only its write gate was read (\#5) & & \\
+\midrule
+\#3 & the project's close and open science & \#39 & the port on a pretrained host (SmolLM2-135M) \\
+\#5 & the parent-relative write gate & \#42 & the pilot's rerun with a two-sided threshold \\
+\#12 & attention mass against relief, and eviction & \#47 & three defects found after the close \\
+\#22 & M3b & \#48 & the revision of the negatives: pilot v2, the learning-rate sweep, the LoRA re-read \\
+\#26 & M5a & \#54 & equal canon spend: the re-reading, pilot v3, W3 on 30 visits \\
+\#36 & multi-night variants: guard, Fisher anchor, modules & \#37 & the pilot's first run \\
+\#38 & chat mode and the address by meaning & & \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Spend}\label{app:spend}
+
+Table~\ref{tab:spend} is the spend table of \repo{docs/REPORT.md} (``Spend''): Hugging Face Jobs, running time from \texttt{hf jobs ps -a} on 4 December 2026 (227 jobs) times the list price. The billed total is about \$21.7; the budget was \$20, and the author raised it to \$30 before pilot v3 was launched. GLM 5.3 flash ran on the author's machine, with no Hugging Face cost. List prices: l40sx1 \$1.80/h, a10g-small \$1.00/h, l4x1 \$0.80/h, t4-small \$0.40/h, cpu-upgrade \$0.03/h, cpu-basic \$0.01/h.
+
+\begin{table}[h!]
+\centering
+\footnotesize
+\caption[Hugging Face Jobs spend at list price.]{Hugging Face Jobs spend at list price (\repo{docs/REPORT.md}).}\label{tab:spend}
+\begin{tabularx}{\linewidth}{@{}Lrr@{}}
+\toprule
+milestone & jobs & cost \\
+\midrule
+M0: data, K0c, J0, G1-mini & 26 & \$1.78 \\
+M1: smoke runs & 11 & \$0.83 \\
+M2: gestation, G0, twin, export, and the G0t addendum & 7 & \$2.56 \\
+M3: thresholds and G1 & 2 & \$0.23 \\
+M3b & 4 & \$0.37 \\
+M5a & 3 & \$0.62 \\
+M6: the visitor probe & 3 & $<$ \$0.01 \\
+Demo build, \#31, \#33, \#38 & 37 & \$1.61 \\
+\#36 nights & 5 & \$0.75 \\
+\#37 pilot & 25 & \$2.53 \\
+\#42 pilot rerun & 22 & \$2.34 \\
+\#39 host build & 12 & \$1.33 \\
+cancelled, or empty (0 s) & 4 & \$0.00 \\
+\textbf{At the close} & \textbf{161} & \textbf{\$14.96} \\
+closure (\#3): data set backup and recreation & 4 & $<$ \$0.01 \\
+\#47: $\tau_{\mathrm{open}}$ and the day constants on a clean null, G0 through the day path & 3 & \$0.01 \\
+\#48, items 5 and 1: pilot v2 and the learning-rate sweep & 20 & \$3.61 \\
+\#48, final pass: the LoRA re-read, the demo constants on a clean null & 8 & \$0.09 \\
+\#12: credit readings, day-only eviction, two seed checks & 4 & \$0.01 \\
+\#54: W3 on 30 dev visits & 4 & $<$ \$0.01 \\
+\#5: the parent's statistics and three write-gate arms & 3 & \$0.13 \\
+\textbf{Total on 2026-12-03} & \textbf{207} & \textbf{\$18.81} \\
+\#54: pilot v3 & 20 & \$2.53 \\
+\textbf{Total} & \textbf{227} & \textbf{\$21.34} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\noindent By flavour, recomputed in \repo{docs/REPORT.md} from the job list: a10g-small \$12.94 (88 jobs), l40sx1 \$4.54 (12), t4-small \$1.88 (20), l4x1 \$1.29 (3), cpu-upgrade \$0.68 (83), cpu-basic \$0.01 (21). Issues \#31 and \#33 in the table are where an answer ends with the suggested lines, and the start of a visit.
+
+% The appendix tables first, then the citation on a page of its own, so that the entry is not split.
+\clearpage
+\section*{How to cite}
+
+\begin{Verbatim}[fontsize=\small]
+@techreport{golfier2026neoteny,
+  author      = {Golfier, Maxime},
+  title       = {Pebbles by day, habit by night: pre-registered tests of an
+                 episodic memory and nightly self-distillation in a
+                 30M-parameter language model, and what failed},
+  year        = {2026},
+  month       = dec,
+  institution = {Zenodo},
+  type        = {Technical report, not peer-reviewed},
+  version     = {1},
+  doi         = {10.5281/zenodo.24843308},
+  url         = {https://doi.org/10.5281/zenodo.24843308}
+}
+\end{Verbatim}
+
+\noindent The same citation is in \repo{CITATION.cff}. Later versions of this report are deposited as new Zenodo versions of the same record; the DOI above resolves to the latest.
+
+\end{document}
