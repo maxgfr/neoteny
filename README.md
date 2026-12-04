@@ -23,10 +23,14 @@ explored, or a measurement artefact (issues #47 and #48).
 
 ## The paper
 
+[![Technical report DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24843308.svg)](https://doi.org/10.5281/zenodo.24843308)
+
 **Pebbles by day, habit by night: pre-registered tests of an episodic memory and nightly
 self-distillation in a 30M-parameter language model, and what failed** (technical report, not
-peer-reviewed, 4 December 2026): the
-[PDF](https://maxgfr.github.io/neoteny/paper/neoteny-technical-report.pdf) on the site. Every
+peer-reviewed, version 1, 4 December 2026): the
+[PDF](https://maxgfr.github.io/neoteny/paper/neoteny-technical-report.pdf) on the site, and the
+Zenodo record [10.5281/zenodo.24843308](https://doi.org/10.5281/zenodo.24843308) with its LaTeX
+source; later versions are deposited as new versions of the same record. Every
 number in it is copied from the documents of this repository and links to its evidence.
 
 Its LaTeX source is in [`paper/`](paper/) (`neoteny.tex`, `references.bib` and the TikZ figures
@@ -38,8 +42,7 @@ scripts/build-paper.sh            # target/paper/neoteny.pdf, copied to web/publ
 scripts/build-paper.sh --arxiv    # also target/paper/neoteny-arxiv.tar.gz (.tex, .bib, .bbl, figures)
 ```
 
-How to cite it is in [`CITATION.cff`](CITATION.cff); a DOI will be added there once the report is
-deposited.
+How to cite it is in [`CITATION.cff`](CITATION.cff).
 
 ## Documents
 

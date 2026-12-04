@@ -15,8 +15,9 @@
   day 7, ledger eviction against attention-mass eviction, from the tables of `docs/KV.md`.
 
 The markdown tables are parsed, not copied, so a change to a document changes its figure; the
-script stops if a table it expects is missing. The colours (armA, armAu, armBp, armC, armMass) are
-defined in the preamble of paper/neoteny.tex, shared by every figure. The other figures are drawn
+script stops if a table it expects is missing. The arm colours (armA, armAu, armBp, armC, armMass)
+are defined in the preamble of paper/neoteny.tex and used for arms only; every other series (the
+learning rates, the seeds, the capacities, the gestation readings) is drawn in greys. The other figures are drawn
 by hand. Standard library only. Run from the repository root:
 
     uv run --no-project python scripts/paper_figures.py
@@ -142,6 +143,15 @@ def header(name: str, sources: str) -> list[str]:
     ]
 
 
+def sci(rate: str) -> str:
+    """'5e-5' -> '$5{\\times}10^{-5}$'; '1e-3' -> '$10^{-3}$'."""
+    m = re.fullmatch(r"(\d+)e-(\d+)", rate.strip())
+    if not m:
+        return rate
+    head = "" if m.group(1) == "1" else f"{m.group(1)}{{\\times}}"
+    return f"${head}10^{{-{m.group(2)}}}$"
+
+
 def pct(v) -> str:
     return f"{v}\\%"
 
@@ -163,16 +173,16 @@ def figure_fold() -> str:
     lines.append(f"\\draw[black!55,dashed] ({fmt(p.X(0))},{fmt(p.Y(70))}) -- ({fmt(p.X(6500))},{fmt(p.Y(70))});")
     lines.append(f"\\node[anchor=north east,text=black!60,font=\\tiny] at ({fmt(p.X(6500))},{fmt(p.Y(70))}) {{G0 bound 70\\%}};")
     for series, colour, kind, name in (
-        (g0, "armA", "circle", "G0, open book"),
-        (canon, "armAu", "square", "canon, closed book"),
-        (blimp, "armC", "diamond", "BLiMP"),
+        (g0, "black!85", "circle", "G0, open book"),
+        (canon, "black!55", "square", "canon, closed book"),
+        (blimp, "black!30", "diamond", "BLiMP"),
     ):
         pts = " -- ".join(f"({fmt(p.X(s))},{fmt(p.Y(v))})" for s, v in zip(steps, series))
         lines.append(f"\\draw[{colour},line width=0.7pt] {pts};")
         lines += [marker(colour, kind, p.X(s), p.Y(v), 0.055) for s, v in zip(steps, series)]
     ly = -1.05
     for k, (colour, kind, name) in enumerate(
-        (("armA", "circle", "G0"), ("armAu", "square", "canon"), ("armC", "diamond", "BLiMP"))
+        (("black!85", "circle", "G0"), ("black!55", "square", "canon"), ("black!30", "diamond", "BLiMP"))
     ):
         x = k * 1.4
         lines.append(f"\\draw[{colour},line width=0.7pt] ({fmt(x)},{fmt(ly)}) -- ({fmt(x + 0.4)},{fmt(ly)});")
@@ -187,12 +197,12 @@ def figure_fold() -> str:
         "(b) G1: one night, 24 configurations", xfmt=lambda v: f"$-${-v}" if v < 0 else "0",
     )
     # The region the gate asked for: at least 30% learned, canon within 3 points.
-    lines.append(f"\\fill[armBp!18] ({fmt(q.X(-3))},{fmt(q.Y(30))}) rectangle ({fmt(q.X(5))},{fmt(q.Y(100))});")
-    lines.append(f"\\draw[armBp,line width=0.5pt] ({fmt(q.X(-3))},{fmt(q.Y(30))}) rectangle ({fmt(q.X(5))},{fmt(q.Y(100))});")
+    lines.append(f"\\fill[black!8] ({fmt(q.X(-3))},{fmt(q.Y(30))}) rectangle ({fmt(q.X(5))},{fmt(q.Y(100))});")
+    lines.append(f"\\draw[black!60,dashed,line width=0.5pt] ({fmt(q.X(-3))},{fmt(q.Y(30))}) rectangle ({fmt(q.X(5))},{fmt(q.Y(100))});")
     lines.append(
-        f"\\node[anchor=north east,text=armBp!70!black,font=\\tiny,align=right] at ({fmt(q.X(5) - 0.05)},{fmt(q.Y(100) - 0.05)}) {{G1\\\\passes\\\\here}};"
+        f"\\node[anchor=north east,text=black!70,font=\\tiny,align=right] at ({fmt(q.X(5) - 0.05)},{fmt(q.Y(100) - 0.05)}) {{G1\\\\passes\\\\here}};"
     )
-    cap_style = {"rank 16": ("armC", "diamond"), "rank 64": ("armAu", "square"), "full": ("armMass", "circle")}
+    cap_style = {"rank 16": ("black!30", "diamond"), "rank 64": ("black!55", "square"), "full": ("black!90", "circle")}
     for r in rows:
         closed = num(r[3])
         dcanon = num(r[4].split("(")[1])
@@ -211,8 +221,8 @@ def figure_fold() -> str:
     lines += s.frame([1, 2, 3, 4], [0, 4, 8, 12, 16], "night", "canon cost (points)", "(c) four nights, five learning rates")
     lines.append(f"\\draw[black!55,dashed] ({fmt(s.X(0.6))},{fmt(s.Y(3))}) -- ({fmt(s.X(4.4))},{fmt(s.Y(3))});")
     lines.append(f"\\node[anchor=south east,text=black!60,font=\\tiny] at ({fmt(s.X(4.4))},{fmt(s.Y(3))}) {{keep bound, 3 points}};")
-    shades = ["armBp", "armA", "armAu", "armMass", "armC"]
-    kinds = ["triangle", "circle", "square", "diamond", "circle"]
+    shades = ["black!25", "black!42", "black!60", "black!78", "black"]
+    kinds = ["triangle", "circle", "square", "diamond", "triangle"]
     for rate, cost, colour, kind in zip(rates, costs, shades, kinds):
         pts = " -- ".join(f"({fmt(s.X(n + 1))},{fmt(s.Y(c))})" for n, c in enumerate(cost))
         lines.append(f"\\draw[{colour},line width=0.7pt] {pts};")
@@ -222,7 +232,7 @@ def figure_fold() -> str:
         y = ly - (k // 3) * 0.38
         lines.append(f"\\draw[{colour},line width=0.7pt] ({fmt(x)},{fmt(y)}) -- ({fmt(x + 0.4)},{fmt(y)});")
         lines.append(marker(colour, kind, x + 0.2, y, 0.055))
-        lines.append(f"\\node[anchor=west,font=\\scriptsize] at ({fmt(x + 0.42)},{fmt(y)}) {{{rate}}};")
+        lines.append(f"\\node[anchor=west,font=\\scriptsize] at ({fmt(x + 0.42)},{fmt(y)}) {{{sci(rate)}}};")
     lines.append("\\end{tikzpicture}")
     return "\n".join(lines) + "\n"
 
@@ -276,8 +286,8 @@ def figure_verdicts(v3: dict, canon: dict) -> str:
         return (d["diff"], d["lo"], d["hi"])
 
     rows = [
-        ("\\#37, night 8", "registered $\\tau_{\\mathrm{open}}$, contaminated null (0.879)", NIGHT8["#37"], "B$'$ ahead (against)"),
-        ("\\#42, night 8", "two-sided $\\tau_{\\mathrm{bal}}$ (0.644)", NIGHT8["#42"], "A ahead (supported)"),
+        ("first run (\\#37), night 8", "registered $\\tau_{\\mathrm{open}}$, contaminated null (0.879)", NIGHT8["#37"], "B$'$ ahead (against)"),
+        ("rerun (\\#42), night 8", "two-sided $\\tau_{\\mathrm{bal}}$ (0.644)", NIGHT8["#42"], "A ahead (supported)"),
         ("v2, night 8", "registered rule, clean null (0.694)", NIGHT8["v2"], "not separated"),
         ("v2, 6 points", "post hoc, at equal canon spend",
          [triple(v2c[s]["6.0"]["pairs"]["A - B'"]) for s in ("seed0", "seed1")], "not separated"),
@@ -309,14 +319,14 @@ def figure_verdicts(v3: dict, canon: dict) -> str:
         lines.append(f"\\node[anchor=west,inner sep=0pt,text=black!70,font=\\scriptsize] at (0,{fmt(y - 0.17)}) {{{how}}};")
         for k, (d, lo, hi) in enumerate(seeds):
             yy = y + (0.09 if k == 0 else -0.09)
-            colour, kind = ("seedzero", "circle") if k == 0 else ("seedone", "square")
+            colour, kind = ("black", "circle") if k == 0 else ("black!45", "square")
             lines.append(f"\\draw[{colour},line width=0.8pt] ({fmt(X(lo))},{fmt(yy)}) -- ({fmt(X(hi))},{fmt(yy)});")
             lines.append(marker(colour, kind, X(d), yy, 0.06))
         lines.append(f"\\node[anchor=west,inner sep=0pt,font=\\scriptsize] at ({fmt(X(x1) + 0.2)},{fmt(y)}) {{{verdict}}};")
     ly = bottom - 1.1
-    lines.append(marker("seedzero", "circle", left, ly, 0.06))
+    lines.append(marker("black", "circle", left, ly, 0.06))
     lines.append(f"\\node[anchor=west] at ({fmt(left + 0.1)},{fmt(ly)}) {{seed 0}};")
-    lines.append(marker("seedone", "square", left + 1.4, ly, 0.06))
+    lines.append(marker("black!45", "square", left + 1.4, ly, 0.06))
     lines.append(f"\\node[anchor=west] at ({fmt(left + 1.5)},{fmt(ly)}) {{seed 1}};")
     lines.append(f"\\fill[black!6] ({fmt(left + 2.8)},{fmt(ly - 0.1)}) rectangle ({fmt(left + 3.1)},{fmt(ly + 0.1)});")
     lines.append(f"\\node[anchor=west] at ({fmt(left + 3.15)},{fmt(ly)}) {{within 3 points of 0}};")

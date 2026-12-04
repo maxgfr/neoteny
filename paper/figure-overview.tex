@@ -16,7 +16,7 @@
 \node[box,fill=compport,text width=2.85cm,below=of rd.south east,anchor=north east] (pt) {\textbf{Port} on $h^{4}_{t}$: the top 4 pebbles by address above $\tau_{\mathrm{open}}$, read by a pointer $\alpha$};
 \path (pt.south -| rd.south) coordinate (m0);
 \node[box,text width=5.6cm,below=of m0] (mix) {\textbf{Open book}: $p^{o}_{t}(v) = \alpha_0\,p^{c}_{t}(v) + \sum_{(i,j):\,z_{i,j}=v}\alpha_{i,j}$\\linear in probability: every leave-one-out $p^{o,-i}_{t}$ is closed-form};
-\node[box,fill=compstore,text width=5.6cm,below=of mix] (led) {\textbf{Ledger}, for each pebble $i$ read in event $o$:\\relief$_i(o) = \sum_{t\in o}\big[\log p^{o}_{t} - \log p^{o,-i}_{t}\big](x_{t+1})$\\$u>\varepsilon$: $E_i \mathrel{+}= u$; a distinct event adds a return to $r_i$\\$u<-\varepsilon$: $E_i \mathrel{+}= u$ and a harm to $h_i$; erased when $h_i - r_i \ge 2$};
+\node[box,fill=compstore,text width=5.6cm,below=of mix] (led) {\textbf{Ledger}, for each pebble $i$ read in event $o$, $u = $ relief$_i(o)$:\\relief$_i(o) = \sum_{t\in o}\big[\log p^{o}_{t} - \log p^{o,-i}_{t}\big](x_{t+1})$\\$u>\varepsilon$: $E_i \mathrel{+}= u$; a distinct event adds a return to $r_i$\\$u<-\varepsilon$: $E_i \mathrel{+}= u$ and a harm to $h_i$; erased when $h_i - r_i \ge 2$};
 \node[box,text width=5.6cm,below=of led] (wr) {\textbf{Write}: an event whose surprise $g(o)$ is above the write percentile $Q$ lays a new pebble (status: quarantine)};
 \draw[arr] (ev) -- (rd);
 \draw[arr] (rd.south -| hb.north) -- (hb.north);
@@ -34,13 +34,13 @@
 
 % Night.
 \node[box,text width=5.6cm,anchor=north west] (sel) at ($(st.north east)+(0.75,0)$) {\textbf{Select} up to $M = 48$ pebbles a night; the arms differ only here:\\A: eligible by earned returns, ranked by $E$, dose $\propto \min(E, E_{\mathrm{cap}})$\\A-u: the selection of A with a uniform dose\\B$'$: recurrence count; B: surprise at write; C: random};
-\node[box,text width=5.6cm,below=of sel] (fold) {\textbf{Fold} by self-distillation, $V = 24$ views a pebble, 400 steps\\teacher: the open book, the pebble forced into the read set\\student: the same weights, port closed, trained on\\$\sum_i \pi_i \sum_t m_t\big[\mathrm{KL}(p^{o}_{\mathrm{teach}}\Vert p^{c}_{\mathrm{stud}}) - \log p^{c}_{\mathrm{stud}}(x_{t+1})\big]$\\with replay of earlier folds, a keep anchor on human text and, from M3b on, canon replay};
+\node[box,text width=5.6cm,below=of sel] (fold) {\textbf{Fold} by self-distillation, 400 steps, on $V = 24$ \emph{views} a pebble: renderings of its fact in the world's train frames, not its stored text\\teacher: the open book, the pebble forced into the read set\\student: the same weights, port closed, trained on\\$\sum_i \pi_i \sum_t m_t\big[\mathrm{KL}(p^{o}_{\mathrm{teach}}\Vert p^{c}_{\mathrm{stud}}) - \log p^{c}_{\mathrm{stud}}(x_{t+1})\big]$\\with replay of earlier folds, a keep anchor on human text and, from M3b on, canon replay};
 \node[box,text width=5.6cm,below=of fold] (com) {\textbf{Commit}: the largest $a\in\{1,\tfrac12,\tfrac14\}$ whose habit passes the commit suite (canon, BLiMP, cloze, perplexity, earlier folds) against the night before; otherwise the night is rejected};
 \node[box,fill=comphabit,text width=5.6cm,below=of com] (hab) {\textbf{New habit}: blocks 5--8 (full blocks or a LoRA), one GGUF file a night};
 \draw[arr] (sel) -- (fold);
 \draw[arr] (fold) -- (com);
 \draw[arr] (com) -- (hab);
-\draw[arr] (st.east |- sel.west) -- node[above,font=\tiny] {day file} (sel.west);
+\draw[arr] (st.east |- sel.west) -- node[above,font=\scriptsize] {day file} (sel.west);
 
 % Panels and the way back.
 \begin{scope}[on background layer]
@@ -48,9 +48,9 @@
   \node[panel,fit=(st)] (pstore) {};
   \node[panel,fit=(sel) (fold) (com) (hab)] (pnight) {};
 \end{scope}
-\node[hd] at ([yshift=3pt]pday.north west) {Day: in the page, forward only};
+\node[hd] at ([yshift=3pt]pday.north west) {Day: forward only (in the page, or in the pilots' driver)};
 \node[hd] at ([yshift=3pt]pstore.north west) {The store};
 \node[hd] at ([yshift=3pt]pnight.north west) {Night: a GPU job};
 \path let \p1 = (pday.south), \p2 = (pnight.south) in coordinate (low) at (0,{min(\y1,\y2)-0.3cm});
-\draw[arr,dashed] (hab.south) -- (hab.south |- low) -- node[below,font=\tiny] {the next day reads through the new habit} (low -| pday.west) -- ++(-0.15,0) |- (hb.west);
+\draw[arr,dashed] (hab.south) -- (hab.south |- low) -- node[below,font=\scriptsize] {the next day reads through the new habit} (low -| pday.west) -- ++(-0.15,0) |- (hb.west);
 \end{tikzpicture}

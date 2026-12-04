@@ -37,7 +37,7 @@
 \node[ev,below=of d2] (d3) {\#54: v2 re-read at 6 points of canon, post hoc: \emph{not separated}};
 % 4 December.
 \node[reg,anchor=north] (e1) at (14.0,-0.25) {\textbf{prereg-v3} at \texttt{9dfd787}, then pilot v3 at equal canon spend: \emph{not separated}};
-\node[bad,below=of e1] (e2) {v3's reruns of v2's arms diverge from night 1: GPU nondeterminism};
+\node[bad,below=of e1] (e2) {v3's reruns of v2's arms diverge from night 1: GPU nondeterminism suspected, not verified};
 
 % The thresholds on one line, under the lowest box.
 \path (0,0 |- current bounding box.south) coordinate (low);
@@ -59,17 +59,17 @@
 \pgfmathsetmacro{\tmed}{(0.846-0.40)/0.55*15.4}
 \fill[armBp!25] (\qa,-0.06) rectangle (\qd,0.06);
 \foreach \x in {\qa,\qb,\qc,\qd} { \fill[armBp] (\x,0) circle (0.045); }
-\node[anchor=south,text=armBp!70!black,font=\tiny] at (\qa,0.1) {median 0.496};
-\node[anchor=south east,text=armBp!70!black,font=\tiny,inner sep=1pt] at (\qb,0.1) {90th 0.605};
-\node[anchor=south west,text=armBp!70!black,font=\tiny,inner sep=1pt] at (\qc,0.1) {95th 0.642};
-\node[anchor=south west,text=armBp!70!black,font=\tiny,inner sep=1pt] at (\qd,0.35) {99.9th 0.720};
+\node[anchor=south,text=armBp!70!black] at (\qa,0.1) {median 0.496};
+\node[anchor=south east,text=armBp!70!black,inner sep=1pt] at (\qb,0.1) {90th 0.605};
+\node[anchor=south,text=armBp!70!black,inner sep=1pt] at (\qc,0.45) {95th 0.642};
+\node[anchor=south west,text=armBp!70!black,inner sep=1pt] at (\qd,0.1) {99.9th 0.720};
 \draw[armBp!70!black,line width=1.2pt] (\tclean,-0.25) -- (\tclean,0.25);
-\node[anchor=north west,text=armBp!70!black,align=left,inner sep=1pt] at (\tclean,-0.4) {\textbf{0.6944}, the clean 99th\\percentile: v2, v3};
+\node[anchor=north west,text=armBp!70!black,align=left,inner sep=1pt] at (\tclean,-0.4) {\textbf{0.6944}, the 99th percentile\\of the clean null: v2, v3};
 \draw[armA,line width=1.2pt] (\tbal,-0.25) -- (\tbal,0.25);
 \node[anchor=north east,text=armA,align=right,inner sep=1pt] at (\tbal,-0.4) {0.6441, the two-sided\\$\tau_{\mathrm{bal}}$ of \#42};
 \draw[armMass,line width=1.2pt] (\treg,-0.25) -- (\treg,0.25);
 \node[anchor=north,text=armMass,align=center,inner sep=1pt] at (\treg,-0.4) {\textbf{0.8787}, registered:\\G1, M3b, M5a, \#36, \#37, M6};
 \fill[armMass] (\tmed,0) circle (0.045);
-\node[anchor=south,text=armMass,font=\tiny,align=center] at (\tmed,0.1) {median of the 95\\contaminated: 0.846};
+\node[anchor=south,text=armMass,align=center] at (\tmed,0.1) {median of the 95\\contaminated: 0.846};
 \end{scope}
 \end{tikzpicture}

@@ -126,7 +126,7 @@ Each negative verdict of the project is put in one of three classes:
 
 | Verdict | Class | Evidence | Doc |
 |---|---|---|---|
-| **G1 fails as pre-registered**: one night erases canon (−8.5 to −70.5 points) | a setting never explored | Read at a = 1, without the line search and without canon replay, at the declared learning rate. Its stop rule ended the plan, so M5 and M7 never ran. The next day, M3b's full blocks with replay pass the same thresholds at a = ½ (55.1%, canon −1.5), and M5a confirms this on 2 seeds. | [`M3.md`](M3.md), [`M3b.md`](M3b.md), [`M5a.md`](M5a.md) |
+| **G1 fails as pre-registered**: one night erases canon (−8.5 to −70.5 points) | a setting never explored | Read at a = 1, without the line search and without canon replay, at the declared learning rate. Its stop rule ended the plan, so M5 and M7 never ran. The same evening, M3b's full blocks with replay pass the same thresholds at a = ½ (55.1%, canon −1.5), and M5a confirms this on 2 seeds. | [`M3.md`](M3.md), [`M3b.md`](M3b.md), [`M5a.md`](M5a.md) |
 | **G0t fails**: store-off perplexity ratio 2.43 against a no-store twin | a measurement artefact, in part | The windows started with `<|bos|>` mid-document. With raw windows the ratio is 1.11, still above 1.05, and the twin's learning-rate schedule (finished in 902 steps, while the main run was near its peak) confounds what is left. | [`M2.md`](M2.md), [`M2-addendum-g0t.md`](M2-addendum-g0t.md) |
 | K0c (smoke, before the hash): pointer 86.7–89.3% against 90% | a setting never explored | Read at Poucet-7 only. At Poucet-30 the pointer passes G0 (84.4%, bound 70%) and stayed the port. | [`M0.md`](M0.md) |
 | **The day path reads almost nothing** (2.5% on M6's control; G0 through the day path 8.0%) | a measurement artefact | τ_open's null sample held a pebble of the queried fact for 95 of 1,024 questions. On a clean null the registered rule gives 0.694, and G0 through the day path reads 82.8%. | [`M3.md`](M3.md), [`M2.md`](M2.md), [`M6.md`](M6.md) |
@@ -168,8 +168,8 @@ what came later. Some were annotated, and the record shows what each rule saw.
 **Wrong: a setting frozen before any experiment on it, with a verdict on that one setting taken as
 final.**
 - **G1** froze the night at a = 1, without the line search or replay, at a learning rate (5e-4)
-  that was never varied, and its stop rule ended the plan. M3b passed the same thresholds the next
-  day.
+  that was never varied, and its stop rule ended the plan. M3b passed the same thresholds the same
+  evening (its jobs ran on 30 November, about half an hour after G1's).
 - **τ_open** was a sound rule derived once from a sample nobody checked. The contaminated value
   blocked the day path and decided #37; one threshold turned the central verdict from *against*
   (#37) to *for* (#42), and the clean rule gives *not separated* (v2).

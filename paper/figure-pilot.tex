@@ -1,0 +1,40 @@
+% How a pilot runs, drawn by hand from docs/PILOT.md ("What is run", "Comparison rule", "Pilot v3:
+% the plan") and prereg/prereg-v3.md. The interpolation sketch in the corner is schematic.
+\begin{tikzpicture}[
+  font=\scriptsize,
+  arr/.style={-{Stealth[length=4pt]},black!70,line width=0.6pt},
+  st/.style={draw=black!60,rounded corners=2pt,align=left,inner sep=3pt,text width=3.35cm,minimum height=2.7cm},
+  node distance=0.45cm,
+]
+\node[st,fill=white] (s1) at (0,0) {\textbf{1. The stream}\\dev world, days 0--7, the same for every arm: per day 40 RET facts that return on days $+1,+2,+4,+8$; one-shot facts; lies once or repeated; revisions; noise; boilerplate; 60 human-text chunks};
+\node[st,fill=compstore,right=of s1] (s2) {\textbf{2. Day pass} (a CPU driver)\\the day of \S{}3.2 on each lineage's current habit: read, credit, write, evict; live cap 978 (v2, v3)};
+\node[st,fill=compstore,right=of s2] (s3) {\textbf{3. Ledger}\\per pebble: earned relief $E$, returns $r$, harms $h$, reads, recurrence, surprise at write; the stream class of every pebble, for the readings only};
+\node[st,fill=white,right=of s3] (s4) {\textbf{4. Selection}\\each arm ranks the live pebbles by its own score and takes up to 48 (Table~\ref{tab:arms}); A and A-u take only pebbles eligible by earned returns};
+\node[st,fill=comphabit,below=0.75cm of s4] (s5) {\textbf{5. Fold} (a GPU job, 4 arms in parallel)\\400 steps on $V = 24$ \emph{pool views} a pebble, plus replay of earlier folds and canon replay};
+\node[st,fill=comphabit,left=of s5] (s6) {\textbf{6. Commit}\\the largest $a \in \{1,\tfrac12,\tfrac14\}$ that passes the suite against the night before; otherwise rejected (Figure~\ref{fig:commit})};
+\node[st,fill=white,left=of s6] (s7) {\textbf{7. Evaluation}\\after nights 1, 2, 4, 8 (every night in v3): RET closed-book EM on 400 items $\times$ 3 probes; canon EM on 200 facts (per fact in v3); BLiMP};
+\node[st,fill=white,left=of s7] (s8) {\textbf{8. The reading}\\\#37, \#42, v2: RET at night 8.\\v3: the canon-cost frontier read at 6 points (right), with 10,000 bootstrap draws};
+\draw[arr] (s1) -- (s2);
+\draw[arr] (s2) -- (s3);
+\draw[arr] (s3) -- (s4);
+\draw[arr] (s4) -- (s5);
+\draw[arr] (s5) -- (s6);
+\draw[arr] (s6) -- (s7);
+\draw[arr] (s7) -- (s8);
+\draw[arr,dashed] (s7.north) -- node[right,align=left] {next day, 8 nights in all} (s7.north |- s2.south);
+% What a view is.
+\node[draw=black!45,dashed,rounded corners=2pt,align=left,text width=7.3cm,inner sep=4pt,anchor=north west] (v) at ([yshift=-0.45cm]s8.south west) {\textbf{A view.} One rendering of the pebble's fact, drawn from the world generator's pool of 24 train-frame renderings (statements, questions with their answers, usage sentences); a pebble that is not a fact (noise, boilerplate, human text) gets \emph{cut views}: its own span with more or less left context (\texttt{docs/SPEC.md}, \S{}3.1). Every measured night (G1, M3b, M5a, \#36, the learning-rate sweep, the four pilots) folds on these views, \emph{not} on the pebble's stored text. The deployed variant A-live, whose views are the pebble's stored returns, was never run.};
+% The reading at a fixed canon cost.
+\node[draw=black!45,dashed,rounded corners=2pt,align=left,text width=4.55cm,inner sep=4pt,anchor=north west] (r) at ([yshift=-0.45cm]s6.south west) {\textbf{Reading at a fixed canon cost} (v3). Take the first night whose canon cost reaches 6 points, draw a straight line from the night before, and read RET where it crosses 6 points. Each bootstrap draw resamples the RET items and the canon facts and reads again; draws in which an arm does not reach 6 points are dropped, and the share that reach is reported. \emph{Ahead}: at least 3 points with the 95\% interval above 0, on both seeds.};
+\begin{scope}[shift={([xshift=0.35cm,yshift=-0.2cm]r.north east)}]
+  \draw[black!60,-{Stealth[length=3pt]}] (0,-2.4) -- (2.9,-2.4) node[below left,inner sep=1pt] {canon cost};
+  \draw[black!60,-{Stealth[length=3pt]}] (0,-2.4) -- (0,0) node[below right,inner sep=1pt] {RET};
+  \draw[black!55,dashed] (1.7,-2.4) -- (1.7,-0.1);
+  \node[below,inner sep=1pt] at (1.7,-2.4) {6};
+  \draw[armA,line width=0.7pt] (0.15,-2.2) -- (0.6,-1.9) -- (1.2,-1.4) -- (2.3,-0.8) -- (2.7,-0.45);
+  \foreach \p in {(0.15,-2.2),(0.6,-1.9),(1.2,-1.4),(2.3,-0.8),(2.7,-0.45)} { \fill[armA] \p circle (0.05); }
+  \draw[armA,line width=0.6pt,fill=white] (1.7,-1.127) circle (0.07);
+  \draw[black!50,densely dotted] (0,-1.127) -- (1.7,-1.127);
+  \node[anchor=east,inner sep=1pt,font=\tiny] at (0,-1.127) {read};
+\end{scope}
+\end{tikzpicture}
