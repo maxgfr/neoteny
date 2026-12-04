@@ -247,6 +247,10 @@ write gates at equal write spend (3,429, 3,405 and 3,403 pebbles over 8 days). A
   Not done: a confirmatory test of the selection with a uniform dose (A-u against B′ and C), with
   more seeds and the commit check's rejections accounted for; and any night that does not erode
   canon, which every pilot still lacks.
+- The night is not bitwise reproducible on the GPU: pilot v3 reran v2's A, B′ and C with the same
+  inputs and night code, and the lineages diverged from night 1 (A on seed 0: 11.2% at 6.5 points
+  of canon in v2, 16.6% at 15.0 in v3; [`PILOT.md`](PILOT.md)). A future pilot should either set
+  PyTorch's deterministic flags (and measure their cost) or run replicates of each night seed.
 - [#12](https://github.com/maxgfr/neoteny/issues/12), done at day level (section above, [`KV.md`](KV.md)).
   Not done: the 'mass' arm with nights (the H2 lifecycle with folding), and a mass arm with a
   recency window.
