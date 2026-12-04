@@ -30,7 +30,8 @@ self-distillation in a 30M-parameter language model, and what failed** (technica
 peer-reviewed, version 1, 4 December 2026): the
 [PDF](https://maxgfr.github.io/neoteny/paper/neoteny-technical-report.pdf) on the site, and the
 Zenodo record [10.5281/zenodo.24843308](https://doi.org/10.5281/zenodo.24843308) with its LaTeX
-source; later versions are deposited as new versions of the same record. Every
+source; later versions are deposited as new versions of the same record, and
+[10.5281/zenodo.24843306](https://doi.org/10.5281/zenodo.24843306) cites all versions. Every
 number in it is copied from the documents of this repository and links to its evidence.
 
 Its LaTeX source is in [`paper/`](paper/) (`neoteny.tex`, `references.bib` and the TikZ figures

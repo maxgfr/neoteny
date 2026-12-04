@@ -9,11 +9,14 @@ authors:
 repository-code: "https://github.com/maxgfr/neoteny"
 identifiers:
   - type: doi
+    value: "10.5281/zenodo.24843306"
+    description: "The technical report on Zenodo, all versions (concept DOI)"
+  - type: doi
     value: "10.5281/zenodo.24843308"
-    description: "The technical report on Zenodo, all versions"
+    description: "The technical report on Zenodo, version 1"
 url: "https://maxgfr.github.io/neoteny/"
 license: Apache-2.0
-abstract: "Poucet, a 30M-parameter language model raised from scratch with an episodic memory: by day it writes verbatim pebbles and earns an exact leave-one-out credit for each, by night it folds the pebbles that kept helping into its weights by self-distillation. Pre-registered gates, every result published, positive and negative; the model runs in the browser through WebAssembly. The licence applies to the code; generated data and models carry their own cards."
+abstract: "Poucet, a 30M-parameter language model raised from scratch with an episodic memory: by day it writes verbatim pebbles and earns an exact leave-one-out credit for each, by night it folds the facts of selected pebbles into its weights by self-distillation. Pre-registered gates, every result published, positive and negative; the model runs in the browser through WebAssembly. The licence applies to the code; generated data and models carry their own cards."
 keywords:
   - small language model
   - episodic memory
