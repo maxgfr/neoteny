@@ -1,12 +1,12 @@
 % The protocol over time, drawn by hand. Dates: the commit that records each result (git log); the
 % pre-registration commits are those of docs/PILOT.md and REPRODUCE.md. The tau_open numbers are those
-% of docs/M3.md (addendum), docs/PILOT.md and docs/M2.md (addendum).
+% of docs/M3.md (addendum), docs/PILOT.md and docs/M2.md (addendum). Styles and colours:
+% paper/style.tex; no arm is drawn here, so no arm colour is used.
 \begin{tikzpicture}[
-  font=\scriptsize,
-  arr/.style={-{Stealth[length=4pt]},black!70,line width=0.6pt},
-  ev/.style={draw=black!55,rounded corners=2pt,fill=white,align=left,inner sep=2.5pt,text width=2.75cm},
+  paperfig,
+  ev/.style={box,inner sep=2.5pt,text width=2.75cm},
   reg/.style={ev,fill=compport},
-  bad/.style={ev,fill=armMass!10,draw=armMass},
+  bad/.style={ev,box defect},
   day/.style={font=\footnotesize\bfseries,anchor=south},
   node distance=0.14cm,
 ]
@@ -42,12 +42,12 @@
 % The thresholds on one line, under the lowest box.
 \path (0,0 |- current bounding box.south) coordinate (low);
 \begin{scope}[shift={($(low)+(0,-1.35)$)}]
-\node[anchor=west,font=\footnotesize] at (-0.2,0.95) {$\tau_{\mathrm{open}}$ on the address cosine: the clean null's quantiles (green) and the value each run read through};
+\node[subtitle,anchor=west] at (-0.2,0.95) {$\tau_{\mathrm{open}}$ on the address cosine: the clean null's quantiles (green) and the value each run read through};
 \draw[black!60,line width=0.6pt] (0,0) -- (15.4,0);
 \foreach \v in {0.40,0.50,0.60,0.70,0.80,0.90} {
   \pgfmathsetmacro{\xx}{(\v-0.40)/0.55*15.4}
   \draw[black!60] (\xx,-0.07) -- (\xx,0.07);
-  \node[anchor=north,text=black!70] at (\xx,-0.1) {\v};
+  \node[ticklab,anchor=north] at (\xx,-0.1) {\v};
 }
 \pgfmathsetmacro{\qa}{(0.496-0.40)/0.55*15.4}
 \pgfmathsetmacro{\qb}{(0.605-0.40)/0.55*15.4}
@@ -57,19 +57,19 @@
 \pgfmathsetmacro{\tbal}{(0.6441-0.40)/0.55*15.4}
 \pgfmathsetmacro{\treg}{(0.8787-0.40)/0.55*15.4}
 \pgfmathsetmacro{\tmed}{(0.846-0.40)/0.55*15.4}
-\fill[armBp!25] (\qa,-0.06) rectangle (\qd,0.06);
-\foreach \x in {\qa,\qb,\qc,\qd} { \fill[armBp] (\x,0) circle (0.045); }
-\node[anchor=south,text=armBp!70!black] at (\qa,0.1) {median 0.496};
-\node[anchor=south east,text=armBp!70!black,inner sep=1pt] at (\qb,0.1) {90th 0.605};
-\node[anchor=south,text=armBp!70!black,inner sep=1pt] at (\qc,0.45) {95th 0.642};
-\node[anchor=south west,text=armBp!70!black,inner sep=1pt] at (\qd,0.1) {99.9th 0.720};
-\draw[armBp!70!black,line width=1.2pt] (\tclean,-0.25) -- (\tclean,0.25);
-\node[anchor=north west,text=armBp!70!black,align=left,inner sep=1pt] at (\tclean,-0.4) {\textbf{0.6944}, the 99th percentile\\of the clean null: v2, v3};
-\draw[armA,line width=1.2pt] (\tbal,-0.25) -- (\tbal,0.25);
-\node[anchor=north east,text=armA,align=right,inner sep=1pt] at (\tbal,-0.4) {0.6441, the two-sided\\$\tau_{\mathrm{bal}}$ of \#42};
-\draw[armMass,line width=1.2pt] (\treg,-0.25) -- (\treg,0.25);
-\node[anchor=north,text=armMass,align=center,inner sep=1pt] at (\treg,-0.4) {\textbf{0.8787}, registered:\\G1, M3b, M5a, \#36, \#37, M6};
-\fill[armMass] (\tmed,0) circle (0.045);
-\node[anchor=south,text=armMass,align=center] at (\tmed,0.1) {median of the 95\\contaminated: 0.846};
+\fill[good!20] (\qa,-0.06) rectangle (\qd,0.06);
+\foreach \x in {\qa,\qb,\qc,\qd} { \fill[good] (\x,0) circle (0.045); }
+\node[anchor=south,text=good] at (\qa,0.1) {median 0.496};
+\node[anchor=south east,text=good,inner sep=1pt] at (\qb,0.1) {90th 0.605};
+\node[anchor=south,text=good,inner sep=1pt] at (\qc,0.45) {95th 0.642};
+\node[anchor=south west,text=good,inner sep=1pt] at (\qd,0.1) {99.9th 0.720};
+\draw[good,line width=1.2pt] (\tclean,-0.25) -- (\tclean,0.25);
+\node[anchor=north west,text=good,align=left,inner sep=1pt] at (\tclean,-0.4) {\textbf{0.6944}, the 99th percentile\\of the clean null: v2, v3};
+\draw[black!75,line width=1.2pt] (\tbal,-0.25) -- (\tbal,0.25);
+\node[anchor=north east,text=black!75,align=right,inner sep=1pt] at (\tbal,-0.4) {0.6441, the two-sided\\$\tau_{\mathrm{bal}}$ of \#42};
+\draw[defect,line width=1.2pt] (\treg,-0.25) -- (\treg,0.25);
+\node[anchor=north,text=defect,align=center,inner sep=1pt] at (\treg,-0.4) {\textbf{0.8787}, registered:\\G1, M3b, M5a, \#36, \#37, M6};
+\fill[defect] (\tmed,0) circle (0.045);
+\node[anchor=south,text=defect,align=center] at (\tmed,0.1) {median of the 95\\contaminated: 0.846};
 \end{scope}
 \end{tikzpicture}

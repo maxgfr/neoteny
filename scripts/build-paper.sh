@@ -4,7 +4,8 @@
 #   scripts/build-paper.sh            # target/paper/neoteny.pdf, copied to web/public/paper/
 #   scripts/build-paper.sh --arxiv    # the same, and target/paper/neoteny-arxiv.tar.gz
 #
-# The source is paper/neoteny.tex, with paper/references.bib and the figures paper/figure-*.tex.
+# The source is paper/neoteny.tex, with paper/references.bib, the figures paper/figure-*.tex and
+# their shared palette and TikZ styles, paper/style.tex.
 # The data figures (figure-fold, figure-frontier, figure-verdicts, figure-eviction) are written
 # first by scripts/paper_figures.py from the repository's documents and data; the others are drawn
 # by hand. Tectonic (https://tectonic-typesetting.github.io) compiles the report and runs BibTeX
@@ -12,7 +13,8 @@
 # serves at https://maxgfr.github.io/neoteny/paper/neoteny-technical-report.pdf.
 #
 # --arxiv also packs what arXiv needs to compile the report with pdfLaTeX: the .tex, the .bib, the
-# .bbl that BibTeX wrote (arXiv does not run BibTeX) and the figures, each in its own file.
+# .bbl that BibTeX wrote (arXiv does not run BibTeX), the figures, each in its own file, and the
+# style file they share.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -72,7 +74,7 @@ if [ "$arxiv" -eq 1 ]; then
     cp "$f" "$stage/"
     figures+=("$(basename "$f")")
   done
-  cp "$SRC_DIR/$NAME.tex" "$SRC_DIR/references.bib" "$OUT/$NAME.bbl" "$stage/"
-  tar -czf "$OUT/$NAME-arxiv.tar.gz" -C "$stage" "$NAME.tex" "$NAME.bbl" references.bib "${figures[@]}"
+  cp "$SRC_DIR/$NAME.tex" "$SRC_DIR/references.bib" "$SRC_DIR/style.tex" "$OUT/$NAME.bbl" "$stage/"
+  tar -czf "$OUT/$NAME-arxiv.tar.gz" -C "$stage" "$NAME.tex" "$NAME.bbl" references.bib style.tex "${figures[@]}"
   echo "wrote ${OUT#"$ROOT"/}/$NAME-arxiv.tar.gz"
 fi

@@ -1,27 +1,26 @@
-% The browser stack, drawn by hand from docs/M6.md (sections 1 and 3) and README.md.
+% The browser stack, drawn by hand from docs/M6.md (sections 1 and 3) and README.md. Styles and
+% colours: paper/style.tex.
 \begin{tikzpicture}[
-  font=\scriptsize,
-  arr/.style={-{Stealth[length=4pt]},black!70,line width=0.6pt},
-  bx/.style={draw=black!60,rounded corners=2pt,align=left,inner sep=3pt},
+  paperfig,
 ]
 % The browser.
-\node[bx,fill=white,text width=4.0cm] (ui) at (2.2,0) {\textbf{The page} (TypeScript, no framework): Talk, Memory off, Pebbles, Visits, Life; English and French locales; ``does not know yet'' when the readout is unknown};
-\node[bx,fill=compfrozen,text width=4.0cm,below=0.45cm of ui] (slm) {\textbf{webslm} (npm 0.19.1): the backbone from the Hugging Face llama export, f32 weights, on the CPU (WebAssembly, relaxed SIMD) or WebGPU; 328--526 and 401--489 tokens/s (gate W4)};
-\node[bx,fill=compport,text width=4.0cm,below=0.45cm of slm] (eng) {\textbf{poucet-web} (Rust $\to$ WebAssembly): the port, the store, the ledger and the day; checks every forward segment against its plan; 0.09 ms a token};
-\node[bx,fill=compstore,text width=4.0cm,below=0.45cm of eng] (opfs) {\textbf{OPFS}: \texttt{store.pbs} with \texttt{.tmp} and \texttt{.bak} copies and a CRC; model files cached under their sha256};
-\draw[arr] (ui) -- node[right,font=\tiny] {a line or a question} (slm);
-\draw[arr] (slm) -- node[right,font=\tiny] {\texttt{hidden\_states[4]} and closed-book logits} (eng);
-\draw[arr] (eng) -- node[right,font=\tiny] {save 2 s after a change, on hide} (opfs);
-\draw[arr] (eng.west) -- ++(-0.35,0) |- node[pos=0.25,left,font=\tiny,align=right] {$p^{o}$, readout,\\receipts} (ui.west);
+\node[box,text width=4.0cm] (ui) at (2.2,0) {\textbf{The page} (TypeScript, no framework): Talk, Memory off, Pebbles, Visits, Life; English and French locales; ``does not know yet'' when the readout is unknown};
+\node[box frozen,text width=4.0cm,below=0.5cm of ui] (slm) {\textbf{webslm} (npm 0.19.1): the backbone from the Hugging Face llama export, f32 weights, on the CPU (WebAssembly, relaxed SIMD) or WebGPU; 328--526 and 401--489 tokens/s (gate W4)};
+\node[box port,text width=4.0cm,below=0.75cm of slm] (eng) {\textbf{poucet-web} (Rust $\to$ WebAssembly): the port, the store, the ledger and the day; checks every forward segment against its plan; 0.09 ms a token};
+\node[box store,text width=4.0cm,below=0.5cm of eng] (opfs) {\textbf{OPFS}: \texttt{store.pbs} with \texttt{.tmp} and \texttt{.bak} copies and a CRC; model files cached under their sha256};
+\draw[arr] (ui) -- node[arrlab,right] {a line or a question} (slm);
+\draw[arr] (slm) -- node[arrlab,right,align=left] {\texttt{hidden\_states[4]}\\and closed-book logits} (eng);
+\draw[arr] (eng) -- node[arrlab,right] {save 2 s after a change, on hide} (opfs);
+\draw[arr] (eng.west) -- ++(-0.35,0) |- node[arrlab,pos=0.25,left,align=right] {$p^{o}$, readout,\\receipts} (ui.west);
 \begin{scope}[on background layer]
-  \node[fill=black!4,rounded corners=3pt,inner sep=7pt,fit=(ui) (slm) (eng) (opfs)] (tab) {};
+  \node[panel,inner sep=7pt,fit=(ui) (slm) (eng) (opfs)] (tab) {};
 \end{scope}
-\node[anchor=south west,font=\footnotesize\bfseries,inner sep=0pt] at ([yshift=3pt]tab.north west) {One browser tab (a Worker): nothing leaves it while talking};
+\node[panelhead] at ([yshift=3pt]tab.north west) {One browser tab (a Worker): nothing leaves it while talking};
 
 % The outside.
-\node[bx,fill=white,text width=3.6cm] (hub) at (9.4,-1.0) {\textbf{Hugging Face Hub}: \texttt{maxgfr/\allowbreak{}poucet-demo} (default) or \texttt{maxgfr/\allowbreak{}poucet}, at the revisions and sha256 of \texttt{web/public/manifest.json}};
-\node[bx,fill=white,text width=3.6cm,below=0.5cm of hub] (pages) {\textbf{Static hosting}: GitHub Pages and a static Hugging Face Space, built from one \texttt{web/dist} by the \texttt{pages} workflow};
-\node[bx,fill=comphabit,text width=3.6cm,below=0.5cm of pages] (night) {\textbf{No night in the page}: nights run as GPU jobs; the Life panel can load the exploratory habit files of M3b and M5a, labelled as not pre-registered};
-\draw[arr,dashed] (hub.west) -- node[above,font=\tiny] {once, then OPFS} (hub.west -| tab.east);
-\draw[arr,dashed] (pages.west) -- node[above,font=\tiny] {the page itself} (pages.west -| tab.east);
+\node[box,text width=3.6cm] (hub) at (9.9,-1.0) {\textbf{Hugging Face Hub}: \texttt{maxgfr/\allowbreak{}poucet-demo} (default) or \texttt{maxgfr/\allowbreak{}poucet}, at the revisions and sha256 of \texttt{web/public/manifest.json}};
+\node[box,text width=3.6cm,below=0.5cm of hub] (pages) {\textbf{Static hosting}: GitHub Pages and a static Hugging Face Space, built from one \texttt{web/dist} by the \texttt{pages} workflow};
+\node[box habit,text width=3.6cm,below=0.5cm of pages] (night) {\textbf{No night in the page}: nights run as GPU jobs; the Life panel can load the exploratory habit files of M3b and M5a, labelled as not pre-registered};
+\draw[arr back] (hub.west) -- node[arrlab,above] {once, then OPFS} (hub.west -| tab.east);
+\draw[arr back] (pages.west) -- node[arrlab,above] {the page itself} (pages.west -| tab.east);
 \end{tikzpicture}

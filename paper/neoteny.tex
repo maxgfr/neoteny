@@ -15,7 +15,7 @@
 \usepackage{xcolor}
 \usepackage{tikz}
 \usepackage{adjustbox}
-\usepackage[section]{placeins}
+\usepackage{placeins}
 \usetikzlibrary{positioning,arrows.meta,fit,backgrounds,calc,shapes.geometric,decorations.pathreplacing}
 \usepackage[numbers,sort&compress]{natbib}
 \usepackage{caption}
@@ -28,26 +28,30 @@
   nightly self-distillation in a 30M-parameter language model, and what failed},
   pdfauthor={Maxime Golfier}]{hyperref}
 
-% One colour per arm (Okabe-Ito, readable in colour-blind vision and in grey), shared by every
-% figure; and one tint per component: frozen weights grey, habit (slow weights) yellow, port and
-% pebbles blue.
-\definecolor{armA}{HTML}{0072B2}
-\definecolor{armAu}{HTML}{E69F00}
-\definecolor{armBp}{HTML}{009E73}
-\definecolor{armB}{HTML}{CC79A7}
-\definecolor{armC}{HTML}{7F7F7F}
-\definecolor{armMass}{HTML}{D55E00}
-\definecolor{seedzero}{HTML}{0072B2}
-\definecolor{seedone}{HTML}{D55E00}
-\colorlet{compfrozen}{black!9}
-\colorlet{comphabit}{yellow!22}
-\colorlet{compport}{cyan!14}
-\colorlet{compstore}{cyan!6}
+% The palette (one colour per arm, one tint per component) and the TikZ styles of every figure.
+\input{style.tex}
 
 \captionsetup{font=small,labelfont=bf,labelsep=period,skip=6pt}
 \captionsetup[table]{position=top}
 \setlist{itemsep=2pt,topsep=4pt,parsep=0pt}
 \setlength{\emergencystretch}{4em}
+% Floats: let a page carry more figure and less text before a float page is made, and make a float
+% page only when it is mostly full; float pages stack their floats from the top.
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.6}
+\renewcommand{\textfraction}{0.1}
+\renewcommand{\floatpagefraction}{0.85}
+\setcounter{topnumber}{3}
+\setcounter{bottomnumber}{1}
+\setcounter{totalnumber}{4}
+\setlength{\floatsep}{14pt plus 4pt minus 2pt}
+\setlength{\textfloatsep}{16pt plus 4pt minus 4pt}
+\makeatletter
+\setlength{\@fptop}{0pt}
+\setlength{\@fpsep}{14pt plus 4pt}
+\setlength{\@fpbot}{0pt plus 1fil}
+\makeatother
+\setlength{\fboxsep}{5pt}
 \newcolumntype{L}{>{\raggedright\arraybackslash}X}
 \newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
 \renewcommand{\arraystretch}{1.15}
@@ -230,8 +234,8 @@ Box~\ref{box:summary} lists what held and what did not; the rest of this section
 \begin{boxfloat}[tbp]
 \fbox{\begin{minipage}{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}\small
 \caption{What held and what did not. Pre-registered readings are marked \textbf{P}; everything else is exploratory.}\label{box:summary}\vspace{2pt}
-\begin{tabularx}{\linewidth}{@{}p{0.47\linewidth}@{\hspace{0.03\linewidth}}L@{}}
-\textcolor{armBp}{\textbf{Held}} & \textcolor{armMass}{\textbf{Did not hold}} \\[1pt]
+\noindent\begin{minipage}[t]{0.485\linewidth}\raggedright
+\textcolor{good}{\textbf{Held}}\par\smallskip
 \begin{itemize}[leftmargin=1.1em,itemsep=1pt,topsep=0pt]
 \item[\textbf{P}] G0: with a fact's statement in its store, the model answers 84.4\% of held-out questions (bound 70\%); recall@4 100\%. Through the day path (the page's reading code, run in Python) at the clean threshold: 82.8\%
 \item[\textbf{P}] Q8\_0 quantisation costs nothing on G0
@@ -241,7 +245,9 @@ Box~\ref{box:summary} lists what held and what did not; the rest of this section
 \item The browser engine matches PyTorch at fixture scale; 328--526 tokens/s on the CPU (Apple M5, headless Chromium, one thread)
 \item A demo build reads 41.8\% of held-out visitor-style questions (base 0.2\%), but 8.6\% of the final visitor probe
 \end{itemize}
-&
+\end{minipage}\hfill
+\begin{minipage}[t]{0.485\linewidth}\raggedright
+\textcolor{defect}{\textbf{Did not hold}}\par\smallskip
 \begin{itemize}[leftmargin=1.1em,itemsep=1pt,topsep=0pt]
 \item[\textbf{P}] G1: one night erases 8.5--70.5 points of canon; the registered pilot and experiment never ran
 \item[\textbf{P}] G0t: the memory's cost to the base, perplexity ratio 2.43 (1.11 with raw windows) against 1.05
@@ -253,7 +259,7 @@ Box~\ref{box:summary} lists what held and what did not; the rest of this section
 \item A parent-relative write gate; a frozen pretrained host; chat mode; the address by meaning
 \item Gate W3 (no noise or lie earns credit) passes its one fixture visit and fails 26 of 30 other visits
 \end{itemize}
-\end{tabularx}
+\end{minipage}
 \end{minipage}}
 \end{boxfloat}
 
@@ -480,7 +486,7 @@ Two decisions on the page were taken by rules committed before their test was re
 
 The lessons were not tests; they are patterns in the readings, as \repo{docs/REPORT.md} (``Method: frozen before the test, not before any experiment'') states them. What the project did right was to freeze the test set and the decision rule before the test was read, and to read the test once: the demo build's checkpoint and threshold, its start of a visit, chat mode, the host's rule, pilots v2 and v3, the learning-rate plan and the demo constants were all committed before their test or their first job, and none of these decisions was reversed by what came later. What it did wrong was to freeze a \emph{setting} before any experiment on it, and to take a verdict on that one setting as final. Box~\ref{box:checklist} turns both into a checklist.
 
-\begin{boxfloat}[h!]
+\begin{boxfloat}[tbp]
 \fbox{\begin{minipage}{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}\small
 \caption{Checklist for pre-registering a small continual-learning experiment.}\label{box:checklist}\vspace{2pt}
 \noindent Each rule is one this project applied or should have applied, with the reading that taught it.
@@ -623,7 +629,8 @@ closure (\#3): data set backup and recreation & 4 & $<$ \$0.01 \\
 
 \noindent By flavour, recomputed in \repo{docs/REPORT.md} from the job list: a10g-small \$12.94 (88 jobs), l40sx1 \$4.54 (12), t4-small \$1.88 (20), l4x1 \$1.29 (3), cpu-upgrade \$0.68 (83), cpu-basic \$0.01 (21). Issues \#31 and \#33 in the table are where an answer ends with the suggested lines, and the start of a visit.
 
-\FloatBarrier
+% The appendix tables first, then the citation on a page of its own, so that the entry is not split.
+\clearpage
 \section*{How to cite}
 
 \begin{Verbatim}[fontsize=\small]

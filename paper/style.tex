@@ -1,0 +1,49 @@
+% The figure style of the technical report, input once by the preamble of neoteny.tex and shared by
+% every figure-*.tex: one palette, one set of TikZ styles. Needs xcolor, TikZ and the TikZ libraries
+% positioning, arrows.meta, fit, backgrounds, calc, shapes.geometric and decorations.pathreplacing.
+
+% One colour per arm (Okabe-Ito, readable in colour-blind vision and in grey), used for arms only;
+% every other series is drawn in greys and told apart by its marker.
+\definecolor{armA}{HTML}{0072B2}
+\definecolor{armAu}{HTML}{E69F00}
+\definecolor{armBp}{HTML}{009E73}
+\definecolor{armB}{HTML}{CC79A7}
+\definecolor{armC}{HTML}{7F7F7F}
+\definecolor{armMass}{HTML}{D55E00}
+% One tint per component of the model: frozen weights grey, habit (slow weights) yellow, port and
+% pebbles blue.
+\colorlet{compfrozen}{black!9}
+\colorlet{comphabit}{yellow!22}
+\colorlet{compport}{cyan!14}
+\colorlet{compstore}{cyan!6}
+% Two colours that are not arms: what held or is clean (green), and a defect or a failure (red).
+\definecolor{good}{HTML}{1B7837}
+\definecolor{defect}{HTML}{B2182B}
+
+\tikzset{
+  % Every figure: one font size for its text, one line width, one arrow tip.
+  paperfig/.style={font=\scriptsize,line width=0.5pt,>={Stealth[length=4pt,width=3pt]}},
+  % Schematics.
+  box/.style={draw=black!60,line width=0.5pt,rounded corners=2pt,align=left,inner sep=3pt,fill=white},
+  box frozen/.style={box,fill=compfrozen},
+  box habit/.style={box,fill=comphabit},
+  box port/.style={box,fill=compport},
+  box store/.style={box,fill=compstore},
+  box note/.style={box,draw=black!45,dashed},
+  box defect/.style={box,draw=defect,fill=defect!7},
+  arr/.style={->,draw=black!70,line width=0.6pt},
+  arr back/.style={arr,dashed},
+  arrlab/.style={font=\scriptsize\itshape,text=black!70,inner sep=2pt},
+  panel/.style={fill=black!4,rounded corners=3pt,inner sep=5pt},
+  panelhead/.style={font=\footnotesize\bfseries,anchor=south west,inner sep=0pt},
+  % Data figures.
+  subtitle/.style={font=\footnotesize,anchor=south west,inner sep=0pt},
+  axisframe/.style={draw=black!60,line width=0.5pt},
+  gridline/.style={draw=black!12,line width=0.4pt},
+  ticklab/.style={font=\scriptsize,text=black!70},
+  axislab/.style={font=\scriptsize,text=black!80},
+  annot/.style={font=\scriptsize,text=black!60,inner sep=1pt},
+  refline/.style={draw=black!55,dashed,line width=0.5pt},
+  legend/.style={font=\scriptsize,anchor=west,inner sep=1pt},
+  series/.style={line width=0.7pt},
+}

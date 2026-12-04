@@ -1,10 +1,9 @@
 % The architecture of Poucet-30, drawn by hand. Shapes from docs/GGUF.md (tensor table) and
 % docs/AMENDMENTS.md (Amendment 1); the parameter counts are computed from those shapes and sum to
-% the 30,221,696 of docs/GGUF.md. Colours are defined in the preamble of neoteny.tex.
+% the 30,221,696 of docs/GGUF.md. Styles and colours: paper/style.tex.
 \begin{tikzpicture}[
-  font=\scriptsize,
-  arr/.style={-{Stealth[length=4pt]},black!70,line width=0.6pt},
-  blk/.style={draw=black!60,rounded corners=2pt,minimum height=2.3cm,minimum width=0.62cm,inner sep=1pt,align=center},
+  paperfig,
+  blk/.style={box,minimum height=2.3cm,minimum width=0.62cm,inner sep=1pt,align=center},
   lbl/.style={align=center,inner sep=1pt},
 ]
 % Tokens and embedding.
@@ -24,21 +23,21 @@
 \draw[arr] (emb) -- (r1);
 \foreach \i/\j in {1/2,2/3,3/4} { \draw[arr] (r\i) -- (r\j); }
 \foreach \i/\j in {5/6,6/7,7/8} { \draw[arr] (h\i) -- (h\j); }
-\draw[arr] (r4) -- node[above,font=\tiny] {$h^{4}_{t}$} (h5);
+\draw[arr] (r4) -- node[arrlab,above] {$h^{4}_{t}$} (h5);
 \draw[arr] (h8) -- (out);
 \draw[arr] (out) -- (pc);
 % Braces.
 \draw[decorate,decoration={brace,amplitude=4pt}] ([yshift=3pt]r1.north west) -- ([yshift=3pt]r4.north east) node[midway,above=5pt,align=center] {\textbf{reader}, blocks 1--4\\frozen after gestation};
 \draw[decorate,decoration={brace,amplitude=4pt}] ([yshift=3pt]h5.north west) -- ([yshift=3pt]h8.north east) node[midway,above=5pt,align=center] {\textbf{habit}, blocks 5--8\\changed by the nights};
 % Port, store and mixture.
-\node[draw=black!60,rounded corners=2pt,fill=compport,align=left,text width=3.9cm,inner sep=3pt] (port) at (5.4,-3.05) {\textbf{Port} (sidecar on \texttt{hidden\_states[4]}), frozen after gestation: RMSNorm, $W_a$, $W_q$, $U_q$, $W_k$, $U_k$ ($128\times512$ each) and 3 biases, 328,576 parameters; 3 learned scalars $\tau$, $\lambda$, $b_0$ (file metadata)};
-\node[draw=black!60,rounded corners=2pt,fill=compstore,align=left,text width=2.4cm,inner sep=3pt] (store) at (1.35,-3.05) {\textbf{Store}: up to 2,048 live pebbles in the page; int8 address and keys};
-\node[draw=black!60,rounded corners=2pt,fill=white,align=left,text width=4.3cm,inner sep=3pt] (mix) at (10.9,-3.05) {\textbf{Open book}: the sentinel's share of $p^{c}_{t}$ plus the pointer's copies\\[2pt]$p^{o}_{t}(v) = \alpha_0\,p^{c}_{t}(v) + \sum_{z_{i,j}=v} \alpha_{i,j}$};
+\node[box port,text width=3.9cm] (port) at (5.4,-3.05) {\textbf{Port} (sidecar on \texttt{hidden\_states[4]}), frozen after gestation: RMSNorm, $W_a$, $W_q$, $U_q$, $W_k$, $U_k$ ($128\times512$ each) and 3 biases, 328,576 parameters; 3 learned scalars $\tau$, $\lambda$, $b_0$ (file metadata)};
+\node[box store,text width=2.4cm] (store) at (1.35,-3.05) {\textbf{Store}: up to 2,048 live pebbles in the page; int8 address and keys};
+\node[box,text width=4.3cm] (mix) at (10.9,-3.05) {\textbf{Open book}: the sentinel's share of $p^{c}_{t}$ plus the pointer's copies\\[2pt]$p^{o}_{t}(v) = \alpha_0\,p^{c}_{t}(v) + \sum_{z_{i,j}=v} \alpha_{i,j}$};
 \draw[arr] (r4.south) |- ([yshift=0.25cm]port.north) -- (port.north);
-\draw[arr] (store) -- node[above,font=\tiny] {top 4} (port);
-\draw[arr] (port) -- node[above,font=\tiny,align=center] {pointer $\alpha$} (mix);
+\draw[arr] (store) -- node[arrlab,above] {top 4} (port);
+\draw[arr] (port) -- node[arrlab,above] {pointer $\alpha$} (mix);
 \draw[arr] (pc.south) -- (pc.south |- mix.north);
 % One block, zoomed.
-\node[draw=black!45,dashed,rounded corners=2pt,align=left,text width=4.3cm,inner sep=3pt,anchor=north west] (zoom) at (7.1,-4.25) {\textbf{One block} (pre-norm llama, no biases):\\$x \mathrel{+}= \mathrm{Attn}(\mathrm{RMSNorm}(x))$, 8 heads, RoPE base 10,000, $q,k,v,o$: $512\times512$\\$x \mathrel{+}= W_{\mathrm{down}}\big(\mathrm{silu}(W_{\mathrm{gate}}x)\odot W_{\mathrm{up}}x\big)$, SwiGLU of width 1,408\\3,212,288 parameters a block};
+\node[box note,text width=4.3cm,anchor=north west] (zoom) at (7.1,-4.25) {\textbf{One block} (pre-norm llama, no biases):\\$x \mathrel{+}= \mathrm{Attn}(\mathrm{RMSNorm}(x))$, 8 heads, RoPE base 10,000, $q,k,v,o$: $512\times512$\\$x \mathrel{+}= W_{\mathrm{down}}\big(\mathrm{silu}(W_{\mathrm{gate}}x)\odot W_{\mathrm{up}}x\big)$, SwiGLU of width 1,408\\3,212,288 parameters a block};
 \node[align=left,anchor=north west,text width=6.4cm,inner sep=0pt] at (0,-4.3) {\textbf{Count} (computed from the tensor shapes of \texttt{docs/GGUF.md}):\\8 blocks $\times$ 3,212,288 = 25,698,304\\+ embedding 4,194,304 + output norm 512\\+ port 328,576\\= \textbf{30,221,696} parameters, the size \texttt{docs/GGUF.md} gives.\\The full habit blocks are 12,845,056 trainable numbers without their norms (\texttt{docs/M3.md}).};
 \end{tikzpicture}
