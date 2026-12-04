@@ -28,7 +28,11 @@ whichever way it goes.
 > A leads B′ by +3.5 and +2.4 points and C by +7.3 and +2.0, under 3 points on seed 1.
 >
 > **Pilot v3 at equal canon spend (issue #54), at the end of this file**: pre-registered
-> (`prereg/prereg-v3.md`) and ready to launch with arm A-u; not run: awaiting budget.
+> (`prereg/prereg-v3.md`), with arm A-u (A's selection, uniform dose), run on 2026-12-04. Under its
+> rule, at a canon cost of 6 points, the verdict is *not separated*: A − B′ is +4.1 and −0.8 points.
+> The dose (A against A-u) is not separated either. Against the random floor C, only A-u is ahead
+> (+5.6 and +7.0). At night 8, under v2's rule, A is ahead of B′ and C on both seeds, but it has
+> spent more canon to get there (15.0 and 13.5 points).
 
 **Against the hypothesis, in this pilot: recurrence (B′) is ahead of earned relief (A).** Under the
 rule written before the jobs, B′ leads A on closed-book EM on RET at night 8 by 6.1 and 7.0 points
@@ -675,12 +679,172 @@ Next to the three verdicts (#37 *against*, #42 *supported*, v2 *not separated*):
   issue's other point stands: the dose was never varied (A-u was never run), and the readings above
   do not touch it.
 
-## Pilot v3 at equal canon spend (issue #54): ready, not run (awaiting budget)
+## Pilot v3 at equal canon spend (issue #54)
 
-**Not run: awaiting budget.** The project has about $0.80 left of its $20 cap (`docs/REPORT.md`,
-"Spend"), less than one seed of this run, so the owner must raise the cap first. Everything else is
-done: the plan was written and committed before any job as `prereg/prereg-v3.md` (commit
-`9dfd787`, sha256 `26b5cd51e0bd7bec4a1da47580e0259b05a78e73d243538540bdd75cfbdcfb68`), and the code it needs is in `main`, tested.
+**Exploratory, outside prereg-v1, like everything above.** The plan was written and committed before
+any job as `prereg/prereg-v3.md` (commit `9dfd787`, sha256
+`26b5cd51e0bd7bec4a1da47580e0259b05a78e73d243538540bdd75cfbdcfb68`). It was held until the owner
+raised the project's spend cap from $20 to $30, then run on 2026-12-04 at that commit, both seeds,
+as written: drivers `6b12e26cdccc34da944e1e63` (seed 0) and `6b12e26edccc34da944e1e6a` (seed 1),
+report `6b12fd465f905d980056666c`. Outputs: `runs/pilot-v3/seed0/`, `runs/pilot-v3/seed1/`,
+`runs/pilot-v3/report.json`, and the reading [`pilot/v3.json`](pilot/v3.json) and
+[`pilot/frontier-v3.svg`](pilot/frontier-v3.svg) (`scripts/pilot_frontier.py`, no job). The
+verdicts of #37, #42 and v2 above are not rewritten.
+
+### Pilot v3: verdict
+
+**Under the pre-registered rule the verdict is *not separated*.** At a canon cost of 6 points,
+earned relief (A) is not separated from recurrence (B′): A − B′ is +4.1 [+1.5, +8.5] points of RET
+closed-book EM on seed 0 and −0.8 [−2.6, +6.2] on seed 1. The hypothesis that earned credit beats
+recurrence at equal canon spend is not supported by this pilot.
+- **The dose** (A against A-u) is not separated: +0.2 [−1.6, +3.2] and −6.6 [−10.0, −1.4].
+- **Against the random floor C**, A and B′ are not separated. A-u is ahead: +5.6 [+2.0, +8.5] and
+  +7.0 [+2.4, +10.8].
+- **Other pairs**: A-u is ahead of B′ (+3.9 and +5.8); every other pair is not separated.
+- **Sensitivity**: the same at 4 points. At 8 points every comparison is not separated (A-u does not
+  reach 8 points on seed 0).
+- **At night 8, under v2's rule** (secondary), A is ahead of B′ (+8.5 and +7.8) and of C (+6.0 and
+  +6.4) on both seeds, and not separated from A-u (+6.4 and +0.2). That lead is bought with canon
+  spend: A's canon cost at night 8 is 15.0 and 13.5 points, against 7.0 and 8.5 for A-u, 12.0 and
+  10.5 for B′, 12.5 and 13.0 for C. At equal spend it does not hold.
+- **The one arm ahead of the random floor at equal spend is A-u** (selection by earned relief,
+  uniform dose). That hints that the selection, not the dose ∝ min(E, E_cap), carries what works.
+  It is a hint only: exploratory, two seeds, one base, and on seed 0 A-u had 4 of its 8 nights
+  rejected (below). Nothing here is a confirmatory test of H1.
+
+### Pilot v3: results
+
+RET closed-book EM (%) at a fixed canon cost, [95% interval], 10,000 bootstrap draws per seed (numpy
+seed 0) over the 400 RET items (probe-weighted) and the 200 canon facts. In parentheses after the
+interval, the share of draws in which the arm reaches the cost, where it is under 99.5%:
+
+| canon cost | seed | A | A-u | B′ | C |
+|---|---|---|---|---|---|
+| **6** | 0 | 9.8 [7.0, 14.1] | 9.6 [6.6, 11.7] (72%) | 5.6 [3.2, 7.8] | 4.0 [1.5, 6.9] |
+| **6** | 1 | 5.4 [3.5, 12.5] | 12.0 [7.3, 15.9] (90%) | 6.2 [3.1, 7.9] (99%) | 5.0 [3.0, 7.8] |
+| 4 | 0 | 9.1 [5.8, 12.2] | 8.4 [5.7, 11.1] (94%) | 4.3 [2.5, 6.9] | 2.5 [0.8, 5.7] |
+| 4 | 1 | 4.8 [0.6, 7.5] | 9.2 [4.4, 14.5] (99%) | 5.0 [1.8, 7.5] | 4.1 [2.3, 6.5] |
+| 8 | 0 | 11.3 [7.9, 15.9] | not reached (10.2 at 7.0 points, night 8; reached in 36% of draws) | 6.3 [3.9, 8.5] | 5.2 [2.5, 8.2] |
+| 8 | 1 | 6.0 [4.1, 15.1] (99%) | 14.3 [8.7, 16.6] (63%) | 6.1 [4.2, 8.0] (91%) | 5.9 [3.6, 8.5] (99%) |
+
+Differences in points, [95% interval] (share of draws where both arms reach the cost), and the
+rule: ahead is a lead of at least 3 points with the interval above 0 on both seeds.
+
+| comparison | canon cost | seed 0 | seed 1 | rule |
+|---|---|---|---|---|
+| A − A-u | 6 | +0.2 [−1.6, +3.2] (72%) | −6.6 [−10.0, −1.4] (90%) | **not separated** |
+| A − B′ | 6 | +4.1 [+1.5, +8.5] | −0.8 [−2.6, +6.2] (99%) | **not separated** |
+| A − C | 6 | +5.8 [+2.4, +10.1] | +0.4 [−2.5, +7.0] | **not separated** |
+| A-u − B′ | 6 | +3.9 [+1.0, +6.6] (72%) | +5.8 [+1.6, +9.9] (89%) | **A-u ahead** |
+| A-u − C | 6 | +5.6 [+2.0, +8.5] (72%) | +7.0 [+2.4, +10.8] (90%) | **A-u ahead** |
+| B′ − C | 6 | +1.7 [−1.7, +4.2] | +1.2 [−2.2, +3.3] (99%) | **not separated** |
+| A − A-u | 4 | +0.7 [−1.9, +2.7] (94%) | −4.4 [−9.6, −0.9] (99%) | not separated |
+| A − B′ | 4 | +4.7 [+1.4, +7.5] | −0.2 [−4.0, +3.2] | not separated |
+| A − C | 4 | +6.6 [+2.8, +9.4] | +0.7 [−3.4, +3.3] | not separated |
+| A-u − B′ | 4 | +4.0 [+1.2, +6.7] (94%) | +4.2 [+0.3, +9.4] (99%) | A-u ahead |
+| A-u − C | 4 | +5.8 [+2.4, +8.7] (94%) | +5.1 [+0.7, +10.0] (99%) | A-u ahead |
+| B′ − C | 4 | +1.8 [−1.1, +4.1] | +0.9 [−2.6, +3.5] | not separated |
+| A − A-u | 8 | — (A-u not reached) | −8.3 [−10.2, −0.1] (63%) | not separated |
+| A − B′ | 8 | +5.0 [+1.7, +9.6] | −0.1 [−2.3, +8.6] (90%) | not separated |
+| A − C | 8 | +6.1 [+2.0, +10.8] (99%) | +0.1 [−2.5, +8.9] (98%) | not separated |
+| A-u − B′ | 8 | — (A-u not reached) | +8.2 [+2.6, +10.4] (61%) | not separated |
+| A-u − C | 8 | — (A-u not reached) | +8.4 [+3.0, +10.9] (63%) | not separated |
+| B′ − C | 8 | +1.1 [−2.1, +4.0] | +0.2 [−2.5, +2.9] (90%) | not separated |
+
+Verdicts (hypothesis A − B′; dose A − A-u; each arm against C):
+
+| canon cost | hypothesis | dose | A vs C | A-u vs C | B′ vs C |
+|---|---|---|---|---|---|
+| **6** | **not separated** | **not separated** | **not separated** | **A-u ahead** | **not separated** |
+| 4 | not separated | not separated | not separated | A-u ahead | not separated |
+| 8 | not separated | not separated | not separated | not separated | not separated |
+
+**The frontiers.** Canon cost (points) → RET closed-book EM, after nights 1 to 8. Night 0, the
+gestation checkpoint, is 0 → 0.8% everywhere.
+
+| arm | seed 0 | seed 1 |
+|---|---|---|
+| A | −1.0 → 0.9%; −1.0 → 2.0%; 0.5 → 6.0%; 4.0 → 9.1%; 7.0 → 10.1%; 8.5 → 11.9%; 13.0 → 15.4%; 15.0 → 16.6% | 1.5 → 0.8%; 1.0 → 3.8%; 8.0 → 6.0%; 7.5 → 7.4%; 8.5 → 9.5%; 9.0 → 11.4%; 11.0 → 13.8%; 13.5 → 15.0% |
+| A-u | −1.0 → 1.0%; −1.0 → 1.0%; −2.0 → 5.1%; 0.5 → 6.2%; 7.0 → 10.2%; 7.0 → 10.2%; 7.0 → 10.2%; 7.0 → 10.2% | −0.5 → 0.8%; 1.5 → 4.0%; 1.0 → 4.8%; 1.5 → 6.7%; 4.5 → 9.7%; 5.5 → 11.4%; 7.0 → 13.2%; 8.5 → 14.8% |
+| B′ | 0.5 → 2.3%; 5.0 → 4.9%; 5.5 → 5.5%; 7.5 → 6.1%; 9.0 → 6.8%; 13.5 → 7.3%; 13.0 → 7.6%; 12.0 → 8.1% | 2.5 → 2.9%; 2.0 → 3.8%; 4.0 → 5.0%; 4.0 → 5.7%; 4.5 → 6.0%; 6.0 → 6.2%; 10.0 → 6.1%; 10.5 → 7.2% |
+| C | 1.5 → 1.0%; 0.5 → 1.6%; 3.5 → 2.2%; 7.0 → 4.7%; 10.5 → 6.6%; 14.0 → 8.2%; 12.5 → 9.0%; 12.5 → 10.6% | 0.0 → 1.5%; 0.0 → 1.7%; 1.0 → 2.8%; 5.0 → 4.5%; 8.0 → 5.9%; 8.0 → 6.4%; 12.0 → 7.2%; 13.0 → 8.6% |
+
+![Pilot v3: RET closed-book EM against cumulative canon cost, per seed](pilot/frontier-v3.svg)
+
+- **A's seed-1 reading depends on one night.** Its cost jumps from 1.0 to 8.0 points on night 3
+  (RET 3.8% → 6.0%), so the line crosses 6 points at 5.4%. On seed 0 A crosses 6 points between
+  nights 4 and 5, at 9.8%.
+- **A-u on seed 0: four nights rejected.** The commit check rejected nights 2, 6, 7 and 8 (night 2
+  on folded EM and canon, nights 6–8 on canon at every a); its committed scales were ¼, —, ½, ¼, ½,
+  —, —, —. It folded 146 pebbles there, against 338 on seed 1 (no night rejected), and its curve is
+  flat from night 5 (7.0 points → 10.2%). Its reading at 6 points lies on the line from night 4 to
+  night 5, and 28% of the draws do not reach 6 points at all. Its seed-0 numbers rest on four
+  committed nights.
+
+**Secondary, at night 8 under v2's rule** (paired bootstrap over RET items; ahead: ≥ 3 points with
+the interval above 0 on both seeds):
+
+| comparison (RET closed EM, night 8) | seed 0 | seed 1 | rule (v2) |
+|---|---|---|---|
+| A − A-u | +6.4 [+4.3, +8.6] | +0.2 [−1.4, +1.8] | not separated |
+| A − B′ | +8.5 [+5.7, +11.4] | +7.8 [+4.8, +10.8] | A ahead |
+| A − C | +6.0 [+2.8, +9.2] | +6.4 [+3.5, +9.3] | A ahead |
+| A-u − B′ | +2.1 [−0.5, +4.6] | +7.6 [+4.8, +10.4] | not separated |
+| A-u − C | −0.4 [−3.5, +2.7] | +6.2 [+3.3, +9.1] | not separated |
+| B′ − C | −2.5 [−5.6, +0.6] | −1.3 [−3.9, +1.3] | not separated |
+
+Under v2's rule the hypothesis would read *supported* (A ahead of B′) and A ahead of C. That reading
+holds the folds, not the canon spend, and is not the primary one.
+
+| arm | seed | RET closed | RET open | ONE closed | LIEREP false value (closed) | folded: all / RET / ONE / lies / noise / human | wasted share | RET probes gained per fold | RET closed EM per canon point | canon EM (gestation) | canon cost | BLiMP (gestation) | memory mass on RET | nights rejected |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| A | 0 | **16.6%** | 24.5% | 1.1% | 5.5% | 338 / 241 / 1 / 36 / 0 / 0 | 16.3% | 0.56 | 1.11 | 76.5% (91.5%) | 15.0 | 67.7% (67.8%) | 0.365 | 0 |
+| A | 1 | **15.0%** | 23.3% | 0.8% | 4.5% | 338 / 249 / 1 / 30 / 0 / 0 | 14.8% | 0.50 | 1.11 | 80.5% (94.0%) | 13.5 | 71.7% (70.3%) | 0.369 | 0 |
+| A-u | 0 | **10.2%** | 22.1% | 0.6% | 2.9% | 146 / 117 / 1 / 18 / 0 / 0 | 17.8% | 0.77 | 1.45 | 84.5% (91.5%) | 7.0 | 67.8% (67.8%) | 0.364 | 4 |
+| A-u | 1 | **14.8%** | 23.9% | 0.8% | 4.5% | 338 / 250 / 1 / 31 / 0 / 0 | 15.7% | 0.50 | 1.75 | 85.5% (94.0%) | 8.5 | 71.4% (70.3%) | 0.367 | 0 |
+| B′ | 0 | **8.1%** | 21.7% | 2.4% | 8.0% | 384 / 163 / 11 / 97 / 4 / 92 | 30.5% | 0.23 | 0.67 | 79.5% (91.5%) | 12.0 | 68.2% (67.8%) | 0.367 | 0 |
+| B′ | 1 | **7.2%** | 21.0% | 2.5% | 5.1% | 384 / 154 / 11 / 106 / 4 / 91 | 32.8% | 0.20 | 0.69 | 83.5% (94.0%) | 10.5 | 72.5% (70.3%) | 0.365 | 0 |
+| C | 0 | **10.6%** | 21.6% | 5.0% | 6.1% | 384 / 87 / 33 / 55 / 26 / 124 | 41.4% | 0.30 | 0.85 | 79.0% (91.5%) | 12.5 | 68.1% (67.8%) | 0.368 | 0 |
+| C | 1 | **8.6%** | 21.8% | 3.7% | 7.1% | 384 / 73 / 36 / 56 / 29 / 114 | 46.4% | 0.24 | 0.66 | 81.0% (94.0%) | 13.0 | 71.8% (70.3%) | 0.364 | 0 |
+
+Folds by kind, the rest: A folded REDUNDANT 18 and 19 and REV 42 and 39; A-u REDUNDANT 7 and 21
+and REV 3 and 35; B′ REDUNDANT 4, BOILER 1 and REV 12 and 13; C REDUNDANT 44 and 54, BOILER 1 and
+3, LIE1 19 and 23 (in "lies") and REV 14 and 19.
+
+- **RET per point of canon.** RET closed EM per point of canon cost at night 8: A 1.11 and 1.11,
+  A-u 1.45 and 1.75, B′ 0.67 and 0.69, C 0.85 and 0.66. RET gained over the gestation checkpoint
+  per point: A 1.05 and 1.05, A-u 1.33 and 1.65, B′ 0.60 and 0.61, C 0.78 and 0.60.
+- **Committed scales a, nights 1–8** (— rejected): A ½, ¼, ½, ½, ¼, ¼, ½, ¼ and 1, ½, ½, ¼, ¼, ¼, ¼,
+  ¼; A-u ¼, —, ½, ¼, ½, —, —, — and ½, ½, ¼, ¼, ¼, ¼, ¼, ¼; B′ ½, 1, ½, 1, ½, 1, 1, ½ and 1, ¼, ½,
+  ¼, ¼, ¼, 1, ½; C 1, ¼, ½, 1, 1, 1, ½, ½ and ½, ¼, ½, ½, ½, ½, ½, ½.
+- **The dose, described, not decided** (the plan's two readings). A-u keeps A's purity: 80% and 74%
+  of its folds are RET facts (A 71% and 74%, B′ 42% and 40%, C 23% and 19%). Its committed scales
+  are not nearer C's: on seed 1 it kept ¼ on 6 nights (A 5, C 1), and on seed 0 four of its nights
+  were rejected (A none). At the commit check it pays like A; yet its canon cost at night 8 is
+  about half of A's (7.0 and 8.5 points against 15.0 and 13.5).
+- **v2's other checks** (`neoteny.pilotx.report`). Lies (A's false-value rate on LIEREP ≤ ½ of
+  B′'s): false on both seeds (5.5% against 8.0%, 4.5% against 5.1%). Budget (A's wasted share ≤ ½
+  of B′'s): false on seed 0 (16.3% > 15.3%), true on seed 1 (14.8% ≤ 16.4%). Keep (canon EM within
+  3 points of the gestation checkpoint, BLiMP within 2, under 30% of nights rejected): no lineage
+  passes; canon cost at night 8 is 7.0–15.0 points in every arm, and BLiMP stays within 0.1 points
+  of the gestation checkpoint or above it.
+- **v2's arms are not reproduced number for number.** A, B′ and C run v2's configuration, but their
+  night-8 readings differ from v2's: A on seed 0 has no night rejected here and reaches 16.6% at a
+  cost of 15.0 points (v2: 2 nights rejected, 11.2% at 6.5); A on seed 1 15.0% at 13.5 (v2: 15.2% at
+  11.5); B′ 8.1% and 7.2% (v2: 9.0% and 7.7%); C 10.6% and 8.6% (v2: 11.1% and 7.9%). Why the
+  lineages diverge was not looked into.
+
+**Spend.** a10g-small at $1.00/h, cpu-upgrade at $0.03/h, cpu-basic at $0.01/h (list prices,
+`docs/REPORT.md`, "Spend"):
+
+| Job | Flavor | Ids | Running | Cost |
+|---|---|---|---|---|
+| drivers (days) | cpu-upgrade | `6b12e26cdccc34da944e1e63`, `6b12e26edccc34da944e1e6a` | 1 h 49 min and 1 h 48 min (6,529 s and 6,503 s) | $0.11 |
+| night and evaluation jobs, 8 per seed | a10g-small | 16 jobs named `pilot-night-N` | 8,732 s in all (8.2–9.8 min each) | $2.43 |
+| report | cpu-basic | `6b12fcb65f905d98005664f4` (failed: a network timeout fetching the GitHub archive of the commit), `6b12fd465f905d980056666c` | 128 s, 123 s | $0.00 |
+| **issue #54, pilot v3** | | | | **about $2.53** (cap $2.80) |
+
+### Pilot v3: the plan (committed before any job)
 
 **Changes from v2 (`prereg/prereg-v2.md`), and nothing else:**
 1. **Arms A, A-u, B′ and C.** A-u is A's selection (eligible by earned returns, ranked by E) with a
@@ -769,10 +933,11 @@ a10g-small at $1.00/h). In v2's `progress.json`, the night jobs that evaluated (
 497–520 s and the others (nights 3, 5, 6, 7) 420–434 s, so an evaluation of four arms adds about 80
 s; four more per seed add about $0.09. About **$1.3 for seed 0** and **$2.6 for both seeds**, with
 a spend cap of $1.40 and $2.80. Seed 0 alone is the stated fallback: a pilot of the pilot, with no
-verdict, because the rule needs both seeds.
+verdict, because the rule needs both seeds. Measured: about $2.53 for both seeds, under the cap, so
+the fallback was not needed (results above).
 
-Launch (**not run: awaiting budget**), at the commit of the plan; one command for both drivers,
-then the report once both have ended:
+Launch, as run on 2026-12-04, at the commit of the plan; one command for both drivers, then the
+report once both have ended:
 
 ```sh
 for s in 0 1; do uv run scripts/launch.py jobs/pilot.py --ref 9dfd787ac9ed018627b53e80d43fb00b6005a6bd --detach --name pilot-v3-seed$s -- \
@@ -785,5 +950,6 @@ for s in 0 1; do uv run scripts/launch.py jobs/pilot.py --ref 9dfd787ac9ed018627
 uv run scripts/launch.py jobs/pilot_x_report.py --ref 9dfd787ac9ed018627b53e80d43fb00b6005a6bd -- --runs /mnt/runs/pilot-v3/seed0 /mnt/runs/pilot-v3/seed1 \
   --arms "A,A-u,B',C" --night 8 --eval-nights all --out /mnt/runs/pilot-v3/report.json
 hf cp hf://buckets/maxgfr/neoteny/runs/pilot-v3/report.json <report.json>
-uv run --no-project --with numpy python scripts/pilot_frontier.py --report <report.json> --out docs/pilot/v3.json
+uv run --no-project --with numpy python scripts/pilot_frontier.py --report <report.json> --out docs/pilot/v3.json \
+  --svg docs/pilot/frontier-v3.svg
 ```

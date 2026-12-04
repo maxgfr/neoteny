@@ -95,6 +95,16 @@ def test_reading_two_seeds():
     assert sec["ret_probes_gained_per_fold"] == 2.0 and sec["nights_rejected"] == 1
 
 
+def test_svg_draws_one_panel_per_seed_and_one_line_per_arm(tmp_path):
+    res = pf.read_report(_report(), n_boot=50)
+    out = tmp_path / "f.svg"
+    pf.svg(res, out)
+    text = out.read_text()
+    assert text.startswith("<svg") and text.rstrip().endswith("</svg>")
+    assert text.count("<polyline") == 2 * 4  # two seeds, four arms
+    assert "seed 0" in text and "seed 1" in text and "A-u (A's selection, uniform dose)" in text
+
+
 def test_one_seed_gives_no_verdict():
     res = pf.read_report(_report(("seed0",)), n_boot=200)
     assert res["one_seed"] is True
