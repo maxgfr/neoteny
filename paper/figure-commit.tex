@@ -1,0 +1,30 @@
+% The commit line search of the night, drawn by hand (docs/SPEC.md sections 2.6 and 5.6, docs/M3b.md,
+% docs/LR.md), with the example of docs/PILOT.md ("Why the lineages diverge").
+\begin{tikzpicture}[
+  font=\scriptsize,
+  arr/.style={-{Stealth[length=4pt]},black!70,line width=0.6pt},
+  st/.style={draw=black!60,rounded corners=2pt,fill=white,align=center,inner sep=3pt},
+  dec/.style={draw=black!60,diamond,aspect=2.4,fill=comphabit,align=center,inner sep=1pt},
+  ok/.style={draw=armBp,rounded corners=2pt,fill=armBp!12,align=center,inner sep=3pt},
+  no/.style={draw=armMass,rounded corners=2pt,fill=armMass!10,align=center,inner sep=3pt},
+]
+\node[st,text width=3.0cm] (cand) at (0,0) {candidate change $\Delta$ after 400 steps of fold};
+\node[dec] (d1) at (0,-1.35) {$a = 1$:\\suite passes?};
+\node[dec] (d2) at (0,-2.85) {$a = \tfrac12$:\\suite passes?};
+\node[dec] (d3) at (0,-4.35) {$a = \tfrac14$:\\suite passes?};
+\node[ok] (c1) at (3.3,-1.35) {commit $W + \Delta$};
+\node[ok] (c2) at (3.3,-2.85) {commit $W + \tfrac12\Delta$};
+\node[ok] (c3) at (3.3,-4.35) {commit $W + \tfrac14\Delta$};
+\node[no,text width=3.0cm] (rej) at (0,-5.75) {night rejected ($a = 0$): habit unchanged, logged};
+\draw[arr] (cand) -- (d1);
+\draw[arr] (d1) -- node[right,font=\tiny] {no} (d2);
+\draw[arr] (d2) -- node[right,font=\tiny] {no} (d3);
+\draw[arr] (d3) -- node[right,font=\tiny] {no} (rej);
+\draw[arr] (d1) -- node[above,font=\tiny] {yes} (c1);
+\draw[arr] (d2) -- node[above,font=\tiny] {yes} (c2);
+\draw[arr] (d3) -- node[above,font=\tiny] {yes} (c3);
+% The suite.
+\node[draw=black!45,dashed,rounded corners=2pt,align=left,text width=6.2cm,inner sep=4pt,anchor=north west] (suite) at (5.05,0.25) {\textbf{The commit suite}, read on the habit at scale $a$ against \emph{the night before}: canon items within 3 points, BLiMP within 2, cloze within 3, earlier folds within 3, perplexity ratio to gestation $\le 1.05$; and the held-out \emph{need} of the folded pebbles must fall (\texttt{docs/SPEC.md}, \S{}2.6, \S{}5.6).\\[3pt]
+Because it compares each night with the one before, a loss of about two canon points a night passes every night while the habit drifts from the base: nothing bounds the cumulative loss (\texttt{docs/REPORT.md}). The learning-rate sweep added $\tfrac34$ and $\tfrac38$ to the grid (\texttt{docs/LR.md}).};
+\node[draw=armMass,rounded corners=2pt,fill=armMass!6,align=left,text width=6.2cm,inner sep=4pt,anchor=north west] (tip) at ([yshift=-0.25cm]suite.south west) {\textbf{A threshold amplifies a tiny difference.} Pilot v3 reran v2's arm A, seed 0, with the same inputs and night code. Night 1 folded the same 2 pebbles; the line search kept $a = 1$ in v2 and $a = \tfrac12$ in v3. Night 8: v2 11.2\% RET for 6.5 points of canon (2 nights rejected), v3 16.6\% for 15.0 (none) (\texttt{docs/PILOT.md}).};
+\end{tikzpicture}

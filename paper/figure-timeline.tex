@@ -1,0 +1,73 @@
+% The protocol over time, drawn by hand. Dates: the commit that adds each document (git log); the
+% pre-registration commits are those of docs/PILOT.md and REPRODUCE.md. The tau_open numbers are those
+% of docs/M3.md (addendum), docs/PILOT.md and docs/M2.md (addendum).
+\begin{tikzpicture}[
+  font=\scriptsize,
+  arr/.style={-{Stealth[length=4pt]},black!70,line width=0.6pt},
+  ev/.style={draw=black!55,rounded corners=2pt,fill=white,align=left,inner sep=2.5pt,text width=2.75cm},
+  reg/.style={ev,fill=compport},
+  bad/.style={ev,fill=armMass!10,draw=armMass},
+  day/.style={font=\footnotesize\bfseries,anchor=south},
+  node distance=0.14cm,
+]
+% The axis of days.
+\draw[black!60,line width=0.8pt] (-0.2,0) -- (15.6,0);
+\foreach \x/\d in {1.4/30 November, 4.55/1 December, 7.7/2 December, 10.85/3 December, 14.0/4 December} {
+  \draw[black!60] (\x,-0.08) -- (\x,0.08);
+  \node[day] at (\x,0.12) {\d};
+}
+% 30 November.
+\node[reg,anchor=north] (a1) at (1.4,-0.25) {\textbf{Specification} frozen; Amendments 1--6; \textbf{prereg-v1} tagged at \texttt{9f506c5}, gates hashed};
+\node[ev,below=of a1] (a2) {\textbf{M2}: gestation; \textbf{G0 passes} (84.4\%); G0t fails};
+\node[bad,below=of a2] (a3) {\textbf{M3}: $\tau_{\mathrm{open}} = 0.8787$, derived from a null holding 95 contaminated questions of 1,024};
+\node[ev,below=of a3] (a4) {\textbf{G1 fails}: M5 and M7 never run. M3b: one night holds};
+% 1 December.
+\node[ev,anchor=north] (b1) at (4.55,-0.25) {M5a; \#36 nights; the demo build};
+\node[bad,below=of b1] (b2) {pilot \#37 through 0.879: \emph{against}};
+\node[ev,below=of b2] (b3) {pilot \#42 through a two-sided 0.644: \emph{supported}};
+% 2 December.
+\node[ev,anchor=north] (c1) at (7.7,-0.25) {host build (\#39); \textbf{project closed} (\#3), final report};
+\node[reg,below=of c1] (c2) {\textbf{\#47}: the null re-drawn clean, $\tau_{\mathrm{open}} = 0.6944$; the LoRA commit; the day text};
+\node[reg,below=of c2] (c3) {\textbf{prereg-v2} at \texttt{5d6f39f}, then pilot v2: \emph{not separated}; the learning-rate sweep};
+% 3 December.
+\node[ev,anchor=north] (d1) at (10.85,-0.25) {\#12: attention mass against relief; \#5: the parent's write gate};
+\node[ev,below=of d1] (d2) {\#54: v2 re-read at 6 points of canon, post hoc: \emph{not separated}};
+% 4 December.
+\node[reg,anchor=north] (e1) at (14.0,-0.25) {\textbf{prereg-v3} at \texttt{9dfd787}, then pilot v3 at equal canon spend: \emph{not separated}};
+\node[bad,below=of e1] (e2) {v3's reruns of v2's arms diverge from night 1: GPU nondeterminism};
+\draw[arr,armMass] (a3.east) to[out=0,in=180] (b2.west);
+
+% The thresholds on one line, under the lowest box.
+\path (0,0 |- current bounding box.south) coordinate (low);
+\begin{scope}[shift={($(low)+(0,-1.35)$)}]
+\node[anchor=west,font=\footnotesize] at (-0.2,0.95) {$\tau_{\mathrm{open}}$ on the address cosine: the clean null's quantiles (green) and the value each run read through};
+\draw[black!60,line width=0.6pt] (0,0) -- (15.4,0);
+\foreach \v in {0.40,0.50,0.60,0.70,0.80,0.90} {
+  \pgfmathsetmacro{\xx}{(\v-0.40)/0.55*15.4}
+  \draw[black!60] (\xx,-0.07) -- (\xx,0.07);
+  \node[anchor=north,text=black!70] at (\xx,-0.1) {\v};
+}
+\pgfmathsetmacro{\qa}{(0.496-0.40)/0.55*15.4}
+\pgfmathsetmacro{\qb}{(0.605-0.40)/0.55*15.4}
+\pgfmathsetmacro{\qc}{(0.642-0.40)/0.55*15.4}
+\pgfmathsetmacro{\qd}{(0.720-0.40)/0.55*15.4}
+\pgfmathsetmacro{\tclean}{(0.6944-0.40)/0.55*15.4}
+\pgfmathsetmacro{\tbal}{(0.6441-0.40)/0.55*15.4}
+\pgfmathsetmacro{\treg}{(0.8787-0.40)/0.55*15.4}
+\pgfmathsetmacro{\tmed}{(0.846-0.40)/0.55*15.4}
+\fill[armBp!25] (\qa,-0.06) rectangle (\qd,0.06);
+\foreach \x in {\qa,\qb,\qc,\qd} { \fill[armBp] (\x,0) circle (0.045); }
+\node[anchor=south,text=armBp!70!black,font=\tiny] at (\qa,0.1) {median 0.496};
+\node[anchor=south east,text=armBp!70!black,font=\tiny,inner sep=1pt] at (\qb,0.1) {90th 0.605};
+\node[anchor=south west,text=armBp!70!black,font=\tiny,inner sep=1pt] at (\qc,0.1) {95th 0.642};
+\node[anchor=south west,text=armBp!70!black,font=\tiny,inner sep=1pt] at (\qd,0.35) {99.9th 0.720};
+\draw[armBp!70!black,line width=1.2pt] (\tclean,-0.25) -- (\tclean,0.25);
+\node[anchor=north west,text=armBp!70!black,align=left,inner sep=1pt] at (\tclean,-0.4) {\textbf{0.6944}, the clean 99th\\percentile: v2, v3};
+\draw[armA,line width=1.2pt] (\tbal,-0.25) -- (\tbal,0.25);
+\node[anchor=north east,text=armA,align=right,inner sep=1pt] at (\tbal,-0.4) {0.6441, the two-sided\\$\tau_{\mathrm{bal}}$ of \#42};
+\draw[armMass,line width=1.2pt] (\treg,-0.25) -- (\treg,0.25);
+\node[anchor=north,text=armMass,align=center,inner sep=1pt] at (\treg,-0.4) {\textbf{0.8787}, registered:\\G1, M3b, M5a, \#36, \#37, M6};
+\fill[armMass] (\tmed,0) circle (0.045);
+\node[anchor=south,text=armMass,font=\tiny,align=center] at (\tmed,0.1) {median of the 95\\contaminated: 0.846};
+\end{scope}
+\end{tikzpicture}
