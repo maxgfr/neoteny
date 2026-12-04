@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Publish the built demo (web/dist) as a static Hugging Face Space. Not run by CI: the page is
-# published after review.
+# Publish the built demo (web/dist) as a static Hugging Face Space. Not run by CI (the repository
+# holds no Hugging Face token): run it after the `pages` workflow, which deploys GitHub Pages on
+# every push to main, so that the Space serves the same build (or upload that workflow's
+# `github-pages` artifact the same way: its files, with web/space/README.md as README.md).
 #
 # Usage: scripts/deploy_space.sh <owner/space>    (after `npm run build` in web/)
 set -euo pipefail

@@ -1,9 +1,12 @@
-# The browser demo (web/) on GitHub Pages. Manual only: the page is published after review, by
-# running this workflow from the Actions tab (it needs Pages enabled with "GitHub Actions" as the
-# source). Nothing deploys on push.
+# The browser demo (web/) on GitHub Pages (https://maxgfr.github.io/neoteny/). Runs on every push
+# to main, and by hand from the Actions tab (it needs Pages enabled with "GitHub Actions" as the
+# source). The `github-pages` artifact it uploads is the build the Space maxgfr/poucet receives
+# (scripts/deploy_space.sh, with web/space/README.md as its card).
 name: pages
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:

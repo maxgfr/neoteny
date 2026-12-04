@@ -62,7 +62,7 @@ npm test                                           # the browser gates W1, W3, W
 
 **Live:** https://maxgfr.github.io/neoteny/ (GitHub Pages) and
 https://huggingface.co/spaces/maxgfr/poucet (static Hugging Face Space, the same files). Both are
-built by `.github/workflows/pages.yml` (run by hand); the Space receives that workflow's
+built by `.github/workflows/pages.yml` (on every push to main, or by hand); the Space receives that workflow's
 `github-pages` artifact with `web/space/README.md` as its card (`scripts/deploy_space.sh` does the
 same from a local build). Neither host sets the cross-origin isolation headers, so webslm runs its
 single-thread WebAssembly build (relaxed SIMD where available), as measured in gate W4. What the canonical base reads, and what it does not (questions typed the

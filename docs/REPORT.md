@@ -248,9 +248,10 @@ write gates at equal write spend (3,429, 3,405 and 3,403 pebbles over 8 days). A
   recency window.
 - [maxgfr/webslm#45](https://github.com/maxgfr/webslm/issues/45) (a Q8_0 checkpoint downloaded at
   Q8_0 size) was **closed as completed** on 2026-12-02 by webslm 0.5.0 (a GGUF reader and
-  pre-quantized Q8_0 checkpoints). The page now pins webslm 0.5.0
-  ([PR #51](https://github.com/maxgfr/neoteny/pull/51); CI's web job, gate PW and the demo-session
-  replay pass with it). It still hands webslm the f32 export (119.6 MB, against 32.7 MB for the
+  pre-quantized Q8_0 checkpoints). The page pinned webslm 0.5.0 from
+  [PR #51](https://github.com/maxgfr/neoteny/pull/51) and pins 0.19.1 since
+  [issue #60](https://github.com/maxgfr/neoteny/issues/60) (no change to the API the page uses;
+  CI's web job, gate PW and the demo-session replay pass with it). It still hands webslm the f32 export (119.6 MB, against 32.7 MB for the
   Q8_0 file), so what it downloads has not changed. Loading the Q8_0 GGUF through webslm's new
   reader needs page code and a new PW reading; that is not done.
 - Not measured: Safari, a 2020-class x86 laptop, a night in the browser.
