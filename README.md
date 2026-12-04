@@ -17,7 +17,8 @@ rule on a clean null (0.694), Poucet reads **82.8%** of questions about facts it
 registered, read on the top 4 pebbles with no threshold: 84.4%). The pre-registered fold gate G1
 failed. One night with canon replay at a = ½ keeps canon, but canon still erodes over several
 nights. Whether earned relief is the better choice of what to fold is not separated under the
-registered rule. The report classes every negative as touching the idea, a setting never
+registered rule, nor in pilot v3, pre-registered at equal canon spend (issue #54,
+[`docs/PILOT.md`](docs/PILOT.md)). The report classes every negative as touching the idea, a setting never
 explored, or a measurement artefact (issues #47 and #48).
 
 The authoritative specification is [`docs/SPEC.md`](docs/SPEC.md). Implementation notes on the
@@ -79,3 +80,14 @@ the page.
 Code: Apache-2.0. Generated data: see `docs/DATA.md` and the dataset
 [`maxgfr/neoteny-world`](https://huggingface.co/datasets/maxgfr/neoteny-world) (revision
 `47c3508f6a1986857c3056fc747aad31641496da`).
+
+## Hugging Face
+
+- Collection: [`maxgfr/neoteny`](https://huggingface.co/collections/maxgfr/neoteny-6b12fef5515611af368a47da),
+  everything below in one place.
+- Models: [`maxgfr/poucet`](https://huggingface.co/maxgfr/poucet) (the canonical, pre-registered
+  base) and [`maxgfr/poucet-demo`](https://huggingface.co/maxgfr/poucet-demo) (the demo build).
+- Dataset: [`maxgfr/neoteny-world`](https://huggingface.co/datasets/maxgfr/neoteny-world).
+- Space: [`maxgfr/poucet`](https://huggingface.co/spaces/maxgfr/poucet) (the browser demo).
+- Runs: the public bucket [`maxgfr/neoteny`](https://huggingface.co/buckets/maxgfr/neoteny)
+  (`hf://buckets/maxgfr/neoteny/`), where every `runs/…` path of the docs lives.

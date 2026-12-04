@@ -30,7 +30,7 @@ night-8 comparisons under the registered pilot rule (the report's paired bootstr
 Only numpy and the standard library.
 
     uv run --no-project --with numpy python scripts/pilot_frontier.py --report <runs/pilot-v3/report.json> \\
-        --out docs/pilot/v3.json
+        --out docs/pilot/v3.json --svg docs/pilot/frontier-v3.svg
 """
 
 from __future__ import annotations
@@ -237,10 +237,80 @@ def read_report(rep: dict, cost: float = COST, sensitivity=SENSITIVITY, n_boot: 
             "secondary": {s: secondary(rep["readings"][s]) for s in seeds}}
 
 
+def svg(res: dict, path: Path) -> None:
+    """The frontiers of `read_report`'s result as small multiples, one panel per seed: canon cost (x)
+    against RET closed EM (y), every evaluation night from night 0 (the style of
+    `scripts/pilot_canon.py`'s figure for the earlier pilots)."""
+    colors = {"A": "#257de0", "A-u": "#8e44ad", "B'": "#00b894", "C": "#f2a600"}
+    marks = {"A": "circle", "A-u": "square", "B'": "diamond", "C": "triangle"}
+    names = {"A": "A (earned relief)", "A-u": "A-u (A's selection, uniform dose)", "B'": "B′ (recurrence)",
+             "C": "C (random)"}
+    seeds, arms = res["seeds"], [a for a in res["arms"] if a in colors]
+    fr = [res["readings"][s]["frontier"][a] for s in seeds for a in arms]
+    xmin = min(-2.0, min(min(f["cost"]) for f in fr))
+    xmax = max(16.0, max(max(f["cost"]) for f in fr))
+    ymax = max(18.0, max(max(f["ret"]) for f in fr))
+    pw, ph, ml, mt, gx = 380, 260, 60, 60, 70
+    W, H = ml + len(seeds) * pw + (len(seeds) - 1) * gx + 40, mt + 20 + ph + 90
+    c0 = res["cost"]
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" '
+           'font-family="system-ui, sans-serif" font-size="12">',
+           f'<rect width="{W}" height="{H}" fill="#ffffff"/>',
+           '<text x="20" y="24" font-size="15" fill="#191919">Pilot v3: RET closed-book EM against cumulative canon cost, '
+           'every night 0 (gestation) to 8</text>',
+           f'<text x="20" y="42" fill="#666666">Canon cost: canon EM of the gestation checkpoint minus the arm\'s, '
+           f'{res["readings"][seeds[0]]["canon_facts"]} facts (points). Dashed line: {c0:g} points, fixed in advance.</text>']
+
+    def mark(kind, x, y, c, title=""):
+        tip = f"<title>{title}</title>" if title else ""
+        if kind == "circle":
+            return f'<circle cx="{x:.1f}" cy="{y:.1f}" r="4.5" fill="{c}" stroke="#ffffff" stroke-width="2">{tip}</circle>'
+        if kind == "square":
+            return (f'<rect x="{x - 4:.1f}" y="{y - 4:.1f}" width="8" height="8" rx="1" fill="{c}" stroke="#ffffff" '
+                    f'stroke-width="2">{tip}</rect>')
+        if kind == "diamond":
+            d = f"M{x:.1f} {y - 5.5:.1f} L{x + 5.5:.1f} {y:.1f} L{x:.1f} {y + 5.5:.1f} L{x - 5.5:.1f} {y:.1f} Z"
+        else:
+            d = f"M{x:.1f} {y - 5.5:.1f} L{x + 5.5:.1f} {y + 4.5:.1f} L{x - 5.5:.1f} {y + 4.5:.1f} Z"
+        return f'<path d="{d}" fill="{c}" stroke="#ffffff" stroke-width="2">{tip}</path>'
+
+    for col, s in enumerate(seeds):
+        x0, y0 = ml + col * (pw + gx), mt + 20
+        sx = lambda v: x0 + (v - xmin) / (xmax - xmin) * pw  # noqa: E731
+        sy = lambda v: y0 + ph - v / ymax * ph  # noqa: E731
+        out.append(f'<text x="{x0}" y="{y0 - 8}" fill="#191919">{s.replace("seed", "seed ")}</text>')
+        for v in range(0, int(ymax) + 1, 5):
+            out.append(f'<line x1="{x0}" x2="{x0 + pw}" y1="{sy(v):.1f}" y2="{sy(v):.1f}" stroke="#e5e5e5"/>')
+            out.append(f'<text x="{x0 - 6}" y="{sy(v) + 4:.1f}" text-anchor="end" fill="#666666">{v}%</text>')
+        for v in range(0, int(xmax) + 1, 5):
+            out.append(f'<text x="{sx(v):.1f}" y="{y0 + ph + 16}" text-anchor="middle" fill="#666666">{v}</text>')
+        out.append(f'<line x1="{sx(c0):.1f}" x2="{sx(c0):.1f}" y1="{y0}" y2="{y0 + ph}" stroke="#999999" '
+                   'stroke-dasharray="4 3"/>')
+        out.append(f'<line x1="{x0}" x2="{x0 + pw}" y1="{y0 + ph}" y2="{y0 + ph}" stroke="#999999"/>')
+        out.append(f'<text x="{x0 + pw / 2}" y="{y0 + ph + 34}" text-anchor="middle" fill="#666666">canon cost (points)</text>')
+        nights = res["readings"][s]["nights"]
+        for a in arms:
+            f = res["readings"][s]["frontier"][a]
+            pts = " ".join(f"{sx(c):.1f},{sy(r):.1f}" for c, r in zip(f["cost"], f["ret"]))
+            out.append(f'<polyline points="{pts}" fill="none" stroke="{colors[a]}" stroke-width="2" '
+                       f'stroke-linejoin="round"><title>{names[a]}</title></polyline>')
+            for n, c, r in zip(nights, f["cost"], f["ret"]):
+                out.append(mark(marks[a], sx(c), sy(r), colors[a], f"{names[a]}, night {n}: cost {c:.1f}, RET {r:.1f}%"))
+    lx = ml
+    for a in arms:
+        out.append(mark(marks[a], lx, H - 22, colors[a]))
+        out.append(f'<text x="{lx + 10}" y="{H - 18}" fill="#191919">{names[a]}</text>')
+        lx += 130 if a != "A-u" else 230
+    out.append("</svg>")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(out) + "\n")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--report", required=True, help="the pilot's report.json (jobs/pilot_x_report.py)")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--svg", default=None, help="also draw the frontiers, one panel per seed")
     ap.add_argument("--cost", type=float, default=COST, help="canon cost of the primary reading, points (fixed: 6)")
     ap.add_argument("--sensitivity", type=float, nargs="*", default=list(SENSITIVITY))
     ap.add_argument("--boot", type=int, default=N_BOOT)
@@ -248,6 +318,8 @@ def main() -> None:
     res = read_report(json.loads(Path(a.report).read_text()), a.cost, a.sensitivity, a.boot)
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(res, indent=1) + "\n")
+    if a.svg:
+        svg(res, Path(a.svg))
     for k, v in res["rule"].items():
         print(f"canon cost {k}:", json.dumps({x: v[x] for x in ("hypothesis", "dose", "against_random")}))
     print(f"night {res['night']['night']}:", json.dumps({x: res["night"][x] for x in ("hypothesis", "dose", "against_random")}))

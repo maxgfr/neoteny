@@ -57,4 +57,11 @@ Final report: [`docs/REPORT.md`](https://github.com/maxgfr/neoteny/blob/main/doc
 redo every step: [`REPRODUCE.md`](https://github.com/maxgfr/neoteny/blob/main/REPRODUCE.md).
 Write-ups: [`docs/M6.md`](https://github.com/maxgfr/neoteny/blob/main/docs/M6.md) (the page and its
 gates) and [`docs/DEMO-BUILD.md`](https://github.com/maxgfr/neoteny/blob/main/docs/DEMO-BUILD.md)
-(the demo build). Code and weights: Apache-2.0.
+(the demo build). Runs: the public bucket
+[`maxgfr/neoteny`](https://huggingface.co/buckets/maxgfr/neoteny). Everything in one place: the
+collection [`maxgfr/neoteny`](https://huggingface.co/collections/maxgfr/neoteny-6b12fef5515611af368a47da).
+Code and weights: Apache-2.0.
+
+**Status.** The project is closed; its last experiment, pilot v3 (issue #54), was run on
+2026-12-04 and is reported in [`docs/PILOT.md`](https://github.com/maxgfr/neoteny/blob/main/docs/PILOT.md).
+The page is unchanged by it.
