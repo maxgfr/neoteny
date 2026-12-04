@@ -831,8 +831,31 @@ and REV 3 and 35; B′ REDUNDANT 4, BOILER 1 and REV 12 and 13; C REDUNDANT 44 a
 - **v2's arms are not reproduced number for number.** A, B′ and C run v2's configuration, but their
   night-8 readings differ from v2's: A on seed 0 has no night rejected here and reaches 16.6% at a
   cost of 15.0 points (v2: 2 nights rejected, 11.2% at 6.5); A on seed 1 15.0% at 13.5 (v2: 15.2% at
-  11.5); B′ 8.1% and 7.2% (v2: 9.0% and 7.7%); C 10.6% and 8.6% (v2: 11.1% and 7.9%). Why the
-  lineages diverge was not looked into.
+  11.5); B′ 8.1% and 7.2% (v2: 9.0% and 7.7%); C 10.6% and 8.6% (v2: 11.1% and 7.9%).
+- **Why the lineages diverge** (looked into after the run, without a job). The inputs and the night
+  code are the same: the two drivers' arguments differ only in the arms (B → A-u), the evaluation
+  nights (1, 2, 4, 8 → 1–8) and the output folder, and from v2's commit `5d6f39f` to v3's `9dfd787`
+  the night path changed only by a refactor of `closed_em` that returns the same values. On seed 0
+  the divergence shows at night 1: the same shared day pass, A folds the same 2 pebbles, but its
+  commit line search keeps a = 1 in v2 and ½ here. B′ and C keep their night-1 scales; B′'s scale
+  differs from night 2 (½ against 1), and C's records from night 4 (25 pebbles released against 24).
+  A in v2 then had nights 6 and 8 rejected, here none. On seed 1 nights 1–3 commit the same scales
+  in every arm; the first difference is B′'s RET closed EM after night 1 (3.0% against 2.9%, same
+  scale, same folds), then C releasing 16 pebbles in v2 and 17 here after night 2, and the first
+  different scales at night 4 (B′ ½ against ¼, C 1 against ½). The most plausible cause is
+  run-to-run nondeterminism of the night on the GPU: training and generation use CUDA kernels that
+  are not bitwise deterministic, and no deterministic setting is used
+  (`torch.use_deterministic_algorithms`, `torch.backends.cudnn.deterministic` and
+  `CUBLAS_WORKSPACE_CONFIG` appear nowhere in `neoteny/` or `jobs/`; the night only calls
+  `torch.manual_seed(seed · 1000 + night)`). The commit line search amplifies it: it is a threshold,
+  so a tiny numeric difference can tip it to another scale, and from there to another lineage. This
+  was not verified by rerunning a night.
+- **What it means for the reading.** The two night seeds do not capture the run-to-run spread of the
+  night itself. v2 and v3 give one crude replicate of A, B′ and C per seed (night 8, v2 then v3: A
+  11.2% and 16.6% on seed 0, 15.2% and 15.0% on seed 1; B′ 9.0% and 8.1%, 7.7% and 7.2%; C 11.1% and
+  10.6%, 7.9% and 8.6%). The spread between the two runs (A on seed 0: 11.2% at 6.5 points against
+  16.6% at 15.0) is as large as several of the differences between arms above. It is one more
+  reason to read the v3 verdict as *not separated*.
 
 **Spend.** a10g-small at $1.00/h, cpu-upgrade at $0.03/h, cpu-basic at $0.01/h (list prices,
 `docs/REPORT.md`, "Spend"):
@@ -898,7 +921,8 @@ arm):
   A guard therefore does not equalise the spend that the reading measures.
 - A guard changes the night. Rejected nights and smaller scales would change what every arm folds,
   so v3 would no longer be v2's night with the spend priced. The frontier leaves v2's night as it
-  is. A, B′ and C rerun v2's lineages, and the comparison with v2 stays direct.
+  is. A, B′ and C rerun v2's lineages, and the comparison with v2 stays direct. [As run, the
+  lineages diverged from night 1; see "Why the lineages diverge" in the results above.]
 - The guard's own failure mode was seen in #36: once the budget is spent every a fails, and the
   arm stops learning. At equal guard, the reading at night 8 would mostly measure how early each arm
   hits the budget.
