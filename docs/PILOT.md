@@ -715,7 +715,7 @@ recurrence at equal canon spend is not supported by this pilot.
 ### Pilot v3: results
 
 RET closed-book EM (%) at a fixed canon cost, [95% interval], 10,000 bootstrap draws per seed (numpy
-seed 0) over the 400 RET items (probe-weighted) and the 200 canon facts. In brackets after the
+seed 0) over the 400 RET items (probe-weighted) and the 200 canon facts. In parentheses after the
 interval, the share of draws in which the arm reaches the cost, where it is under 99.5%:
 
 | canon cost | seed | A | A-u | B′ | C |
