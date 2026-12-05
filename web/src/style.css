@@ -565,8 +565,11 @@ body:not(.show-all) .detail { display: none; }
 .quick p { margin: 0.3rem 0; }
 .quick-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin: 0.4rem 0; }
 .quick .table-wrap { max-height: 50vh; margin: 0.4rem 0; }
-#quick-table td { overflow-wrap: anywhere; }
-#quick-table td:first-child { min-width: 9rem; }
+/* wide enough that no word is cut; the wrapper scrolls sideways on a narrow column */
+#quick-table { min-width: 46rem; }
+#quick-table td { overflow-wrap: normal; word-break: normal; vertical-align: top; }
+#quick-table td:first-child { min-width: 10rem; }
+#quick-table td:nth-child(6) { min-width: 13rem; }
 #quick-table.own .q-exp,
 #quick-table.own .q-match { display: none; }
 .q-match { white-space: nowrap; }
