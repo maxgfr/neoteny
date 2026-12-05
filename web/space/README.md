@@ -25,6 +25,13 @@ tags:
 
 # Poucet
 
+**How it remembers**, step by step: the interactive explainer
+([maxgfr.github.io/neoteny/explain/](https://maxgfr.github.io/neoteny/explain/), also in this Space
+at [`explain/index.html`](https://maxgfr-poucet.static.hf.space/explain/index.html)). **Paper**: the
+technical report, DOI [10.5281/zenodo.24843308](https://doi.org/10.5281/zenodo.24843308)
+([PDF](https://maxgfr.github.io/neoteny/paper/neoteny-technical-report.pdf)). **Everything in one
+place**: the collection [`maxgfr/neoteny`](https://huggingface.co/collections/maxgfr/neoteny-6b12fef5515611af368a47da).
+
 The browser demo of [neoteny](https://github.com/maxgfr/neoteny): Poucet-30, a 30M-parameter
 language model with an episodic "pebble" memory, running entirely in this browser. Its backbone
 runs in [webslm](https://github.com/maxgfr/webslm); its pebble port, store and ledger run in the
