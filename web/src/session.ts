@@ -100,6 +100,7 @@ export interface ChatMode {
 
 export class Session {
   readonly #text = new Map<string, string>();
+  /** Embeddings of pebble texts, keyed by text: ids restart when a store is restored (reset, import, quick test). */
   readonly #emb = new Map<string, Float64Array>();
   readonly newlineId: number;
 
@@ -176,10 +177,11 @@ export class Session {
     const scored: Addressed[] = [];
     for (const x of this.poucet.pebbles({ liveOnly: true }) as Record<string, unknown>[]) {
       const id = str(x.id);
-      let v = this.#emb.get(id);
+      const text = String(x.text);
+      let v = this.#emb.get(text);
       if (!v) {
-        v = a.embedder.encode(String(x.text));
-        this.#emb.set(id, v);
+        v = a.embedder.encode(text);
+        this.#emb.set(text, v);
       }
       scored.push({ pebble: id, cos: a.embedder.dot(q, v) });
     }
@@ -248,6 +250,7 @@ export class Session {
       unknown: tokens.length === 0 || tokens[0]!.readout === "unknown",
       stop,
       tokensPerSecond: n / Math.max(secs, 1e-9),
+      seconds: secs,
     };
   }
 
@@ -256,12 +259,14 @@ export class Session {
    * project), with memory and, from the same prompt, with the port closed. The running context of
    * the fed lines is kept aside and put back afterwards. Generation never touches the ledger. In
    * chat mode with an address by meaning, `address` is the read set chosen for the question.
+   * `twin: false` (the page's fast mode) skips the answer with the port closed.
    */
   async ask(
     question: string,
     max = MAX_ANSWER_TOKENS,
     onToken?: OnToken,
-  ): Promise<{ open: Answer; closed: Answer; address?: Addressed[] }> {
+    twin = true,
+  ): Promise<{ open: Answer; closed?: Answer; address?: Addressed[] }> {
     const p = this.poucet;
     this.tick();
     this.#text.clear();
@@ -270,6 +275,10 @@ export class Session {
     try {
       await this.resetContext("qa");
       await this.append(p.tokenize(question), "qa");
+      if (!twin) {
+        const open = await this.generate("qa", true, max, onToken, address?.map((x) => x.pebble));
+        return address ? { open, address } : { open };
+      }
       const prompt = p.contextSave();
       await this.bb.fork("qa", "twin");
       const open = await this.generate("qa", true, max, onToken, address?.map((x) => x.pebble));

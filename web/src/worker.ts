@@ -76,6 +76,8 @@ let sess: Session | undefined;
 let emptyStore: Uint8Array | undefined;
 /** The start of a visit of the mode in use (stream: issue #33; chat: issue #38). */
 let cold: ColdStart | undefined;
+/** The visitor's store, kept aside while the quick test runs on a clean memory (nothing is saved meanwhile). */
+let held: Uint8Array | undefined;
 
 const post = (m: WorkerMessage) => self.postMessage(m);
 
@@ -104,8 +106,8 @@ async function feed(text: string, origin: "user" | "world"): Promise<EventReport
   return out;
 }
 
-async function ask(question: string, max: number, reqId: number): Promise<{ open: Answer; closed: Answer; address?: Addressed[] }> {
-  return session().ask(question, max, (lane, token) => post({ kind: "token", id: reqId, lane, token }));
+async function ask(question: string, max: number, twin: boolean, reqId: number): Promise<{ open: Answer; closed?: Answer; address?: Addressed[] }> {
+  return session().ask(question, max, (lane, token) => post({ kind: "token", id: reqId, lane, token }), twin);
 }
 
 // ------------------------------------------------------------------ store and persistence
@@ -125,6 +127,8 @@ function pebbles(reserve: boolean): PebbleView[] {
     r: x.r as number,
     h: x.h as number,
     hits: x.hits as number,
+    recur: x.recur as number,
+    surprise: (x.surprise as number | undefined) ?? NaN,
     ageDays: x.ageDays as number,
     day: x.day as number,
   }));
@@ -154,7 +158,7 @@ interface VisitsFile {
 
 /** Save the store: a temporary copy first, the previous file to `.bak`, then the store. */
 async function save(): Promise<void> {
-  if (!poucet) return;
+  if (!poucet || held) return;
   const bytes = poucet.snapshot();
   await writeFile("store.pbs.tmp", bytes);
   const prev = await readFile("store.pbs");
@@ -176,6 +180,7 @@ async function save(): Promise<void> {
 }
 
 function scheduleSave(): void {
+  if (held) return;
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     saveTimer = undefined;
@@ -199,6 +204,30 @@ async function restoreBytes(bytes: Uint8Array): Promise<void> {
   p.restore(bytes);
   // a fresh store (reset, or a file saved before it held anything) gets the ring prior
   session().seedRing(cold);
+}
+
+/**
+ * The quick test's clean memory. `on`: the pending save is written, the visitor's store is kept
+ * aside in memory, and a fresh visit starts on the empty store, as CI's replay of the examples
+ * (tests/session.node.ts). Saving is off until `off`, which puts the visitor's store back, byte for
+ * byte, and starts a fresh running context (the pebbles are the visitor's; the lines of the test are
+ * not in the context any more).
+ */
+async function scratch(on: boolean): Promise<StoreSummary> {
+  if (on && !held) {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = undefined;
+    await save();
+    held = engine().snapshot();
+    await restoreBytes(emptyStore!);
+    await session().startVisit(cold);
+  } else if (!on && held) {
+    const back = held;
+    await restoreBytes(back);
+    held = undefined;
+    await session().startVisit(cold);
+  }
+  return summary();
 }
 
 async function restoreStore(): Promise<VisitReport> {
@@ -459,7 +488,7 @@ async function handle(req: Request, id: number): Promise<unknown> {
     case "feed":
       return feed(req.text, req.origin ?? "user");
     case "ask":
-      return ask(req.question, req.maxTokens ?? MAX_ANSWER_TOKENS, id);
+      return ask(req.question, req.maxTokens ?? MAX_ANSWER_TOKENS, req.twin ?? true, id);
     case "pebbles":
       return pebbles(!!req.reserve);
     case "pin":
@@ -502,6 +531,8 @@ async function handle(req: Request, id: number): Promise<unknown> {
       if (saveTimer) clearTimeout(saveTimer);
       engine().fillRandomPebbles(req.live, 0, 1);
       return summary();
+    case "scratch":
+      return scratch(req.on);
   }
 }
 

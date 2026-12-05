@@ -683,6 +683,7 @@ impl Poucet {
                 set(&o, "rParent", p.r_parent as f64);
                 set(&o, "hits", p.hits as f64);
                 set(&o, "recur", p.recur as f64);
+                set(&o, "surprise", p.g as f64);
                 set(&o, "idle", p.idle as f64);
                 set(&o, "createdUnix", p.created_unix as f64);
                 set(&o, "day", p.day as f64);

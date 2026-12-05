@@ -14,10 +14,6 @@
         <span class="tagline" data-i18n="brand.tagline"></span>
       </div>
       <div class="top-actions">
-        <label class="lang">
-          <span class="sr-only" data-i18n="lang.label"></span>
-          <select id="lang" data-i18n-label="lang.label"></select>
-        </label>
         <button id="open-settings" class="ghost" type="button" data-i18n="settings.heading"></button>
       </div>
     </header>
@@ -62,6 +58,46 @@
               <span class="chip unknown" data-i18n="readout.unknown"></span>
             </div>
           </div>
+          <p class="detail small muted" data-i18n="legend.more"></p>
+          <div class="toggles">
+            <label class="check"><input id="show-all" type="checkbox" /> <span data-i18n="tools.showAll"></span></label>
+            <label class="check"><input id="fast-mode" type="checkbox" aria-describedby="fast-hint" /> <span data-i18n="tools.fast"></span></label>
+            <span id="fast-hint" class="small muted" data-i18n="tools.fast.hint"></span>
+          </div>
+          <section id="quick" class="quick" aria-labelledby="quick-h">
+            <h3 id="quick-h" data-i18n="quick.heading"></h3>
+            <p id="quick-note" class="small muted"></p>
+            <div class="quick-row">
+              <button id="quick-run" class="primary" type="button" data-i18n="quick.run" hidden></button>
+              <button id="quick-stop" type="button" data-i18n="quick.stop" hidden></button>
+              <span id="quick-progress" class="small muted" role="status" aria-live="polite"></span>
+            </div>
+            <p id="quick-summary" class="small strong" role="status" hidden></p>
+            <p id="quick-fast" class="small muted" data-i18n="quick.fastNote" hidden></p>
+            <div id="quick-results" class="table-wrap" hidden>
+              <table id="quick-table">
+                <caption class="sr-only" data-i18n="quick.heading"></caption>
+                <thead>
+                  <tr>
+                    <th scope="col" data-i18n="quick.col.question"></th>
+                    <th scope="col" class="q-exp" data-i18n="quick.col.expected"></th>
+                    <th scope="col" data-i18n="quick.col.open"></th>
+                    <th scope="col" data-i18n="quick.col.closed"></th>
+                    <th scope="col" class="q-match" data-i18n="quick.col.match"></th>
+                    <th scope="col" data-i18n="quick.col.pebble"></th>
+                    <th scope="col" class="num" data-i18n="quick.col.time"></th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+            <details class="quick-own">
+              <summary data-i18n="quick.own.heading"></summary>
+              <label for="quick-lines" class="small" data-i18n="quick.own.label"></label>
+              <textarea id="quick-lines" rows="5" data-i18n-placeholder="quick.own.placeholder"></textarea>
+              <button id="quick-own-run" type="button" data-i18n="quick.own.run"></button>
+            </details>
+          </section>
           <ol id="transcript" class="transcript" aria-live="polite"></ol>
           <p id="transcript-empty" class="muted" data-i18n="talk.empty"></p>
           <form id="say" class="say">
@@ -96,6 +132,11 @@
                     <th data-i18n="pebbles.col.status"></th>
                     <th class="num" data-i18n="pebbles.col.E"></th>
                     <th class="num" data-i18n="pebbles.col.net"></th>
+                    <th class="num detail" data-i18n="pebbles.col.r"></th>
+                    <th class="num detail" data-i18n="pebbles.col.h"></th>
+                    <th class="num detail" data-i18n="pebbles.col.reads"></th>
+                    <th class="num detail" data-i18n="pebbles.col.recur"></th>
+                    <th class="num detail" data-i18n="pebbles.col.surprise"></th>
                     <th class="num" data-i18n="pebbles.col.age"></th>
                     <th data-i18n="pebbles.col.actions"></th>
                   </tr>

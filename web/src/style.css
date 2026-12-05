@@ -549,3 +549,37 @@ dialog {
 .examples summary { cursor: pointer; }
 .example-list { list-style: none; padding: 0; margin: 0.25rem 0 0.5rem; display: flex; flex-wrap: wrap; gap: 0.35rem; }
 .example-list button { font: inherit; font-size: 0.9em; padding: 0.2rem 0.5rem; border-radius: 0.4rem; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer; text-align: left; }
+
+/* "Show everything": details hidden in the plain view */
+body:not(.show-all) .detail { display: none; }
+.answer .detail { margin: 0.3rem 0 0; font-size: 0.78rem; overflow-wrap: anywhere; }
+.entry > .detail { margin: 0.2rem 0 0; }
+.entry.note .receipt { font-style: italic; }
+.toggles { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 1rem; margin-bottom: 0.6rem; }
+.toggles .check { display: inline-flex; gap: 0.35rem; align-items: center; margin: 0; }
+.check input { accent-color: var(--accent); }
+
+/* the quick test */
+.quick { border: 1px solid var(--line); border-radius: 8px; padding: 0.7rem 0.9rem; margin-bottom: 1rem; }
+.quick h3 { margin: 0 0 0.2rem; }
+.quick p { margin: 0.3rem 0; }
+.quick-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin: 0.4rem 0; }
+.quick .table-wrap { max-height: 50vh; margin: 0.4rem 0; }
+#quick-table td { overflow-wrap: anywhere; }
+#quick-table td:first-child { min-width: 9rem; }
+#quick-table.own .q-exp,
+#quick-table.own .q-match { display: none; }
+.q-match { white-space: nowrap; }
+.q-match .ok { color: var(--memory-ink); font-weight: 650; }
+.q-match .bad { color: var(--danger); font-weight: 650; }
+.block { display: block; }
+.quick-own { margin-top: 0.4rem; }
+.quick-own summary { cursor: pointer; }
+.quick-own label { display: block; margin: 0.4rem 0 0.2rem; }
+.quick-own textarea { width: 100%; font: inherit; padding: 0.5rem 0.7rem; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); resize: vertical; margin-bottom: 0.4rem; }
+input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (max-width: 600px) {
+  .answers { grid-template-columns: 1fr; }
+  .talk-head { flex-wrap: wrap; }
+}

@@ -13,6 +13,7 @@ Scope: a BabyLM-level language model with a memory, not an assistant. Expect BLi
 Nothing to install.
 
 - **The page**: <https://maxgfr.github.io/neoteny/>. Poucet runs in your browser: tell it a fact about your life, ask about it, and see each answer word tinted by where it came from (memory, habit or "does not know yet"), beside the same model with its memory switched off. Everything you type stays in the browser.
+- **The quick test**: on the page, once Poucet is awake, "Run the quick test" tells it every example fact, asks every example question and shows a table of the answers with memory and with the memory off, each checked by exact match, with the pebble read and the time; it runs on a clean memory and puts yours back. "Show everything" reveals the full ledger and what each answer read; "Fast mode" skips the memory-off answer.
 - **The explainer**: [How Poucet remembers](https://maxgfr.github.io/neoteny/explain/), an interactive walk through a pebble, the pointer read and its relief, the ledger and the night, with toy numbers, then what was found.
 - **The Space**: [huggingface.co/spaces/maxgfr/poucet](https://huggingface.co/spaces/maxgfr/poucet), the same files on Hugging Face.
 

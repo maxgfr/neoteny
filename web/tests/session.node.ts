@@ -19,7 +19,11 @@
 //    every statement written) and in chat mode by meaning (`chatMeaning`: every statement written,
 //    the read set of a question chosen by meaning, the same pebbles as the reference), and the
 //    static embedder (src/embed.ts) gives the token ids of the Python reference
-//    (fixtures/embed_tokens.json).
+//    (fixtures/embed_tokens.json);
+// 5. the page's quick test (src/quicktest.ts) on the "Try these" lines, in the default mode: its
+//    scenario is that session, its runner gives the replay's answers (memory on and off; in fast
+//    mode, memory on only), its exact match and summary say every suggested question is right with
+//    memory, and its pure helpers (scenario of typed lines, exact match, read set) behave.
 //
 //   node --experimental-transform-types tests/session.node.ts --pkg ../target/wasm-pkg/node \
 //     --webslm ../target/webslm --models DIR [--runtimes engine,webslm,webslm:f32,webslm:q8:f32] [--out FILE]
@@ -38,6 +42,7 @@ import { EngineBackbone, WebslmBackbone, type Backbone, type WebslmModule } from
 import type { Answer, Mode, Readout } from "../src/protocol.ts";
 import { StaticEmbedder } from "../src/embed.ts";
 import { type ChatMode, decide, MAX_ANSWER_TOKENS, newCut, Session, type Stop } from "../src/session.ts";
+import { examplesScenario, matches, normaliseAnswer, parseScenario, readSet, runQuickTest, summarise } from "../src/quicktest.ts";
 
 type PoucetWeb = typeof import("@poucet/web");
 
@@ -164,21 +169,27 @@ interface Ref {
   expected?: string | null;
 }
 
-const norm = (s: string) =>
-  s.split("\n")[0]!.trim().replace(/[.,;:!?]+$/, "").trim().split(/\s+/).filter(Boolean).join(" ").toLowerCase();
+const norm = normaliseAnswer;
 const show = (a: Answer) => (a.unknown ? "does not know yet" : a.text.trim());
 
-/** One fresh visit, as the page: the Worker's init (gates, clock, `<|bos|>`), then each line. */
-async function replay(runtime: string, lines: string[], mode: Mode): Promise<Record<string, unknown>[]> {
+/** A fresh visit, as the page: the Worker's init (gates, clock, `<|bos|>`); `next` moves the clock
+ * on by one line. */
+async function visit(runtime: string, mode: Mode): Promise<{ s: Session; next: () => void }> {
   const { poucet, bb } = await start(runtime);
   poucet.setGates(gates);
   let clock = reference.clock as number;
   const s = new Session(poucet, bb, () => poucet.setClock(clock), chatModes[mode]);
   s.tick();
   await s.startVisit(mode === "stream" ? manifest.coldStart : chatBlocks[mode].block!.coldStart);
+  return { s, next: () => void (clock += reference.clock_step as number) };
+}
+
+/** One fresh visit, then each line. */
+async function replay(runtime: string, lines: string[], mode: Mode): Promise<Record<string, unknown>[]> {
+  const { s, next } = await visit(runtime, mode);
   const out: Record<string, unknown>[] = [];
   for (const line of lines) {
-    clock += reference.clock_step as number;
+    next();
     if (line.endsWith("?")) {
       const { open, closed, address } = await s.ask(line);
       out.push({ line, open, closed, address });
@@ -210,11 +221,14 @@ for (const [mode, { block, ref }] of Object.entries(chatBlocks) as [Mode, { bloc
   if (block) modes.push({ mode, sessions: reference[ref].sessions });
 
 const runs = modes.flatMap((m) => Object.entries(sessions).map(([name, lines]) => ({ ...m, name, lines })));
+/** The replay of the "Try these" session in the default mode, by runtime (checked by section 5). */
+const replayed: Record<string, Record<string, unknown>[]> = {};
 
 for (const runtime of runtimes) {
   for (const { mode, sessions: refs, name, lines } of runs) {
     const t0 = performance.now();
     const got = await replay(runtime, lines, mode);
+    if (name === "examples_together" && mode === defaultMode) replayed[runtime] = got;
     const ref = refs[name]!;
     check(
       JSON.stringify(ref.map((x) => x.line)) === JSON.stringify(lines),
@@ -262,6 +276,89 @@ for (const runtime of runtimes) {
     report[`${runtime}/${mode}/${name}`] = rows;
     console.log(`${runtime} ${mode} ${name} (${((performance.now() - t0) / 1000).toFixed(1)} s)`);
     for (const row of rows) console.log("  " + JSON.stringify(row));
+  }
+}
+
+// ------------------------------------------------------------------ 5. the quick test
+
+const scenario = examplesScenario(examples);
+check(
+  JSON.stringify(scenario.map((x) => x.line)) === JSON.stringify(sessions.examples_together) &&
+    scenario.every((x) => x.ask === examples.questions.includes(x.line)) &&
+    scenario.filter((x) => x.ask).every((x) => x.expected === examples.expected[x.line]),
+  "quick test: its scenario is not the \"Try these\" session of public/examples.json",
+);
+check(
+  JSON.stringify(parseScenario(`  ${sessions.examples_together.join("\n\n")}\n`)) ===
+    JSON.stringify(scenario.map(({ line, ask }) => ({ line, ask }))),
+  "quick test: typed lines are not read as the Talk box reads them",
+);
+const fake = (text: string, unknown = false): Answer => ({
+  tokens: [], text, unknown, stop: "newline", tokensPerSecond: 0, seconds: 0,
+});
+check(
+  normaliseAnswer(" Mandarin  Chinese.\nmore") === "mandarin chinese" && matches(fake("an Auto shop!"), "an auto shop") &&
+    !matches(fake("auto shop"), "an auto shop") && matches(fake("", true), null) && !matches(fake("Paul"), null) &&
+    !matches(fake("32", true), "32"),
+  "quick test: exact match differs from neoteny.data.episodes.normalise_answer",
+);
+const traced: Answer = {
+  ...fake("mom basa"),
+  tokens: [
+    { id: 1, text: " mom", pOpen: 0, pClosed: 0, memoryMass: 1, readout: "memory", sources: [{ pebble: "4", mass: 0.75, text: "trip " }, { pebble: "2", mass: 0.25, text: "owl" }] },
+    { id: 2, text: "basa", pOpen: 0, pClosed: 0, memoryMass: 1, readout: "memory", sources: [{ pebble: "4", mass: 1, text: "trip " }] },
+  ],
+};
+check(
+  JSON.stringify(readSet(traced)) === JSON.stringify([{ pebble: "4", text: "trip", weight: 0.875 }, { pebble: "2", text: "owl", weight: 0.125 }]),
+  `quick test: read set ${JSON.stringify(readSet(traced))}`,
+);
+
+const idsOf = (a: unknown) => (a ? JSON.stringify((a as Answer).tokens.map((t) => t.id)) : "none");
+for (const runtime of runtimes) {
+  const ref = replayed[runtime];
+  if (!ref) continue;
+  const asked = ref.filter((x) => x.open !== undefined);
+  const wrote = ref.reduce((n, x) => n + ((x.wrote as number | undefined) ?? 0), 0);
+  for (const twin of [true, false]) {
+    const t0 = performance.now();
+    const where = `${runtime} quick test${twin ? "" : " (fast mode)"}`;
+    const { s, next } = await visit(runtime, defaultMode);
+    const q = await runQuickTest(
+      scenario,
+      {
+        feed: (line) => {
+          next();
+          return s.feed(`${line}\n`, "user");
+        },
+        ask: (line, tw) => {
+          next();
+          return s.ask(line, MAX_ANSWER_TOKENS, undefined, tw);
+        },
+      },
+      { twin },
+    );
+    check(q.done === scenario.length && q.rows.length === asked.length, `${where}: ran ${q.done} lines, asked ${q.rows.length}`);
+    q.rows.forEach((row, i) => {
+      const r = asked[i]!;
+      check(row.line === r.line && idsOf(row.open) === idsOf(r.open), `${where} "${row.line}": answer with memory ${idsOf(row.open)}, replay ${idsOf(r.open)}`);
+      check(
+        twin ? idsOf(row.closed) === idsOf(r.closed) : row.closed === undefined,
+        `${where} "${row.line}": memory-off answer ${idsOf(row.closed)}, replay ${twin ? idsOf(r.closed) : "none"}`,
+      );
+    });
+    const sum = summarise(q);
+    check(
+      sum.checked === examples.questions.length && sum.rightOpen === sum.checked,
+      `${where}: ${sum.rightOpen}/${sum.checked} right with memory, every suggested question passes in the replay`,
+    );
+    check(twin === (sum.rightClosed !== undefined), `${where}: memory-off score ${sum.rightClosed}`);
+    check(sum.wrote === wrote && sum.tokensPerSecond > 0, `${where}: ${sum.wrote} pebbles written (replay ${wrote}), ${sum.tokensPerSecond} tokens/s`);
+    report[`${runtime}/quick-test${twin ? "" : "-fast"}`] = sum;
+    console.log(
+      `${where} (${((performance.now() - t0) / 1000).toFixed(1)} s): with memory ${sum.rightOpen}/${sum.checked}, ` +
+        `memory off ${sum.rightClosed ?? "—"}/${sum.checked}, ${sum.wrote} pebbles, ${sum.tokensPerSecond.toFixed(0)} tokens/s`,
+    );
   }
 }
 
