@@ -289,7 +289,7 @@ check(
   "quick test: its scenario is not the \"Try these\" session of public/examples.json",
 );
 check(
-  JSON.stringify(parseScenario(`  ${sessions.examples_together.join("\n\n")}\n`)) ===
+  JSON.stringify(parseScenario(`  ${sessions.examples_together!.join("\n\n")}\n`)) ===
     JSON.stringify(scenario.map(({ line, ask }) => ({ line, ask }))),
   "quick test: typed lines are not read as the Talk box reads them",
 );
