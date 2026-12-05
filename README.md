@@ -22,12 +22,12 @@ The page's backbone runs in [webslm](https://github.com/maxgfr/webslm) (npm pack
 
 The project is finished, as of 4–5 December 2026: its last experiment, pilot v3, ran on 4 December, and the technical report was published with its DOI. There will be no more training. Every number below is copied from [`docs/REPORT.md`](docs/REPORT.md).
 
-- **Reading works.** The pre-registered reading gate G0 passes: **84.4%** open-book exact match on held-out question frames with a store of 2,048 pebbles (bound ≥ 70%), and **82.8%** through the day path the page runs.
+- **Reading works.** The pre-registered reading gate G0 passes: **84.4%** open-book exact match on held-out question frames with a store of 2,048 pebbles (bound ≥ 70%), and **82.8%** through the day path (the page's reading code, run in Python) at the clean threshold τ_open = 0.694. The page itself runs a demo build, `maxgfr/poucet-demo`, with its own constants.
 - **The store-off model is worse than a twin without a store.** G0t fails: perplexity ratio 2.43 against a no-store twin (bound 1.05); 1.11 when read with raw windows, still above the bound.
 - **Folding at night fails as pre-registered.** G1: one night folds facts (up to 84.0% closed-book exact match on 256 new facts), but each of the 24 configurations loses 8.5 to 70.5 points of canon (bound 3). The pre-registered pilot (M5) and experiment 1 (M7) were therefore never run.
-- **One night can hold, several cannot.** Outside the pre-registration, one night at a = ½ with canon replay reaches 55.1% closed-book exact match for −1.5 points of canon. Over several nights canon erodes in every configuration tried: −6.5 points over five nights (M5a), 4.5 to 15.0 points by night 8 in every arm of the issue #42 pilot.
-- **Earned relief is not shown to choose better.** Pilot v3, pre-registered at equal canon spend: earned relief (A) against recurrence (B′) is not separated, +4.1 [+1.5, +8.5] and −0.8 [−2.6, +6.2] points on the two seeds. Only A-u (A's selection with a uniform dose) is ahead of random, +5.6 and +7.0: a hint, not a result.
-- **The browser page works.** Browser gates W1, W3, W4 and W5 pass (W2 deferred: no night on the page); 328–526 tokens/s on the CPU and 401–489 on WebGPU on the owner's Mac.
+- **One night can hold, several cannot.** The night trains on *pool views* of each selected pebble (template renderings of its fact), not on the pebble's stored text. Outside the pre-registration, one night at a = ½ with canon replay reaches 55.1% closed-book exact match for −1.5 points of canon: the best of 7 exploratory configurations, picked on the same readings it is reported on; on fresh facts M5a reads 54.3–60.9% on 2 seeds. Over several nights canon erodes in every configuration tried: −6.5 points over five nights (M5a), 4.5 to 15.0 points by night 8 in every arm of the issue #42 pilot.
+- **Earned relief is not shown to choose better.** Pilot v3, pre-registered at equal canon spend: earned relief (A) against recurrence (B′) is not separated, +4.1 [+1.5, +8.5] and −0.8 [−2.6, +6.2] points on the two seeds. A-u (A's selection with a uniform dose) is ahead of recurrence (+3.9 and +5.8) and of random C (+5.6 and +7.0); every other registered pair is not separated. A hint, not a result: two seeds, one base, and on seed 0 A-u had 4 of its 8 nights rejected. Pilot v3's reruns of v2's arms did not reproduce: the night is not bitwise reproducible on the GPU (nondeterminism suspected, not verified).
+- **The browser page runs.** Browser gates W1, W4 and W5 pass; W3 passes its one fixture visit but fails 26 of 30 other dev visits of the same shape, so its pass does not generalise; W2 is deferred (no night on the page). Speed: 328–526 tokens/s on the CPU and 401–489 on WebGPU (Apple M5, headless Chromium, one thread on the CPU; [`docs/M6.md`](docs/M6.md) §3).
 - **Cost.** $21.34 of Hugging Face Jobs at list price (227 jobs); the budget was $20, raised to $30 before pilot v3. The synthetic data comes from GLM 5.3 flash only, an open-weights model under the MIT licence, run on the owner's machine: no training, validation or test item comes from a proprietary model.
 
 The report classes every negative as touching the idea, a setting never explored, or a measurement artefact (issues #47 and #48).
@@ -64,16 +64,16 @@ Pre-registered gates first, then exploratory work outside the pre-registration (
 
 | Gate or test | Result | Verdict | Doc |
 |---|---|---|---|
-| G0: open-book exact match on held-out question frames, store of 2,048 | 84.4% (bound ≥ 70%); 82.8% through the page's day path | passes | [`M2.md`](docs/M2.md) |
+| G0: open-book exact match on held-out question frames, store of 2,048 | 84.4% (bound ≥ 70%); 82.8% through the day path (the page's reading code, in Python, canonical base) at the clean τ_open 0.694 | passes | [`M2.md`](docs/M2.md) |
 | K0b, G0c, G0k | recall@4 100%; canon EM 93.2%; AUC 1.000 | pass | [`M2.md`](docs/M2.md) |
 | G0t: store-off perplexity against a no-store twin | ratio 2.43 (bound 1.05); 1.11 with raw windows | fails | [`M2.md`](docs/M2.md), [`M2-addendum-g0t.md`](docs/M2-addendum-g0t.md) |
 | G1: one night folds facts without erasing canon | up to 84.0% closed-book EM on 256 new facts, but 8.5 to 70.5 points of canon lost (bound 3) | fails | [`M3.md`](docs/M3.md) |
 | K0c smoke (before the hash) | pointer 86.7–89.3% open EM at Poucet-7 (bound 90%) | fails as written | [`M0.md`](docs/M0.md) |
-| One night, canon replay, a = ½ (exploratory, M3b) | 55.1% closed-book EM, canon −1.5 points | passes issue #22's criterion | [`M3b.md`](docs/M3b.md) |
+| One night, canon replay, a = ½ (exploratory, M3b) | 55.1% closed-book EM, canon −1.5 points: the best of 7 configurations, picked on its own readings; M5a on fresh facts 54.3–60.9% (2 seeds) | passes issue #22's criterion | [`M3b.md`](docs/M3b.md), [`M5a.md`](docs/M5a.md) |
 | Several nights (exploratory, M5a and #36) | canon 97.0% → 90.5% over five nights; best #36 variant −6.5 points after 8 nights | canon erodes | [`M5a.md`](docs/M5a.md), [`NIGHTS.md`](docs/NIGHTS.md) |
 | Earned relief against recurrence, pilot v2 (exploratory) | A − B′ +2.2 [−0.2, +4.6] on seed 0 | not separated | [`PILOT.md`](docs/PILOT.md) |
-| Earned relief against recurrence at equal canon spend, pilot v3 (`prereg/prereg-v3.md`) | A − B′ +4.1 [+1.5, +8.5] and −0.8 [−2.6, +6.2] at 6 points of canon; A-u ahead of random C, +5.6 and +7.0 | not separated | [`PILOT.md`](docs/PILOT.md) |
-| Browser gates W1, W3, W4, W5 (exploratory) | W4: 328–526 tokens/s on the CPU, 401–489 on WebGPU; W2 deferred | pass | [`M6.md`](docs/M6.md) |
+| Earned relief against recurrence at equal canon spend, pilot v3 (`prereg/prereg-v3.md`) | A − B′ +4.1 [+1.5, +8.5] and −0.8 [−2.6, +6.2] at 6 points of canon; A-u ahead of B′ (+3.9, +5.8) and of random C (+5.6, +7.0), with 4 of 8 nights rejected on seed 0; reruns of v2's arms did not reproduce | not separated | [`PILOT.md`](docs/PILOT.md) |
+| Browser gates W1, W3, W4, W5 (exploratory) | W4: 328–526 tokens/s on the CPU, 401–489 on WebGPU (Apple M5, headless Chromium); W3 passes its one fixture visit but fails 26 of 30 other dev visits; W2 deferred | W1, W4, W5 pass; W3 passes on its fixture only | [`M6.md`](docs/M6.md), [`DEMO-BUILD.md`](docs/DEMO-BUILD.md) §11 |
 | Demo build `maxgfr/poucet-demo` (exploratory) | visitor test 41.8% (base 0.2%); `stream` mode 42.0% | ships as the page's default | [`DEMO-BUILD.md`](docs/DEMO-BUILD.md) |
 
 ## Reproduce
