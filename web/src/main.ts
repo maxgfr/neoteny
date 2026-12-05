@@ -2,7 +2,7 @@
 // the one Worker (src/worker.ts); this file renders and forwards.
 
 import "./style.css";
-import { type Key, LANGUAGES, formatBytes, formatDuration, formatNumber, initialLanguage, setLanguage, t } from "./i18n";
+import { type Key, applyStrings, formatBytes, formatDuration, formatNumber, t } from "./i18n";
 import type {
   Addressed,
   Answer,
@@ -19,6 +19,7 @@ import type {
   TokenTrace,
   WorkerMessage,
 } from "./protocol";
+import { type Examples, type QuickResult, type Step, examplesScenario, parseScenario, readSet, runQuickTest, summarise } from "./quicktest";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const params = new URLSearchParams(location.search);
@@ -67,6 +68,13 @@ const DEVICE_KEY = "poucet.device";
 const STARTED_KEY = "poucet.started";
 const EXPLORATORY_KEY = "poucet.exploratory.habit";
 const MODEL_KEY = "poucet.model";
+const SHOW_ALL_KEY = "poucet.showAll";
+const FAST_KEY = "poucet.fast";
+
+/** "Show everything": the detailed view (reserve, the full ledger, read sets, timings). */
+const showAll = () => localStorage.getItem(SHOW_ALL_KEY) === "1";
+/** Fast mode: no memory-cut twin answer. */
+const fastMode = () => localStorage.getItem(FAST_KEY) === "1";
 
 /**
  * Model source: `demo` (default) is the demo build of issue #24 (maxgfr/poucet-demo, exploratory,
@@ -104,6 +112,11 @@ function testGates(): Record<string, number> | undefined {
 let ready: ReadyInfo | undefined;
 let lastStore: StoreSummary | undefined;
 let showReserve = false;
+let examples: Examples | undefined;
+/** The quick test: running, a stop asked, and its last result (re-rendered when the view changes). */
+let testing = false;
+let stopAsked = false;
+let lastQuick: QuickResult | undefined;
 
 // ------------------------------------------------------------------ rendering helpers
 
@@ -190,6 +203,20 @@ function finishAnswer(box: HTMLDivElement, body: HTMLSpanElement, a: Answer): vo
   box.dataset.ids = a.tokens.map((x) => x.id).join(",");
   const sp = el("span", "speed", t("talk.speed", { rate: formatNumber(a.tokensPerSecond, 0) }));
   box.insertBefore(sp, box.firstChild);
+  // shown with "Show everything": what the pointer read, and the time of the answer
+  const reads = readSet(a);
+  const d = el("p", "detail small muted");
+  d.textContent = `${
+    reads.length
+      ? t("detail.reads", { list: reads.map((r) => `#${r.pebble} ${formatNumber(r.weight, 2)} "${r.text}"`).join(" · ") })
+      : t("detail.noReads")
+  } · ${t("detail.time", { s: formatNumber(a.seconds, 2) })}`;
+  box.append(d);
+}
+
+function skippedAnswer(box: HTMLDivElement, body: HTMLSpanElement): void {
+  body.replaceChildren(el("span", "muted", t("talk.skipped")));
+  box.dataset.skipped = "true";
 }
 
 // ------------------------------------------------------------------ talk
@@ -220,7 +247,7 @@ async function feedLine(line: string): Promise<EventReport[]> {
   return reports;
 }
 
-async function askLine(q: string): Promise<{ open: Answer; closed: Answer }> {
+async function askLine(q: string, twin = !fastMode()): Promise<{ open: Answer; closed?: Answer; address?: Addressed[] }> {
   const li = el("li", "entry");
   li.dataset.kind = "asked";
   const p = el("p", "said");
@@ -231,15 +258,21 @@ async function askLine(q: string): Promise<{ open: Answer; closed: Answer }> {
   answers.append(open.box, closed.box);
   li.append(p, answers);
   addEntry(li);
-  const res = await request<{ open: Answer; closed: Answer; address?: Addressed[] }>(
-    { type: "ask", question: q },
+  const res = await request<{ open: Answer; closed?: Answer; address?: Addressed[] }>(
+    { type: "ask", question: q, twin },
     {
       onToken: (lane, tr) => (lane === "open" ? open : closed).body.append(tokenSpan(tr)),
     },
   );
   finishAnswer(open.box, open.body, res.open);
-  finishAnswer(closed.box, closed.body, res.closed);
-  if (res.address) li.dataset.address = res.address.map((x) => x.pebble).join(",");
+  if (res.closed) finishAnswer(closed.box, closed.body, res.closed);
+  else skippedAnswer(closed.box, closed.body);
+  if (res.address) {
+    li.dataset.address = res.address.map((x) => x.pebble).join(",");
+    li.append(
+      el("p", "detail small muted", t("detail.address", { list: res.address.map((x) => `#${x.pebble} ${formatNumber(x.cos, 3)}`).join(" · ") || "—" })),
+    );
+  }
   li.dataset.done = "true";
   return res;
 }
@@ -269,12 +302,13 @@ function addEntry(li: HTMLLIElement): void {
 
 async function refresh(): Promise<void> {
   const [rows, store] = await Promise.all([
-    request<PebbleView[]>({ type: "pebbles", reserve: showReserve }),
+    request<PebbleView[]>({ type: "pebbles", reserve: showReserve || showAll() }),
     request<StoreSummary>({ type: "store" }),
   ]);
   lastStore = store;
   renderPebbles(rows);
   renderLife(store);
+  renderQuickNote();
 }
 
 function renderPebbles(rows: PebbleView[]): void {
@@ -292,12 +326,14 @@ function renderPebbles(rows: PebbleView[]): void {
     const actions = el("td", "actions");
     const pin = el("button", "ghost", p.pinned ? t("pebbles.unpin") : t("pebbles.pin"));
     pin.type = "button";
+    pin.disabled = testing;
     pin.addEventListener("click", async () => {
       await request({ type: "pin", id: p.id, on: !p.pinned });
       await refresh();
     });
     const forget = el("button", "ghost danger", t("pebbles.forget"));
     forget.type = "button";
+    forget.disabled = testing;
     forget.addEventListener("click", async () => {
       if (!confirm(t("pebbles.forget.confirm", { id: p.id }))) return;
       await request({ type: "forget", id: p.id });
@@ -310,6 +346,12 @@ function renderPebbles(rows: PebbleView[]): void {
       status,
       el("td", "num", formatNumber(p.E, 1)),
       el("td", "num", String(p.r - p.h)),
+      // the full ledger, shown with "Show everything"
+      el("td", "num detail", String(p.r)),
+      el("td", "num detail", String(p.h)),
+      el("td", "num detail", String(p.hits)),
+      el("td", "num detail", String(p.recur)),
+      el("td", "num detail", Number.isFinite(p.surprise) ? formatNumber(p.surprise, 1) : "—"),
       el("td", "num", t("pebbles.age.days", { n: p.ageDays })),
       actions,
     );
@@ -352,7 +394,9 @@ async function renderExamples(): Promise<void> {
   try {
     const r = await fetch(new URL("examples.json", document.baseURI).href);
     if (!r.ok) return;
-    const ex = (await r.json()) as { facts: string[]; questions: string[] };
+    const ex = (await r.json()) as Examples;
+    examples = ex;
+    $("quick-run").hidden = false;
     const fill = (id: string, lines: string[]) => {
       const ul = $(id);
       ul.replaceChildren();
@@ -431,6 +475,138 @@ function renderFooter(info: ReadyInfo): void {
   document.body.dataset.backend = info.backend;
 }
 
+// ------------------------------------------------------------------ quick test
+
+/** The controls that would act on the visitor's memory, off while the test runs on a clean one. */
+function setTesting(on: boolean): void {
+  testing = on;
+  document.body.dataset.testing = String(on);
+  for (const id of ["send", "quick-run", "quick-own-run", "reset", "export"]) $<HTMLButtonElement>(id).disabled = on;
+  $<HTMLInputElement>("import").disabled = on;
+  $("quick-stop").hidden = !on;
+  $<HTMLButtonElement>("quick-stop").disabled = false;
+}
+
+function noteEntry(text: string): void {
+  const li = el("li", "entry note");
+  li.dataset.kind = "note";
+  li.append(el("p", "receipt", text));
+  addEntry(li);
+}
+
+/**
+ * Run a scenario as the visitor would type it, on a clean memory: the worker keeps the visitor's
+ * store aside (nothing is saved meanwhile), starts a fresh visit on an empty store, and puts the
+ * visitor's store back at the end, even after an error or a stop.
+ */
+async function quickTest(steps: Step[]): Promise<void> {
+  if (testing || !steps.length) return;
+  setTesting(true);
+  stopAsked = false;
+  lastQuick = undefined;
+  renderQuick();
+  const twin = !fastMode();
+  const progress = $("quick-progress");
+  progress.textContent = t("quick.progress", { done: 0, total: steps.length });
+  noteEntry(t("quick.started"));
+  try {
+    await request({ type: "scratch", on: true });
+    await refresh();
+    lastQuick = await runQuickTest(
+      steps,
+      { feed: (line) => feedLine(line), ask: (line, tw) => askLine(line, tw) },
+      {
+        twin,
+        stopped: () => stopAsked,
+        onStep: (r) => {
+          lastQuick = r;
+          progress.textContent = t("quick.progress", { done: r.done, total: r.total });
+          renderQuick();
+          void refresh();
+        },
+      },
+    );
+    progress.textContent =
+      lastQuick.done < lastQuick.total ? t("quick.stopped", { done: lastQuick.done, total: lastQuick.total }) : t("quick.done");
+  } catch (e) {
+    progress.textContent = t("error.generic", { error: (e as Error).message });
+  } finally {
+    try {
+      await request({ type: "scratch", on: false });
+      noteEntry(t("quick.restored"));
+    } catch (e) {
+      noteEntry(t("error.generic", { error: (e as Error).message }));
+    }
+    renderQuick();
+    setTesting(false);
+    await refresh();
+  }
+}
+
+function mark(ok: boolean | undefined): HTMLSpanElement {
+  if (ok === undefined) return el("span", "muted", "—");
+  const s = el("span", ok ? "ok" : "bad", ok ? "✓" : "✗");
+  s.title = t(ok ? "quick.right" : "quick.wrong");
+  return s;
+}
+
+function shownAnswer(a: Answer | undefined): string {
+  if (!a) return "—";
+  return a.unknown ? t("talk.unknown") : a.text.trim();
+}
+
+function renderQuick(): void {
+  const r = lastQuick;
+  const table = $("quick-table");
+  const body = table.querySelector("tbody")!;
+  body.replaceChildren();
+  $("quick-results").hidden = !r?.rows.length;
+  $("quick-summary").hidden = !r;
+  $("quick-fast").hidden = !r || r.twin;
+  if (!r) return;
+  // the visitor's own lines have no expected answer: no expected or match column
+  const own = r.rows.every((x) => x.expected === undefined);
+  table.classList.toggle("own", own);
+  for (const x of r.rows) {
+    const tr = el("tr");
+    const top = x.reads[0];
+    const pebble = el("td");
+    if (top) {
+      pebble.append(el("span", undefined, top.text));
+      const meta = [`#${top.pebble}`, t("quick.weight", { w: formatNumber(top.weight, 2) })];
+      if (x.relief !== undefined) meta.push(t("quick.relief", { nats: formatNumber(x.relief, 2) }));
+      pebble.append(el("span", "small muted block", meta.join(" · ")));
+    } else pebble.textContent = "—";
+    const match = el("td", "q-match");
+    match.append(mark(x.okOpen), document.createTextNode(" / "), mark(r.twin ? x.okClosed : undefined));
+    tr.append(
+      el("td", undefined, x.line),
+      el("td", "q-exp", x.expected === undefined ? "" : x.expected === null ? t("talk.unknown") : x.expected),
+      el("td", undefined, shownAnswer(x.open)),
+      el("td", undefined, shownAnswer(x.closed)),
+      match,
+      pebble,
+      el("td", "num", t("quick.seconds", { s: formatNumber(x.seconds, 1) })),
+    );
+    body.append(tr);
+  }
+  const s = summarise(r);
+  const rate = formatNumber(s.tokensPerSecond, 0);
+  $("quick-summary").textContent = own
+    ? t("quick.summary.own", { asked: s.asked, wrote: s.wrote, rate })
+    : t("quick.summary", { open: s.rightOpen, closed: s.rightClosed ?? "—", n: s.checked, wrote: s.wrote, rate });
+}
+
+function renderQuickNote(): void {
+  const empty = !lastStore || lastStore.live + lastStore.reserve === 0;
+  if (!testing) $("quick-note").textContent = t(empty ? "quick.note.empty" : "quick.note");
+}
+
+/** "Show everything": a class on the body reveals every `.detail` element (CSS). */
+function applyShowAll(): void {
+  document.body.classList.toggle("show-all", showAll());
+}
+
 // ------------------------------------------------------------------ start
 
 const PHASES: Record<Progress["phase"], Key> = {
@@ -500,30 +676,34 @@ async function start(): Promise<void> {
   void renderExamples();
   await refresh();
   document.body.dataset.ready = "true";
-  $<HTMLTextAreaElement>("line").focus();
+  if (location.hash === "#quick") {
+    $("quick").scrollIntoView();
+    $("quick-run").focus();
+  } else $<HTMLTextAreaElement>("line").focus();
 }
 
 function wire(): void {
-  const sel = $<HTMLSelectElement>("lang");
-  for (const l of LANGUAGES) sel.append(new Option(l.toUpperCase(), l));
-  const lang = initialLanguage();
-  sel.value = lang;
-  setLanguage(lang);
-  const introBuild = () => {
-    $("intro-size").textContent = t("intro.size", { mb: 153 });
-    $("intro-build").textContent = t(settings().model === "demo" ? "intro.build.demo" : "intro.build.canonical");
-  };
-  introBuild();
-  sel.addEventListener("change", () => {
-    setLanguage(sel.value, true);
-    introBuild();
-    if (ready) {
-      renderVisit(ready);
-      renderFooter(ready);
-      renderMode(ready);
-      renderExploratory(ready);
-      void refresh();
-    }
+  applyStrings();
+  $("intro-size").textContent = t("intro.size", { mb: 153 });
+  $("intro-build").textContent = t(settings().model === "demo" ? "intro.build.demo" : "intro.build.canonical");
+  const all = $<HTMLInputElement>("show-all");
+  const fast = $<HTMLInputElement>("fast-mode");
+  all.checked = showAll();
+  fast.checked = fastMode();
+  applyShowAll();
+  all.addEventListener("change", () => {
+    localStorage.setItem(SHOW_ALL_KEY, all.checked ? "1" : "0");
+    applyShowAll();
+    if (ready) void refresh();
+  });
+  fast.addEventListener("change", () => localStorage.setItem(FAST_KEY, fast.checked ? "1" : "0"));
+  $("quick-run").addEventListener("click", () => {
+    if (examples) void quickTest(examplesScenario(examples));
+  });
+  $("quick-own-run").addEventListener("click", () => void quickTest(parseScenario($<HTMLTextAreaElement>("quick-lines").value)));
+  $("quick-stop").addEventListener("click", () => {
+    stopAsked = true;
+    $<HTMLButtonElement>("quick-stop").disabled = true;
   });
   $("start").addEventListener("click", () => void start());
   const form = $<HTMLFormElement>("say");
@@ -532,7 +712,7 @@ function wire(): void {
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const text = line.value;
-    if (!text.trim() || send.disabled) return;
+    if (!text.trim() || send.disabled || testing) return;
     line.value = "";
     send.disabled = true;
     try {
@@ -619,11 +799,12 @@ declare global {
       say: typeof say;
       feedLine: typeof feedLine;
       askLine: typeof askLine;
+      quickTest: typeof quickTest;
       ready: () => ReadyInfo | undefined;
       store: () => StoreSummary | undefined;
     };
   }
 }
-window.poucetDemo = { request, say, feedLine, askLine, ready: () => ready, store: () => lastStore };
+window.poucetDemo = { request, say, feedLine, askLine, quickTest, ready: () => ready, store: () => lastStore };
 
 wire();

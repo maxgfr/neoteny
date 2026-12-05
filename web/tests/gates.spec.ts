@@ -50,7 +50,7 @@ async function feed(page: Page, line: string) {
   return page.evaluate((l) => window.poucetDemo.feedLine(l), line);
 }
 async function ask(page: Page, q: string): Promise<{ open: Answer; closed: Answer }> {
-  return page.evaluate((x) => window.poucetDemo.askLine(x), q);
+  return page.evaluate((x) => window.poucetDemo.askLine(x, true), q) as Promise<{ open: Answer; closed: Answer }>;
 }
 async function req<T>(page: Page, r: unknown): Promise<T> {
   return page.evaluate((x) => window.poucetDemo.request(x as never), r) as Promise<T>;
@@ -62,7 +62,7 @@ test("W5 honesty: the first screen states the scope", async ({ browser }) => {
   const page = await ctx.newPage();
   const requests: string[] = [];
   page.on("request", (r) => requests.push(r.url()));
-  await page.goto(BASE + "?lang=en");
+  await page.goto(BASE);
   await page.waitForTimeout(2000);
   const intro = page.locator("#intro");
   const text = (await intro.innerText()).replace(/\s+/g, " ");
@@ -75,9 +75,6 @@ test("W5 honesty: the first screen states the scope", async ({ browser }) => {
     "nothing is loaded before the visitor asks": !(await page.locator("#app").isVisible())
       && !requests.some((u) => !u.startsWith(BASE)),
   };
-  await page.goto(BASE + "?lang=fr");
-  const fr = (await page.locator("#intro").innerText()).replace(/\s+/g, " ");
-  checks["the same first screen in French"] = /Ce n'est pas un assistant\./.test(fr) && /Tout reste dans ce navigateur\./.test(fr);
   await ctx.close();
   record("W5-first-screen", { checks, pass: Object.values(checks).every(Boolean) });
   for (const [k, v] of Object.entries(checks)) expect(v, k).toBe(true);
@@ -222,7 +219,7 @@ test("W4 speed: generation with the port at 2,048 live pebbles", async () => {
 });
 
 test("W5 honesty: every answer shows its memory-off twin; nothing leaves the browser", async () => {
-  const { ctx, page } = await open("device=cpu&lang=en");
+  const { ctx, page } = await open("device=cpu");
   const hosts = new Set<string>();
   page.on("request", (r) => hosts.add(new URL(r.url()).host));
   await feed(page, fixtures.w1.items[0]!.fact);

@@ -43,6 +43,10 @@ world) that keeps short, exact pieces of what you tell it ("pebbles") and reads 
 ask. Each answer is shown beside the same model with its memory switched off, and each answer word
 is tinted by where it came from: memory, habit (its weights) or unknown ("does not know yet").
 
+**Quick test.** Once Poucet is awake, "Run the quick test" tells it the example facts, asks the
+example questions and checks every answer, with memory and with the memory off, on a clean memory
+(yours is put back afterwards); "Show everything" reveals the full ledger and what each answer read.
+
 **Scope.** It is not an assistant: no world knowledge, no instruction following, child-level
 English, English only. This version keeps pebbles only; it does not fold them into its weights at
 night (the pre-registered night test failed).

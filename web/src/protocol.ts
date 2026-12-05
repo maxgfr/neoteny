@@ -84,6 +84,8 @@ export interface Answer {
   stop: "newline" | "eos" | "left_memory" | "sentence" | "max";
   /** Generation speed of this answer, tokens per second (backbone and port together). */
   tokensPerSecond: number;
+  /** Generation time of this answer, seconds. */
+  seconds: number;
 }
 
 export interface Credit {
@@ -120,6 +122,10 @@ export interface PebbleView {
   r: number;
   h: number;
   hits: number;
+  /** Times the pebble's text came back in what was fed later. */
+  recur: number;
+  /** Surprise of the event when it was written, nats. */
+  surprise: number;
   ageDays: number;
   day: number;
 }
@@ -171,7 +177,7 @@ export interface ReadyInfo {
 export type Request =
   | { type: "init"; options: InitOptions }
   | { type: "feed"; text: string; origin?: "user" | "world" }
-  | { type: "ask"; question: string; maxTokens?: number }
+  | { type: "ask"; question: string; maxTokens?: number; twin?: boolean }
   | { type: "pebbles"; reserve?: boolean }
   | { type: "pin"; id: string; on: boolean }
   | { type: "forget"; id: string }
@@ -183,7 +189,10 @@ export type Request =
   | { type: "advanceClock"; seconds: number }
   | { type: "bench"; tokens: number; memory: boolean }
   | { type: "tokenize"; text: string }
-  | { type: "fillRandom"; live: number };
+  | { type: "fillRandom"; live: number }
+  /** The quick test's clean memory: `on` keeps the visitor's store aside (never saved while on) and
+   * starts a fresh visit on an empty store; `off` puts the visitor's store back. */
+  | { type: "scratch"; on: boolean };
 
 export type Progress = {
   phase: "base" | "backbone" | "engine" | "store" | "habit" | "embedder";
