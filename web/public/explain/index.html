@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="How Poucet remembers: an interactive walk through pebbles, relief, the ledger and the night of the neoteny project." />
+    <title>How Poucet remembers</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='9' r='5' fill='%236b7d8f'/%3E%3C/svg%3E" />
+    <style>
+      :root {
+        --bg: #f6f5f1;
+        --card: #ffffff;
+        --ink: #22262b;
+        --muted: #5d6670;
+        --line: #e2dfd7;
+        --accent: #33597a;
+        --accent-ink: #ffffff;
+        --memory: #d6e6f5;
+        --memory-ink: #1f4466;
+        --habit: #e6ecdf;
+        --habit-ink: #3b4a2c;
+        --unknown: #f7e3c4;
+        --unknown-ink: #6a4612;
+        --danger: #9a2f2f;
+        --radius: 10px;
+        font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        font-size: 16px;
+        line-height: 1.55;
+        color: var(--ink);
+        background: var(--bg);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #17191c;
+          --card: #1f2226;
+          --ink: #e7e5e0;
+          --muted: #a0a7ae;
+          --line: #33373d;
+          --accent: #8db3d6;
+          --accent-ink: #10202e;
+          --memory: #23384d;
+          --memory-ink: #cfe3f7;
+          --habit: #2b3324;
+          --habit-ink: #dbe6cf;
+          --unknown: #46361d;
+          --unknown-ink: #f5ddb5;
+          --danger: #e08a8a;
+        }
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; }
+      a { color: var(--accent); }
+      .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+      .top {
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem;
+        padding: 0.9rem clamp(1rem, 4vw, 2.5rem); border-bottom: 1px solid var(--line);
+      }
+      .brand .name { font-weight: 650; font-size: 1.15rem; margin-right: 0.6rem; }
+      .brand .tagline { color: var(--muted); font-size: 0.92rem; }
+      main { max-width: 900px; margin: 0 auto; padding: 1.5rem clamp(1rem, 4vw, 2.5rem) 2rem; }
+      .card {
+        background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+        padding: 1.25rem 1.4rem; margin: 0 0 1.25rem;
+      }
+      h1 { font-size: 1.6rem; line-height: 1.25; margin: 0 0 0.6rem; }
+      h2 { font-size: 1.2rem; margin: 0 0 0.5rem; }
+      h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
+      p { margin: 0.5rem 0; }
+      .muted { color: var(--muted); }
+      .small { font-size: 0.88rem; }
+      .toy {
+        display: inline-block; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.02em;
+        padding: 0 0.45rem; border-radius: 999px; background: var(--unknown); color: var(--unknown-ink);
+        vertical-align: 0.15em;
+      }
+      .real { background: var(--habit); color: var(--habit-ink); }
+      code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; }
+      button, select, input[type="text"] {
+        font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line);
+        border-radius: 8px; padding: 0.4rem 0.75rem;
+      }
+      button { cursor: pointer; }
+      button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+      button:disabled { opacity: 0.5; cursor: default; }
+      :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+      .row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0.5rem 0; }
+      .row > input[type="text"] { flex: 1 1 16rem; min-width: 0; }
+      .stream { list-style: none; padding: 0; margin: 0.5rem 0; }
+      .stream li { padding: 0.3rem 0.6rem; border-left: 3px solid var(--line); margin: 0.2rem 0; }
+      .stream li.kept { border-left-color: var(--accent); background: var(--memory); color: var(--memory-ink); }
+      .pebble { display: grid; grid-template-columns: max-content 1fr; gap: 0.2rem 0.9rem; margin: 0.6rem 0 0; }
+      .pebble dt { font-weight: 600; }
+      .pebble dd { margin: 0; overflow-wrap: anywhere; }
+      .addr { display: inline-flex; gap: 1px; align-items: center; height: 1.4rem; vertical-align: middle; }
+      .addr span { display: inline-block; width: 6px; background: var(--accent); }
+      .sliders { display: grid; grid-template-columns: minmax(8rem, max-content) 1fr 4.5rem; gap: 0.35rem 0.8rem; align-items: center; }
+      .sliders input[type="range"] { width: 100%; }
+      .sliders output { font-variant-numeric: tabular-nums; text-align: right; }
+      .check { font-size: 0.88rem; }
+      .formula { padding: 0.6rem 0.8rem; background: var(--bg); border-radius: 8px; overflow-x: auto; }
+      .table-wrap { overflow-x: auto; }
+      table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+      th, td { text-align: left; padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+      td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+      tr.sel td { background: var(--memory); color: var(--memory-ink); }
+      tr.gone td { opacity: 0.5; text-decoration: line-through; }
+      .earn { color: var(--habit-ink); background: var(--habit); padding: 0 0.35rem; border-radius: 6px; }
+      .harm { color: var(--danger); }
+      .bar { display: inline-block; height: 0.7rem; background: var(--accent); border-radius: 3px; vertical-align: middle; margin-right: 0.4rem; }
+      .arms { border: 0; padding: 0; margin: 0.5rem 0; display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; }
+      .arms legend { font-weight: 600; margin-bottom: 0.2rem; }
+      .log { font-size: 0.9rem; min-height: 1.5rem; }
+      .found { background: var(--card); border: 2px solid var(--accent); }
+      .found ul { padding-left: 1.2rem; }
+      .found li { margin: 0.35rem 0; }
+      .foot { max-width: 900px; margin: 0 auto; padding: 1rem clamp(1rem, 4vw, 2.5rem) 2.5rem; border-top: 1px solid var(--line); }
+      @media (max-width: 560px) {
+        .sliders { grid-template-columns: 1fr 4rem; }
+        .sliders label { grid-column: 1 / -1; }
+        .pebble { grid-template-columns: 1fr; }
+        .pebble dd { margin-bottom: 0.3rem; }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand">
+        <span class="name">Poucet</span>
+        <span class="tagline">How Poucet remembers</span>
+      </div>
+      <a href="../index.html">Back to the demo</a>
+    </header>
+
+    <main>
+      <section class="card" aria-labelledby="h-intro">
+        <h1 id="h-intro">How Poucet remembers</h1>
+        <p>
+          Poucet is a 30M-parameter language model with a memory of <em>pebbles</em>: short, exact pieces of what it
+          read. By day it lays pebbles and reads them back through a pointer. Each read is metered: how much did this
+          pebble help? By night, the pebbles that earned their keep were meant to be folded into the weights, as a
+          habit. This page walks through each step.
+        </p>
+        <p>
+          Numbers marked <span class="toy">toy</span> are chosen for illustration and are not measurements. Numbers
+          marked <span class="toy real">real</span> are copied from the project's documents, with a link. The formulas
+          are those of <a href="https://github.com/maxgfr/neoteny/blob/main/docs/SPEC.md#23-the-port">docs/SPEC.md §2.3</a>
+          and of the paper's Figure 3.
+        </p>
+      </section>
+
+      <section class="card" aria-labelledby="h-day">
+        <h2 id="h-day">1. The day: a sentence becomes a pebble</h2>
+        <p>
+          The day cuts text into events at newlines and sentence ends. Each event is read; an event that surprises the
+          model more than a running percentile is kept as a pebble. Here you choose the fact to keep.
+        </p>
+        <div class="row">
+          <label for="fact">A fact to tell Poucet</label>
+        </div>
+        <div class="row">
+          <input id="fact" type="text" maxlength="160" value="My sister Ines lives in Lyon." />
+          <label class="sr-only" for="fact-pick">Or pick an example</label>
+          <select id="fact-pick">
+            <option value="">Or pick an example</option>
+            <option>My sister Ines lives in Lyon.</option>
+            <option>The flag of Tavomir is green.</option>
+            <option>Our dog Pip is afraid of the vacuum.</option>
+            <option>Grandpa Leo was born in Porto.</option>
+          </select>
+          <button id="lay" class="primary" type="button">Read it and lay a pebble</button>
+        </div>
+        <ol id="stream" class="stream" aria-label="The day's stream of events"></ol>
+        <div id="pebble-card" aria-live="polite"></div>
+      </section>
+
+      <section class="card" aria-labelledby="h-read">
+        <h2 id="h-read">2. Reading through the pointer, and who earns credit</h2>
+        <p>
+          A question arrives: <em>"What colour is the flag of Tavomir?"</em> At the answer token <em>green</em>, the
+          model mixes its own closed-book guess (weight α<sub>0</sub>, the sentinel) with copying tokens from the
+          pebbles it reads (weights α<sub>i</sub>). The weights come from one softmax, so they sum to 1; the sliders
+          below are renormalised. <span class="toy">toy</span>
+        </p>
+        <div class="sliders">
+          <label for="s-a0">Sentinel α<sub>0</sub></label>
+          <input id="s-a0" type="range" min="0.01" max="1" step="0.01" value="0.30" />
+          <output id="o-a0" for="s-a0"></output>
+          <label for="s-pc">Closed book p<sub>c</sub>(green)</label>
+          <input id="s-pc" type="range" min="0.001" max="0.5" step="0.001" value="0.02" />
+          <output id="o-pc" for="s-pc"></output>
+          <label for="s-w1">Pebble 1, the flag fact</label>
+          <input id="s-w1" type="range" min="0" max="1" step="0.01" value="0.60" />
+          <output id="o-w1" for="s-w1"></output>
+          <label for="s-w2">Pebble 2, a sibling fact</label>
+          <input id="s-w2" type="range" min="0" max="1" step="0.01" value="0.07" />
+          <output id="o-w2" for="s-w2"></output>
+          <label for="s-w3">Pebble 3, unrelated</label>
+          <input id="s-w3" type="range" min="0" max="1" step="0.01" value="0.03" />
+          <output id="o-w3" for="s-w3"></output>
+        </div>
+        <fieldset class="arms">
+          <legend>Which pebbles hold the token <em>green</em>?</legend>
+          <label class="check"><input id="c-1" type="checkbox" checked /> pebble 1</label>
+          <label class="check"><input id="c-2" type="checkbox" /> pebble 2</label>
+          <label class="check"><input id="c-3" type="checkbox" /> pebble 3</label>
+        </fieldset>
+        <div class="row"><button id="read-reset" type="button">Reset to Figure 3b of the paper</button></div>
+        <p class="formula mono" id="po" aria-live="polite"></p>
+        <p class="small muted">
+          Leave-one-out: remove pebble i from the softmax, renormalise the others (their scores stay fixed), and read
+          again. Relief u<sub>i</sub> = log(p<sub>o</sub> / p<sub>o</sub><sup>−i</sup>), in nats. Credit counts only
+          when |u| &gt; ε = 0.2082 nats, the clean-null threshold of
+          <a href="https://github.com/maxgfr/neoteny/blob/main/prereg/gates.rederived-47.yaml">prereg/gates.rederived-47.yaml</a>
+          <span class="toy real">real</span>.
+        </p>
+        <div class="table-wrap">
+          <table>
+            <caption class="sr-only">Leave-one-out relief per pebble</caption>
+            <thead>
+              <tr><th>Removed</th><th class="num">p<sub>o</sub><sup>−i</sup>(green)</th><th class="num">Relief (nats)</th><th>Verdict</th></tr>
+            </thead>
+            <tbody id="relief-body"></tbody>
+          </table>
+        </div>
+        <p class="small" id="rider-note"></p>
+      </section>
+
+      <section class="card" aria-labelledby="h-ledger">
+        <h2 id="h-ledger">3. The ledger, event by event</h2>
+        <p>
+          Each pebble keeps a ledger: E, the signed sum of relief earned (nats); r, its distinct returns; h, its harms.
+          Relief above ε adds to E, and counts as a return only if the event is not a near copy of the pebble. Relief
+          below −ε subtracts from E and counts as a harm. A pebble with h − r ≥ 2 is erased (or retired, if it had
+          earned). Step through a short scripted day. <span class="toy">toy</span>
+        </p>
+        <div class="row">
+          <button id="step" class="primary" type="button">Next event</button>
+          <button id="ledger-reset" type="button">Start over</button>
+        </div>
+        <p class="log" id="ledger-log" aria-live="polite"></p>
+        <div class="table-wrap">
+          <table>
+            <caption class="sr-only">Ledger per pebble</caption>
+            <thead>
+              <tr><th>Pebble</th><th class="num">E</th><th class="num">r</th><th class="num">h</th><th>Status</th></tr>
+            </thead>
+            <tbody id="ledger-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="h-night">
+        <h2 id="h-night">4. The night: what gets folded, and at what scale</h2>
+        <p>
+          At night, chosen pebbles are distilled into the weights: the open-book model (pebble forced open) teaches the
+          closed-book one. The arms of the pilot differ only in how they choose. Here the night folds M = 3 pebbles of
+          eight. <span class="toy">toy</span>
+        </p>
+        <fieldset class="arms" id="arm-set">
+          <legend>Arm</legend>
+          <label class="check"><input type="radio" name="arm" value="A" checked /> A: earned relief, dose ∝ min(E, E<sub>cap</sub>)</label>
+          <label class="check"><input type="radio" name="arm" value="Au" /> A-u: earned relief, uniform dose</label>
+          <label class="check"><input type="radio" name="arm" value="Bp" /> B′: recurrence</label>
+          <label class="check"><input type="radio" name="arm" value="C" /> C: random</label>
+        </fieldset>
+        <div class="row"><button id="redraw" type="button" hidden>Draw again</button></div>
+        <p class="small muted" id="arm-note"></p>
+        <div class="table-wrap">
+          <table>
+            <caption class="sr-only">Toy pebble table and the selected arm's choice</caption>
+            <thead>
+              <tr><th>Pebble</th><th class="num">E</th><th class="num">r</th><th class="num">h</th><th class="num">recur</th><th>Eligible</th><th>Dose</th></tr>
+            </thead>
+            <tbody id="night-body"></tbody>
+          </table>
+        </div>
+
+        <h3>The commit: a line search over the scale</h3>
+        <p>
+          The candidate change is committed at the largest scale a ∈ {1, ½, ¼} that passes the canon check (canon
+          exact match within 3 points of its value before the night) and lowers the held-out need of the folded
+          pebbles; if none passes, the night is rejected. The night itself runs on a GPU whose kernels are not bitwise
+          deterministic, so the measured canon change can move a little from run to run.
+          <span class="toy">toy</span>
+        </p>
+        <div class="sliders">
+          <label for="s-noise">Run-to-run noise (points)</label>
+          <input id="s-noise" type="range" min="-0.6" max="2" step="0.01" value="0" />
+          <output id="o-noise" for="s-noise"></output>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <caption class="sr-only">Commit line search</caption>
+            <thead>
+              <tr><th>Scale a</th><th class="num">Canon change (points)</th><th>Check (≥ −3)</th><th>Committed</th></tr>
+            </thead>
+            <tbody id="commit-body"></tbody>
+          </table>
+        </div>
+        <p class="small" id="commit-note" aria-live="polite"></p>
+        <p class="small muted">
+          This is what <a href="https://github.com/maxgfr/neoteny/blob/main/docs/PILOT.md#pilot-v3-results">docs/PILOT.md</a>
+          reports for pilot v2 against v3: the same night 1 of arm A kept a = 1 in one run and ½ in the other. The line
+          search is a threshold, so a tiny numeric difference can tip it to another scale, and from there to another
+          lineage. Its most plausible cause is GPU nondeterminism; it was not verified by rerunning a night.
+        </p>
+      </section>
+
+      <section class="card found" aria-labelledby="h-found">
+        <h2 id="h-found">5. What was found <span class="toy real">real</span></h2>
+        <ul>
+          <li>
+            <strong>Reading works.</strong> Gate G0 passes: open-book exact match on held-out question frames is
+            <strong>84.4%</strong> with a store of 2,048 pebbles (bound ≥ 70%).
+          </li>
+          <li>
+            <strong>Folding at night fails as pre-registered.</strong> Gate G1: one night folds facts (up to 84.0%
+            closed-book exact match on 256 new facts), but each of the 24 configurations loses 8.5 to 70.5 points of
+            canon (bound 3).
+          </li>
+          <li>
+            <strong>Canon erodes over nights.</strong> One night at a = ½ with canon replay holds; over five nights
+            canon falls from 97.0% to 90.5% (−6.5 points), and every arm of the issue #42 pilot spends 4.5 to 15.0
+            points by night 8.
+          </li>
+          <li>
+            <strong>Pilot v3 is not separated.</strong> At a canon cost of 6 points, earned relief (A) against
+            recurrence (B′): +4.1 [+1.5, +8.5] and −0.8 [−2.6, +6.2] points of closed-book exact match on the two seeds.
+          </li>
+          <li>
+            <strong>A hint only.</strong> At 6 points, A-u (earned selection, uniform dose) is ahead of B′ (+3.9 and
+            +5.8) and of random C (+5.6 and +7.0): exploratory, two seeds, one base.
+          </li>
+        </ul>
+        <p class="small">
+          Read more: the final report
+          <a href="https://github.com/maxgfr/neoteny/blob/main/docs/REPORT.md">docs/REPORT.md</a>, the pilots
+          <a href="https://github.com/maxgfr/neoteny/blob/main/docs/PILOT.md">docs/PILOT.md</a>, the paper
+          <a href="https://maxgfr.github.io/neoteny/paper/neoteny-technical-report.pdf">(PDF)</a>, DOI
+          <a href="https://doi.org/10.5281/zenodo.24843308">10.5281/zenodo.24843308</a>.
+        </p>
+      </section>
+    </main>
+
+    <footer class="foot small muted">
+      <p>
+        Plain HTML and JavaScript, no dependency; it works offline. Code:
+        <a href="https://github.com/maxgfr/neoteny">github.com/maxgfr/neoteny</a>. Try the model itself:
+        <a href="../index.html">the demo</a>.
+      </p>
+    </footer>
+
+    <script src="./explain.js"></script>
+  </body>
+</html>

@@ -515,7 +515,7 @@ function wire(): void {
   };
   introBuild();
   sel.addEventListener("change", () => {
-    setLanguage(sel.value);
+    setLanguage(sel.value, true);
     introBuild();
     if (ready) {
       renderVisit(ready);

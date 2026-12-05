@@ -7,21 +7,28 @@ type Dict = Record<string, string>;
 
 const LOCALES: Record<string, Dict> = { en, fr };
 export const LANGUAGES = Object.keys(LOCALES);
-const STORAGE_KEY = "poucet.lang";
+// Only an explicit choice in the language selector is stored. The key changed when English became
+// the default for everyone: older versions wrote the browser's language under `poucet.lang` on
+// every visit, so that value cannot tell a choice from a default and is dropped.
+const STORAGE_KEY = "poucet.lang.choice";
+const LEGACY_KEY = "poucet.lang";
 
 let lang = "en";
 
+/** English unless the visitor asked for another language: `?lang=` in the URL or a choice stored by
+ * the selector. The browser's language does not decide. */
 export function initialLanguage(): string {
+  localStorage.removeItem(LEGACY_KEY);
   const url = new URLSearchParams(location.search).get("lang");
   const saved = localStorage.getItem(STORAGE_KEY);
-  const nav = (navigator.language || "en").slice(0, 2).toLowerCase();
-  for (const c of [url, saved, nav]) if (c && c in LOCALES) return c;
+  for (const c of [url, saved]) if (c && c in LOCALES) return c;
   return "en";
 }
 
-export function setLanguage(l: string): void {
+/** Switches the page to `l`; `remember` stores it as the visitor's explicit choice. */
+export function setLanguage(l: string, remember = false): void {
   lang = l in LOCALES ? l : "en";
-  localStorage.setItem(STORAGE_KEY, lang);
+  if (remember) localStorage.setItem(STORAGE_KEY, lang);
   document.documentElement.lang = lang;
   document.title = t("title");
   for (const el of document.querySelectorAll<HTMLElement>("[data-i18n]")) {

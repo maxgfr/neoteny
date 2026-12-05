@@ -136,5 +136,7 @@
   "talk.mode.chat": "Mode conversation : chaque ligne où vous affirmez quelque chose est gardée comme caillou, et le crédit des cailloux décide de ce qui reste ; l'adresse de Poucet choisit ce qu'une question lit. Il retrouve davantage de ce que vous lui avez dit que le mode flux, mais sur ce qu'on ne lui a jamais dit il répond « ne sait pas encore » un peu moins souvent : ce n'est donc pas le mode par défaut. Le mode flux est à ?mode=stream ; une variante où un modèle d'embeddings choisit ce qu'une question lit est à ?mode=chat-meaning.",
   "talk.mode.chatMeaning": "Mode conversation par le sens : chaque ligne où vous affirmez quelque chose est gardée comme caillou, et le crédit des cailloux décide de ce qui reste. Un petit modèle d'embeddings ({repo}, licence {license}) choisit les cailloux qu'une question lit ; la mémoire de Poucet pointe ensuite la réponse à l'intérieur. Il retrouve moins de ce que vous lui avez dit que les autres modes. Le mode flux est à ?mode=stream, le mode conversation à ?mode=chat.",
   "talk.mode.stream": "Mode flux : une ligne n'est gardée comme caillou que si elle surprend Poucet, et l'adresse de Poucet choisit ce qu'une question lit. Le mode conversation (chaque ligne gardée) est à ?mode=chat ; avec un modèle d'embeddings qui choisit ce qu'une question lit, à ?mode=chat-meaning.",
-  "footer.address": "Adresse par le sens"
+  "footer.address": "Adresse par le sens",
+  "intro.explain": "Comment Poucet se souvient-il ? Suivez-le pas à pas dans l'explication interactive (en anglais).",
+  "footer.explain": "Comment Poucet se souvient : une explication interactive (en anglais)"
 }
