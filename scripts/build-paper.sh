@@ -10,7 +10,7 @@
 # first by scripts/paper_figures.py from the repository's documents and data; the others are drawn
 # by hand. Tectonic (https://tectonic-typesetting.github.io) compiles the report and runs BibTeX
 # itself. The PDF is copied to web/public/paper/neoteny-technical-report.pdf, which the Pages site
-# serves at https://maxgfr.github.io/neoteny/paper/neoteny-technical-report.pdf.
+# serves at https://neoteny.maxgfr.fr/paper/neoteny-technical-report.pdf.
 #
 # --arxiv also packs what arXiv needs to compile the report with pdfLaTeX: the .tex, the .bib, the
 # .bbl that BibTeX wrote (arXiv does not run BibTeX), the figures, each in its own file, and the

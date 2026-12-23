@@ -12,6 +12,7 @@ test -f web/dist/index.html || { echo "build the page first: (cd web && npm run 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cp -R web/dist/. "$tmp/"
+rm "$tmp/move.html" # it brings data from the old address of the GitHub Pages site: useless on the Space
 cp web/space/README.md "$tmp/README.md"
 hf repo create "$space" --repo-type space --space-sdk static --exist-ok
 hf upload "$space" "$tmp" . --repo-type space --commit-message "Poucet demo: web/ at $(git rev-parse --short HEAD)"

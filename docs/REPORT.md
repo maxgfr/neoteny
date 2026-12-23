@@ -55,7 +55,7 @@ each step from zero is in [`REPRODUCE.md`](../REPRODUCE.md).
 | …and canon erodes in every arm | canon cost at night 8: 4.5 to 15.0 points; no lineage passes the keep check | [`PILOT.md`](PILOT.md) | same |
 | **Pilot v3 (#54, `prereg/prereg-v3.md`): not separated at equal canon spend** | RET closed-book EM at a canon cost of 6 points: A − B′ +4.1 [+1.5, +8.5] and −0.8 [−2.6, +6.2]; the dose (A − A-u) not separated; against random C only A-u is ahead (+5.6 and +7.0). At night 8 under v2's rule A leads B′ by +8.5 and +7.8, but after 15.0 and 13.5 points of canon spent (B′ 12.0 and 10.5) | [`PILOT.md`](PILOT.md) | `6b12e26cdccc34da944e1e63`, `6b12e26edccc34da944e1e6a`, `runs/pilot-v3/report.json` |
 
-**The demo** (exploratory; https://maxgfr.github.io/neoteny/ and
+**The demo** (exploratory; https://neoteny.maxgfr.fr/ and
 https://huggingface.co/spaces/maxgfr/poucet):
 
 | Result | Number | Doc | Run |

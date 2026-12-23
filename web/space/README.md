@@ -26,10 +26,10 @@ tags:
 # Poucet
 
 **How it remembers**, step by step: the interactive explainer
-([maxgfr.github.io/neoteny/explain/](https://maxgfr.github.io/neoteny/explain/), also in this Space
+([neoteny.maxgfr.fr/explain/](https://neoteny.maxgfr.fr/explain/), also in this Space
 at [`explain/index.html`](https://maxgfr-poucet.static.hf.space/explain/index.html)). **Paper**: the
 technical report, DOI [10.5281/zenodo.24843308](https://doi.org/10.5281/zenodo.24843308)
-([PDF](https://maxgfr.github.io/neoteny/paper/neoteny-technical-report.pdf)). **Everything in one
+([PDF](https://neoteny.maxgfr.fr/paper/neoteny-technical-report.pdf)). **Everything in one
 place**: the collection [`maxgfr/neoteny`](https://huggingface.co/collections/maxgfr/neoteny-6b12fef5515611af368a47da).
 
 The browser demo of [neoteny](https://github.com/maxgfr/neoteny): Poucet-30, a 30M-parameter
@@ -63,7 +63,7 @@ night (the pre-registered night test failed).
 demo build and the visitor probe, with their prompts and raw replies.
 
 This Space is the static build of `web/` made by the repository's CI (the same files as
-https://maxgfr.github.io/neoteny/). Code: [github.com/maxgfr/neoteny](https://github.com/maxgfr/neoteny).
+https://neoteny.maxgfr.fr/). Code: [github.com/maxgfr/neoteny](https://github.com/maxgfr/neoteny).
 Final report: [`docs/REPORT.md`](https://github.com/maxgfr/neoteny/blob/main/docs/REPORT.md); how to
 redo every step: [`REPRODUCE.md`](https://github.com/maxgfr/neoteny/blob/main/REPRODUCE.md).
 Write-ups: [`docs/M6.md`](https://github.com/maxgfr/neoteny/blob/main/docs/M6.md) (the page and its
