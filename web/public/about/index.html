@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>About Poucet, a small language model that keeps memories</title>
+<meta name="description" content="What Poucet can and cannot do, how its memory of short exact pieces works, what the research found, including what failed, and what stays on your device.">
+<link rel="canonical" href="https://neoteny.maxgfr.fr/about/">
+<link rel="alternate" hreflang="en" href="https://neoteny.maxgfr.fr/about/">
+<link rel="alternate" hreflang="fr" href="https://neoteny.maxgfr.fr/about/fr/">
+<link rel="alternate" hreflang="x-default" href="https://neoteny.maxgfr.fr/about/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Poucet">
+<meta property="og:title" content="About Poucet, a small language model that keeps memories">
+<meta property="og:description" content="What Poucet can and cannot do, how its memory of short exact pieces works, what the research found, including what failed, and what stays on your device.">
+<meta property="og:url" content="https://neoteny.maxgfr.fr/about/">
+<meta property="og:image" content="https://neoteny.maxgfr.fr/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:locale" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Poucet","url":"https://neoteny.maxgfr.fr/","description":"What Poucet can and cannot do, how its memory of short exact pieces works, what the research found, including what failed, and what stays on your device.","image":"https://neoteny.maxgfr.fr/og.png","applicationCategory":"EducationalApplication","operatingSystem":"Any","inLanguage":["en"],"isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"},"sameAs":"https://github.com/maxgfr/neoteny","author":{"@type":"Person","name":"Maxime Golfier","url":"https://maxgfr.fr/"}}</script>
+<link rel="icon" href="../icon.svg">
+<style>
+:root{color-scheme:light dark;--accent:#33597a;--bg:#fff;--fg:#17181c;--soft:#5a5d66;--line:#e3e4e8}
+@media (prefers-color-scheme:dark){:root{--accent:color-mix(in oklab,#33597a 45%,#fff);--bg:#121317;--fg:#eceded;--soft:#a5a8b1;--line:#2b2d34}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:1.0625rem/1.6 system-ui,sans-serif}
+main,header,footer{max-width:42rem;margin:0 auto;padding:0 1.25rem}header{display:flex;align-items:center;gap:.75rem;padding-top:2rem}
+header img{width:2.5rem;height:2.5rem;border-radius:.5rem}header a.name{color:inherit;font-weight:600;text-decoration:none}header a.lang{margin-left:auto}
+h1{font-size:clamp(1.75rem,1.3rem + 2vw,2.5rem);line-height:1.15;letter-spacing:-.02em;margin:2.5rem 0 1rem;text-wrap:balance}
+h2{font-size:1.25rem;line-height:1.3;margin:2.5rem 0 .5rem}h3{font-size:1.0625rem;margin:1.25rem 0 .25rem}p{margin:.5rem 0;text-wrap:pretty}ul{padding-left:1.25rem}li{margin:.25rem 0}
+a{color:var(--accent);text-underline-offset:.2em}a:focus-visible{outline:3px solid var(--accent);outline-offset:3px;border-radius:.25rem}
+a.open{display:inline-block;margin:1.25rem 0;padding:.75rem 1.25rem;border-radius:.625rem;background:var(--accent);color:var(--bg);font-weight:600;text-decoration:none}
+footer{margin-top:3rem;padding-top:1.25rem;padding-bottom:3rem;border-top:1px solid var(--line);color:var(--soft)}
+</style>
+</head>
+<body>
+<header><img src="../icon.svg" alt="" width="40" height="40"><a class="name" href="../">Poucet</a><a class="lang" hreflang="fr" lang="fr" href="fr/">En français</a></header>
+<main>
+<h1>A small language model that keeps what you tell it</h1>
+<p>Poucet is a language model of 30 million parameters, thousands of times smaller than the ones behind the well-known chatbots. It runs inside this web page. You tell it something about your life, ask a question about it, and it answers from what it kept.</p>
+<p>It is a research demo, made by the neoteny project to study one question: can a small model keep learning after its training, by writing down exact pieces of what it reads? The name comes from Le Petit Poucet, the boy of the French tale who finds his way home with pebbles.</p>
+<p><a class="open" href="../">Open Poucet</a></p>
+<h2>What you can try</h2>
+<p>Type a fact, for example “My sister Inès lives in Lyon.” Then ask “Where does Inès live?” The answer appears twice: once with the memory, once from the same model with its memory switched off. Each word is tinted according to where it came from.</p>
+<p>A quick test tells it every example fact, asks every question and shows which answers are right. It uses a clean memory and gives yours back afterwards.</p>
+<h2>How the memory works</h2>
+<p>When a line looks worth keeping, Poucet stores a pebble: a short, exact piece of the text. Later it can point at a pebble and copy from it. For each one it keeps an account of how much it helped, which you can read on the page. An interactive explainer walks through the steps with small numbers.</p>
+<h2>What it is not</h2>
+<p>It is not an assistant. It knows almost nothing about the world, does not follow instructions, and writes like a young child. It reads and writes English only. It can also be wrong about what you told it.</p>
+<h2>What the research found</h2>
+<p>The tests were written down before they were run, and all the results are published. Reading from the memory works: 84.4% of the answers were exact in the registered test. The second half of the idea, folding useful memories into the weights of the model at night, failed its test, because learning new facts erased older knowledge. That is why this page has no night.</p>
+<h2>What stays on your device</h2>
+<p>The model runs on your computer or phone. Your lines and the pebbles stay in the storage of the browser and are sent nowhere. You can export them, delete one, or delete them all.</p>
+<h2>What it needs</h2>
+<p>A recent browser. The first visit downloads about 153 MB from Hugging Face, so prefer Wi-Fi; later visits use the copy kept by the browser.</p>
+<h2>Questions</h2>
+<h3>Is it like ChatGPT?</h3>
+<p>No. It cannot write an essay or explain a subject. It shows, on a very small scale, how a model can remember something said a moment ago and say where the answer comes from.</p>
+<h3>Will it remember me tomorrow?</h3>
+<p>Yes, in the same browser, as long as you do not clear the data of the site.</p>
+<h3>Can I read the paper?</h3>
+<p>Yes. The technical report is linked from the source code page, with its DOI. It has not been peer reviewed.</p>
+<h3>Can I reuse the model?</h3>
+<p>Yes. The code and the weights are under the Apache 2.0 licence. The data set is on Hugging Face, with its own terms.</p>
+</main>
+<footer>
+<p><a href="https://github.com/maxgfr/neoteny">Source code on GitHub</a>. Made by <a href="https://maxgfr.fr/">Maxime Golfier</a>.</p>
+<p>Other apps: <a href="https://webslm.maxgfr.fr/">webslm</a>, <a href="https://skycmd.maxgfr.fr/">skycmd</a>, <a href="https://aparte.maxgfr.fr/">Aparté</a>, <a href="https://verbatim.maxgfr.fr/">verbatim</a>.</p>
+</footer>
+</body>
+</html>

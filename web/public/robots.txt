@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://neoteny.maxgfr.fr/sitemap.xml

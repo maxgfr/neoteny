@@ -13,6 +13,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cp -R web/dist/. "$tmp/"
 rm "$tmp/move.html" # it brings data from the old address of the GitHub Pages site: useless on the Space
+rm "$tmp/robots.txt" "$tmp/sitemap.xml" # they speak of neoteny.maxgfr.fr only
 cp web/space/README.md "$tmp/README.md"
 hf repo create "$space" --repo-type space --space-sdk static --exist-ok
 hf upload "$space" "$tmp" . --repo-type space --commit-message "Poucet demo: web/ at $(git rev-parse --short HEAD)"

@@ -1,5 +1,5 @@
 {
-  "title": "Poucet: a small model that remembers what you tell it",
+  "title": "Poucet: a tiny language model with memory, in your browser",
   "brand.tagline": "a 30M-parameter language model with a pebble memory",
   "intro.heading": "Meet Poucet",
   "intro.what": "Poucet is a very small language model (30 million parameters, about the size of a children's-book reader). It learned English from child-directed text and a made-up world. When you tell it something, it may keep a pebble: a short, exact piece of what you wrote, with a note of how often it helped later.",
@@ -103,6 +103,7 @@
   "footer.runtime": "Runtime",
   "footer.verified": "files verified",
   "footer.local": "Nothing leaves this browser unless you export it.",
+  "footer.about": "What Poucet can do, and what the research found",
   "footer.code": "Code and specification",
   "settings.heading": "Settings",
   "settings.runtime": "Runtime",
